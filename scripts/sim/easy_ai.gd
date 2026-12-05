@@ -357,6 +357,29 @@ func _fight(sim, pid: int, profile: Dictionary) -> void:
 	_issue_line(sim, pid, army, enemy.tile_x + 1, enemy.tile_y + 1, profile)
 
 
+func order_attack(sim, pid: int, tx: int, ty: int) -> void:
+	var army = _army(sim, pid)
+	if army.is_empty():
+		return
+	army.sort()
+	var profile = sim.lib.ai_profiles.get(sim.ai_profile, {})
+	_issue_line(sim, pid, army, tx, ty, profile)
+
+
+func order_hold(sim, pid: int) -> void:
+	var hall = _hall(sim, pid)
+	var army = _army(sim, pid)
+	if hall == null or army.is_empty():
+		return
+	army.sort()
+	var base_x = hall.tile_x + hall.fw + 1
+	var base_y = hall.tile_y + hall.fh
+	for i in army.size():
+		var sx = clampi(base_x + i, 1, sim.map_w - 2)
+		var sy = clampi(base_y, 1, sim.map_h - 2)
+		sim.issue(pid, SimCommand.Type.MOVE, [army[i]], 0, sx, sy, "")
+
+
 func _issue_line(sim, pid: int, army: Array, tx: int, ty: int, profile: Dictionary) -> void:
 	var hall = _hall(sim, pid)
 	var ox = tx

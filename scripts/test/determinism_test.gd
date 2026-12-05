@@ -18,6 +18,7 @@ func run() -> int:
 	_check_combat()
 	_check_supply_cap()
 	_check_edge_spawns()
+	_check_sandbox_wave()
 	_check_lockstep()
 	if not failures.is_empty():
 		_report(0)
@@ -319,6 +320,73 @@ func _seal_pocket(sim) -> Vector2i:
 					sim.terrain[ty * sim.map_w + tx] = SimConst.TILE_ROCK
 			return Vector2i(x, y)
 	return Vector2i(-1, -1)
+
+
+func _check_sandbox_wave() -> void:
+	var first = _sandbox_once()
+	var second = _sandbox_once()
+	_check(first == second and first != 0, "sandbox wave diverged")
+	var sim = _sandbox_world()
+	sim.issue(0, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_attack", 1)
+	while sim.tick < 8:
+		sim.step()
+	var moving = 0
+	for e in sim.entities:
+		if e.alive and e.owner == 1 and e.kind == SimEntity.Kind.UNIT and e.order == SimEntity.Order.ATTACK_MOVE:
+			moving += 1
+	_check(moving >= 3, "sandbox attack sends the AI army, got %d" % moving)
+	var held = _sandbox_world()
+	held.issue(0, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_hold", 1)
+	while held.tick < 8:
+		held.step()
+	_check(held.ai_hold, "sandbox hold flag")
+	var back = 0
+	for e in held.entities:
+		if e.alive and e.owner == 1 and e.order == SimEntity.Order.MOVE:
+			back += 1
+	_check(back >= 3, "sandbox retreat orders")
+	var spawned = _sandbox_world()
+	var spot = Vector2i(-1, -1)
+	for y in range(20, 40):
+		for x in range(20, 40):
+			if spawned.is_walkable(x, y) and spawned._unit_on_tile(x, y) == 0:
+				spot = Vector2i(x, y)
+				break
+		if spot.x >= 0:
+			break
+	_check(spot.x >= 0, "open tile for a dev spawn")
+	if spot.x >= 0:
+		spawned.issue(0, SimCommand.Type.DEBUG, [], 1, spot.x, spot.y, "spawn:orc_ravager", 1)
+		spawned.step()
+		spawned.step()
+		var found = false
+		for e in spawned.entities:
+			if e.alive and e.type_id == "orc_ravager" and e.owner == 1 and e.x / SimConst.FP == spot.x and e.y / SimConst.FP == spot.y:
+				found = true
+		_check(found, "dev spawn landed on the clicked tile")
+
+
+func _sandbox_world():
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = true
+	sim.sandbox = true
+	sim.ai_profile = "very_easy"
+	sim.setup(MAPS[0])
+	sim.set_ai_player(1, true)
+	var hall = sim.town_hall(1)
+	sim.debug_spawn(1, "orc_ravager", hall.tile_x - 2, hall.tile_y + 2)
+	sim.debug_spawn(1, "orc_ravager", hall.tile_x - 2, hall.tile_y + 4)
+	sim.debug_spawn(1, "orc_spearbiter", hall.tile_x - 3, hall.tile_y + 3)
+	return sim
+
+
+func _sandbox_once() -> int:
+	var sim = _sandbox_world()
+	var home = sim.town_hall(0)
+	sim.issue(0, SimCommand.Type.DEBUG, [], 0, home.tile_x + 1, home.tile_y + 1, "ai_attack", 1)
+	while sim.tick < 40:
+		sim.step()
+	return sim.last_hash
 
 
 func _check_lockstep() -> void:

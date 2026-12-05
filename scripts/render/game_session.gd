@@ -98,6 +98,7 @@ func _build_view() -> void:
 	hud.upgrade_pressed.connect(_order_upgrade)
 	hud.research_pressed.connect(_order_research)
 	hud.ability_pressed.connect(_order_ability)
+	hud.sandbox_pressed.connect(_sandbox_action)
 	var box = Control.new()
 	box.name = "DragBox"
 	box.set_anchor(SIDE_LEFT, 0.0, false)
@@ -332,6 +333,21 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, 0, 0, "reveal")
 		_say("Dev: granted 5000 of each resource and revealed the map.")
 		return
+	if key == KEY_F5 and sim != null and not playing_replay and sim.sandbox:
+		_sandbox_action("hold")
+		return
+	if key == KEY_F6 and sim != null and not playing_replay and sim.sandbox:
+		_sandbox_action("attack")
+		return
+	if key == KEY_F7 and sim != null and not playing_replay and sim.sandbox:
+		_sandbox_action("attack_point")
+		return
+	if key == KEY_F10 and sim != null and not playing_replay:
+		_sandbox_action("spawn_ally")
+		return
+	if key == KEY_F11 and sim != null and not playing_replay:
+		_sandbox_action("spawn_enemy")
+		return
 	if key == KEY_F8:
 		_save_replay()
 		return
@@ -387,6 +403,16 @@ func _left_up(pos: Vector2, shift: bool) -> void:
 		return
 	if arming == "build" and not moved:
 		_order_build(pos)
+		return
+	if arming == "ai_attack" and not moved:
+		var atk = _tile_at(pos)
+		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, atk.x, atk.y, "ai_attack")
+		arming = ""
+		_say("AI attack wave ordered.")
+		return
+	if (arming == "spawn_ally" or arming == "spawn_enemy") and not moved:
+		_spawn_at(_tile_at(pos), 0 if arming == "spawn_ally" else _ai_side())
+		arming = ""
 		return
 	if moved:
 		_box_select(drag_from, pos, shift)
@@ -994,6 +1020,47 @@ func _order_upgrade(type_id: String) -> void:
 	if building == null:
 		return
 	sim.issue(PLAYER, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
+
+
+func _sandbox_action(action: String) -> void:
+	if sim == null or playing_replay:
+		return
+	if action == "attack":
+		var hall = sim.town_hall(PLAYER)
+		if hall == null:
+			_say("No hall to attack.")
+			return
+		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, hall.tile_x + 1, hall.tile_y + 1, "ai_attack")
+		_say("AI attack wave ordered on your base.")
+	elif action == "attack_point":
+		arming = "ai_attack"
+		_say("Click the map. The AI army will attack that point.")
+	elif action == "hold":
+		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_hold")
+		_say("AI released." if sim.ai_hold else "AI retreating to its hall.")
+	elif action == "spawn_ally":
+		arming = "spawn_ally"
+		_say("Click to spawn one of your soldiers. Dev only.")
+	elif action == "spawn_enemy":
+		arming = "spawn_enemy"
+		_say("Click to spawn an AI soldier. Dev only.")
+
+
+func _ai_side() -> int:
+	for p in sim.players:
+		if p.is_ai:
+			return p.id
+	return 1 if sim.players.size() > 1 else 0
+
+
+func _spawn_at(tile: Vector2i, owner: int) -> void:
+	if owner < 0 or owner >= sim.players.size():
+		return
+	var faction = sim.lib.faction(sim.players[owner].faction)
+	if faction == null or faction.melee == "":
+		return
+	sim.issue(PLAYER, SimCommand.Type.DEBUG, [], owner, tile.x, tile.y, "spawn:" + faction.melee)
+	_say("Spawn ordered.")
 
 
 func _order_ability(ability_id: String) -> void:

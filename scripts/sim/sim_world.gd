@@ -71,6 +71,7 @@ var _walk_owner: int = -999
 var _claim = PackedInt32Array()
 var ai_profile: String = "easy"
 var sandbox: bool = false
+var ai_hold: bool = false
 var faction_override: Dictionary = {}
 var easy_ai: EasyAI = EasyAI.new()
 
@@ -185,8 +186,10 @@ func install_replay(log: ReplayLog) -> void:
 
 func hash_state() -> int:
 	var h = StateHash.OFFSET
-	h = StateHash.mix(h, 3)
+	h = StateHash.mix(h, 4)
 	h = StateHash.mix(h, tick)
+	h = StateHash.mix(h, 1 if sandbox else 0)
+	h = StateHash.mix(h, 1 if ai_hold else 0)
 	h = StateHash.mix(h, rng.state)
 	h = StateHash.mix(h, next_id)
 	h = StateHash.mix(h, damage_events)
@@ -2382,11 +2385,42 @@ func _regen_building(b: SimEntity) -> void:
 func _cmd_debug(cmd: SimCommand) -> void:
 	if cmd.player < 0 or cmd.player >= players.size():
 		return
+	if cmd.type_name == "ai_attack":
+		ai_hold = false
+		easy_ai.order_attack(self, _ai_player(), cmd.x, cmd.y)
+		return
+	if cmd.type_name == "ai_hold":
+		if ai_hold:
+			ai_hold = false
+			return
+		ai_hold = true
+		easy_ai.order_hold(self, _ai_player())
+		return
+	if cmd.type_name.begins_with("spawn:"):
+		var unit_id = cmd.type_name.substr(6)
+		var owner = cmd.target_id
+		if owner < 0 or owner >= players.size():
+			return
+		if not _tile_inside(cmd.x, cmd.y) or not is_walkable(cmd.x, cmd.y):
+			return
+		if _unit_on_tile(cmd.x, cmd.y) != 0:
+			return
+		_spawn_unit(owner, unit_id, cmd.x, cmd.y)
+		return
 	var p: Player = players[cmd.player]
 	p.gold += 5000
 	p.timber += 5000
 	p.stone += 5000
 	p.omniscient = true
+
+
+func _ai_player() -> int:
+	for p in players:
+		if p.is_ai:
+			return p.id
+	if players.size() > 1:
+		return 1
+	return 0
 
 
 func _knock_back(att: SimEntity, tgt: SimEntity) -> void:

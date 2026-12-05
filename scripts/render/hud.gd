@@ -10,6 +10,7 @@ signal train_pressed(unit_id: String)
 signal upgrade_pressed(type_id: String)
 signal research_pressed(tech_id: String)
 signal ability_pressed(ability_id: String)
+signal sandbox_pressed(action: String)
 
 var gold_label: Label
 var timber_label: Label
@@ -298,6 +299,8 @@ func _sync_buttons(session) -> void:
 				btn.pressed.connect(func(): research_pressed.emit(id))
 			elif kind == "ability":
 				btn.pressed.connect(func(): ability_pressed.emit(id))
+			elif kind == "sandbox":
+				btn.pressed.connect(func(): sandbox_pressed.emit(id))
 			button_row.add_child(btn)
 			_buttons.append({"button": btn, "spec": spec})
 	for entry in _buttons:
@@ -317,6 +320,13 @@ func _button_signature(session) -> String:
 func _button_specs(session) -> Array:
 	var sim = session.sim
 	var specs: Array = []
+	if sim.sandbox:
+		specs.append({"kind": "sandbox", "id": "attack", "text": "AI: Attack now", "enabled": true})
+		specs.append({"kind": "sandbox", "id": "attack_point", "text": "AI: Attack point", "enabled": true})
+		var hold_label = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
+		specs.append({"kind": "sandbox", "id": "hold", "text": hold_label, "enabled": true})
+		specs.append({"kind": "sandbox", "id": "spawn_ally", "text": "Spawn your soldier", "enabled": true})
+		specs.append({"kind": "sandbox", "id": "spawn_enemy", "text": "Spawn AI soldier", "enabled": true})
 	var units = _selected_units(session)
 	var workers = _selected_workers(session)
 	if not units.is_empty():

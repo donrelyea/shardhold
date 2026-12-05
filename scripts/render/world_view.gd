@@ -147,7 +147,7 @@ func _draw_ghost() -> void:
 		var rect = Rect2(tile.x * SimConst.TILE_PX, tile.y * SimConst.TILE_PX, b.fw * SimConst.TILE_PX, b.fh * SimConst.TILE_PX)
 		draw_rect(rect, col)
 		draw_rect(rect, Color(1, 1, 1, 0.8), false, 2.0)
-	elif session.arming == "attack":
+	elif session.arming == "attack" or session.arming == "ai_attack" or session.arming.begins_with("spawn"):
 		var tile: Vector2i = session.hover_tile
 		var c = _tile_center(tile.x, tile.y)
 		draw_line(c + Vector2(-8, -8), c + Vector2(8, 8), Color("e23b2f"), 2.0)

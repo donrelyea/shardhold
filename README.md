@@ -15,7 +15,7 @@ The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the oppon
 
 Very Easy gathers with one worker on gold and one on timber, pauses gathering on and off, waits eight minutes before the first attack, and then sends waves of three tier-1 units. It does not build siege, does not replace destroyed buildings, and does not chase workers. Easy is the Phase 1 opponent: it builds toward siege and attacks in a line. Sandbox keeps the AI on the economy and tells it never to attack.
 
-F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. It goes through the command queue, so a replay that contains it plays it back. It is not a match rule.
+F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. In Sandbox, F6 orders the AI army to attack your base, F7 then a click aims that attack, and F5 tells it to retreat and hold. F10 and F11 place a soldier for you or for the AI. All of these go through the command queue, so a replay that contains them plays them back. They are not match rules.
 
 Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
 
@@ -41,6 +41,9 @@ Two maps ship: River skirmish, and Crossroads, which has four start corners and 
 | Save replay | `F8` writes `user://replays/manual.json` |
 | Watch that replay | `F9`. The camera still works. Orders do not. |
 | Dev grant | `F4` adds 5000 of each resource and reveals the map. Dev only. |
+| AI attack | Sandbox only. The **AI: Attack now** button, or `F6`, sends the AI army at your town hall. **AI: Attack point** or `F7`, then a click, aims that wave at a map tile. |
+| AI retreat | Sandbox only. **AI: Retreat/Hold**, or `F5`, walks the AI army home and holds it. Press again to release the hold. |
+| Dev spawn | `F10`, then a click, spawns one of your soldiers. `F11`, then a click, spawns an AI soldier. The same buttons are on the sandbox command card. Dev only. |
 
 Orders are applied 4 simulation ticks (0.2 seconds) after you issue them. That delay is the lockstep input buffer. It is small, and it is why a click does not move a unit on the same frame.
 
