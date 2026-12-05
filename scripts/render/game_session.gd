@@ -37,19 +37,21 @@ var world: WorldView
 var shot_busy: bool = false
 var end_after_shots: bool = false
 var demo_quit: int = 2000
-var shot_ticks: Array = [3600, 4600, 5600]
+var shot_ticks: Array = [1800, 4200, 5600]
 var shots_taken: Dictionary = {}
 var shots_mode: bool = false
 var match_map: String = "res://data/map_skirmish.json"
 var p1_faction: String = "human"
 var p2_faction: String = "orc"
-var ai_profile: String = "easy"
+var ai_profile: String = "very_easy"
+var sandbox_mode: bool = false
 var both_ai: bool = false
 var menu_layer: CanvasLayer
 var menu_race: OptionButton
 var menu_enemy: OptionButton
 var menu_map: OptionButton
 var menu_diff: OptionButton
+var menu_sandbox: CheckBox
 var menu_seed: LineEdit
 
 
@@ -95,6 +97,7 @@ func _build_view() -> void:
 	hud.train_pressed.connect(_order_train)
 	hud.upgrade_pressed.connect(_order_upgrade)
 	hud.research_pressed.connect(_order_research)
+	hud.ability_pressed.connect(_order_ability)
 	var box = Control.new()
 	box.name = "DragBox"
 	box.set_anchor(SIDE_LEFT, 0.0, false)
@@ -133,6 +136,7 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 	sim = SimWorld.new(lib, seed_value)
 	sim.ai_enabled = with_ai
 	sim.ai_profile = ai_profile
+	sim.sandbox = sandbox_mode
 	if p1_faction != "":
 		sim.faction_override[0] = p1_faction
 	if p2_faction != "":
@@ -209,12 +213,12 @@ func _advance(delta: float) -> void:
 			sim.step()
 			burst += 1
 		if sim.tick >= goal or _want_shot(sim.tick):
-			if sim.tick >= 5400:
-				camera.zoom = Vector2(0.85, 0.85)
-				center_camera(Vector2(12 * SimConst.TILE_PX, 50 * SimConst.TILE_PX))
+			if sim.tick >= 4000:
+				camera.zoom = Vector2(1.15, 1.15)
+				_center_on_crowd()
 			else:
-				camera.zoom = Vector2(0.8, 0.8)
-				center_camera(Vector2(12 * SimConst.TILE_PX, 50 * SimConst.TILE_PX))
+				camera.zoom = Vector2(1.25, 1.25)
+				_center_on_hall(PLAYER)
 			_capture(sim.tick, sim.tick >= demo_quit)
 		return
 	if playing_replay and sim.tick >= replay_until:
@@ -323,6 +327,10 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 		return
 	if key == KEY_F3:
 		_start_match(seed_value + 1, true)
+		return
+	if key == KEY_F4 and sim != null and not playing_replay:
+		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, 0, 0, "reveal")
+		_say("Dev: granted 5000 of each resource and revealed the map.")
 		return
 	if key == KEY_F8:
 		_save_replay()
@@ -623,14 +631,52 @@ func _clamp_camera() -> void:
 	var vp = get_viewport().get_visible_rect().size
 	var half = vp / (2.0 * camera.zoom.x)
 	var map_px = Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX)
-	if half.x * 2.0 >= map_px.x:
+	var zoom = camera.zoom.x
+	var top_pad = 46.0 / zoom
+	var bot_pad = 120.0 / zoom
+	var side_pad = 16.0 / zoom
+	var min_x = half.x - side_pad
+	var max_x = map_px.x - half.x + side_pad
+	var min_y = half.y - top_pad
+	var max_y = map_px.y - half.y + bot_pad
+	if min_x > max_x:
 		camera.position.x = map_px.x * 0.5
 	else:
-		camera.position.x = clampf(camera.position.x, half.x, map_px.x - half.x)
-	if half.y * 2.0 >= map_px.y:
+		camera.position.x = clampf(camera.position.x, min_x, max_x)
+	if min_y > max_y:
 		camera.position.y = map_px.y * 0.5
 	else:
-		camera.position.y = clampf(camera.position.y, half.y, map_px.y - half.y)
+		camera.position.y = clampf(camera.position.y, min_y, max_y)
+
+
+func _center_on_crowd() -> void:
+	var best_x = 0.0
+	var best_y = 0.0
+	var best_n = 0
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.role == "worker":
+			continue
+		var n = 0
+		var ax = 0.0
+		var ay = 0.0
+		for o in sim.entities:
+			if not o.alive or o.kind != SimEntity.Kind.UNIT or o.role == "worker":
+				continue
+			var dx = o.x - e.x
+			var dy = o.y - e.y
+			if dx * dx + dy * dy > 10 * 1024 * 10 * 1024:
+				continue
+			n += 1
+			ax += float(o.x) / float(SimConst.FP) * SimConst.TILE_PX
+			ay += float(o.y) / float(SimConst.FP) * SimConst.TILE_PX
+		if n > best_n:
+			best_n = n
+			best_x = ax / n
+			best_y = ay / n
+	if best_n == 0:
+		_center_on_hall(PLAYER)
+		return
+	center_camera(Vector2(best_x, best_y))
 
 
 func _center_on_siege() -> void:
@@ -833,8 +879,8 @@ func _open_menu() -> void:
 	panel.set_anchor(SIDE_BOTTOM, 0.5, false)
 	panel.offset_left = -280
 	panel.offset_right = 280
-	panel.offset_top = -230
-	panel.offset_bottom = 230
+	panel.offset_top = -280
+	panel.offset_bottom = 280
 	menu_layer.add_child(panel)
 	var box = VBoxContainer.new()
 	box.set_anchor(SIDE_LEFT, 0.0, false)
@@ -855,12 +901,14 @@ func _open_menu() -> void:
 	menu_race = OptionButton.new()
 	menu_race.add_item("Humans (Vellmark Kingdoms)", 0)
 	menu_race.add_item("Orcs (Gorrak Clans)", 1)
+	menu_race.add_item("Elves (The Sylvaran Courts)", 2)
 	menu_race.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_race)
 	box.add_child(_menu_label("Opponent"))
 	menu_enemy = OptionButton.new()
 	menu_enemy.add_item("Orcs (Gorrak Clans)", 0)
 	menu_enemy.add_item("Humans (Vellmark Kingdoms)", 1)
+	menu_enemy.add_item("Elves (The Sylvaran Courts)", 2)
 	menu_enemy.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_enemy)
 	box.add_child(_menu_label("Map"))
@@ -871,9 +919,15 @@ func _open_menu() -> void:
 	box.add_child(menu_map)
 	box.add_child(_menu_label("AI difficulty"))
 	menu_diff = OptionButton.new()
-	menu_diff.add_item("Easy", 0)
+	menu_diff.add_item("Very Easy", 0)
+	menu_diff.add_item("Easy", 1)
+	menu_diff.select(0)
 	menu_diff.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_diff)
+	menu_sandbox = CheckBox.new()
+	menu_sandbox.text = "Sandbox: the AI never attacks"
+	menu_sandbox.focus_mode = Control.FOCUS_NONE
+	box.add_child(menu_sandbox)
 	box.add_child(_menu_label("Seed"))
 	menu_seed = LineEdit.new()
 	menu_seed.text = "12345"
@@ -892,11 +946,20 @@ func _menu_label(text: String) -> Label:
 	return lab
 
 
+func _faction_choice(which: int) -> String:
+	if which == 1:
+		return "orc"
+	if which == 2:
+		return "elf"
+	return "human"
+
+
 func _begin_from_menu() -> void:
-	p1_faction = "orc" if menu_race.selected == 1 else "human"
-	p2_faction = "human" if menu_enemy.selected == 1 else "orc"
+	p1_faction = _faction_choice(menu_race.selected)
+	p2_faction = _faction_choice(menu_enemy.selected)
 	match_map = "res://data/map_crossroads.json" if menu_map.selected == 1 else "res://data/map_skirmish.json"
-	ai_profile = "easy"
+	ai_profile = "easy" if menu_diff.selected == 1 else "very_easy"
+	sandbox_mode = menu_sandbox.button_pressed
 	var parsed = int(menu_seed.text)
 	if parsed == 0 and menu_seed.text != "0":
 		parsed = 12345
@@ -916,7 +979,9 @@ func _capture_menu_then_match() -> void:
 	print("SHOT menu")
 	both_ai = true
 	demo_quit = 5600
-	p1_faction = "human"
+	ai_profile = "easy"
+	sandbox_mode = false
+	p1_faction = "elf"
 	p2_faction = "orc"
 	match_map = "res://data/map_skirmish.json"
 	if menu_layer != null:
@@ -929,6 +994,13 @@ func _order_upgrade(type_id: String) -> void:
 	if building == null:
 		return
 	sim.issue(PLAYER, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
+
+
+func _order_ability(ability_id: String) -> void:
+	if sim == null or selected.is_empty():
+		return
+	var tile = hover_tile
+	sim.issue(PLAYER, SimCommand.Type.ABILITY, selected, 0, tile.x, tile.y, ability_id)
 
 
 func _order_research(tech_id: String) -> void:

@@ -104,5 +104,60 @@
       "The Haul Yard accepts gold, timber, and stone.",
       "Warband Fury: kills fill a meter. When it is full, Warcry grants +25% speed and damage."
     ]
+  },
+  "elf": {
+    "name": "Elves (The Sylvaran Courts)",
+    "worker": "elf_grovetender",
+    "town_hall": "elf_town_hall",
+    "barracks": "elf_barracks",
+    "color": [
+      78,
+      158,
+      96
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "tend_timber": true,
+    "building_regen": 1,
+    "units": {
+      "worker": "elf_grovetender",
+      "infantry": "elf_bladedancer",
+      "pike": "elf_thornwarden",
+      "ranged": "elf_sylvan_archer",
+      "cavalry": "elf_stagrider",
+      "caster": "elf_starweaver",
+      "healer": "elf_dawnsinger",
+      "siege": "elf_glaive_thrower",
+      "elite": "elf_shadow_ranger"
+    },
+    "buildings": {
+      "town_hall": "elf_town_hall",
+      "keep": "elf_keep",
+      "citadel": "elf_citadel",
+      "farm": "elf_farm",
+      "storehouse": "elf_storehouse",
+      "market": "elf_market",
+      "barracks": "elf_barracks",
+      "archery": "elf_archery",
+      "stable": "elf_stable",
+      "blacksmith": "elf_blacksmith",
+      "mage_tower": "elf_mage_tower",
+      "temple": "elf_temple",
+      "siege": "elf_siege",
+      "elite_hall": "elf_elite_hall",
+      "palisade": "elf_palisade",
+      "stone_wall": "elf_stone_wall",
+      "gate": "elf_gate",
+      "watchtower": "elf_watchtower",
+      "arrow_tower": "elf_arrow_tower",
+      "bombard_tower": "elf_bombard_tower",
+      "arcane_tower": "elf_arcane_tower"
+    },
+    "twists": [
+      "Fragile and expensive. Buildings have 20% less HP and regenerate.",
+      "Moonwells provide 10 supply.",
+      "Grovetenders take timber without felling the tree."
+    ]
   }
 }

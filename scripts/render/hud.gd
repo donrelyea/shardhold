@@ -9,6 +9,7 @@ signal build_pressed(type_id: String)
 signal train_pressed(unit_id: String)
 signal upgrade_pressed(type_id: String)
 signal research_pressed(tech_id: String)
+signal ability_pressed(ability_id: String)
 
 var gold_label: Label
 var timber_label: Label
@@ -295,6 +296,8 @@ func _sync_buttons(session) -> void:
 				btn.pressed.connect(func(): upgrade_pressed.emit(id))
 			elif kind == "research":
 				btn.pressed.connect(func(): research_pressed.emit(id))
+			elif kind == "ability":
+				btn.pressed.connect(func(): ability_pressed.emit(id))
 			button_row.add_child(btn)
 			_buttons.append({"button": btn, "spec": spec})
 	for entry in _buttons:
@@ -319,6 +322,13 @@ func _button_specs(session) -> Array:
 	if not units.is_empty():
 		specs.append({"kind": "stop", "id": "", "text": "Stop  (S)", "enabled": true})
 		specs.append({"kind": "attack", "id": "", "text": "Attack-move  (A)", "enabled": true})
+		var seen_ability = {}
+		var labels = {"shield_wall": "Shield Wall", "berserk": "Berserk", "flame_burst": "Flame Burst", "starfall": "Starfall"}
+		for u in units:
+			if not labels.has(u.ability) or seen_ability.has(u.ability):
+				continue
+			seen_ability[u.ability] = true
+			specs.append({"kind": "ability", "id": u.ability, "text": str(labels[u.ability]), "enabled": true})
 	if not workers.is_empty():
 		var faction = sim.lib.faction(sim.players[0].faction)
 		if faction != null:

@@ -22,7 +22,7 @@
     "timber": 150,
     "stone": 0,
     "time": 800,
-    "implemented": false,
+    "implemented": true,
     "note": "Siege units repair 2 HP/s out of combat"
   },
   {
@@ -48,7 +48,7 @@
     "timber": 150,
     "stone": 0,
     "time": 1000,
-    "implemented": false,
+    "implemented": true,
     "note": "Knights become Lantern Knights"
   },
   {
@@ -61,7 +61,7 @@
     "timber": 200,
     "stone": 200,
     "time": 1000,
-    "implemented": false,
+    "implemented": true,
     "note": "Walls +50% HP, towers +1 range"
   },
   {
@@ -100,7 +100,7 @@
     "timber": 100,
     "stone": 0,
     "time": 800,
-    "implemented": false,
+    "implemented": true,
     "note": "Boar Riders reflect 20% melee damage"
   },
   {
@@ -113,7 +113,7 @@
     "timber": 150,
     "stone": 0,
     "time": 800,
-    "implemented": false,
+    "implemented": true,
     "note": "Melee hits on buildings grant 1 gold"
   },
   {
@@ -126,7 +126,7 @@
     "timber": 150,
     "stone": 0,
     "time": 1000,
-    "implemented": false,
+    "implemented": true,
     "note": "Ogre Brutes learn War Stomp"
   }
 ]

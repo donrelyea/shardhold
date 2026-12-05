@@ -19,6 +19,7 @@ enum Type {
 	ATTACK_GROUND = 13,
 	TRADE = 14,
 	GATE = 15,
+	DEBUG = 16,
 }
 
 var tick: int = 0

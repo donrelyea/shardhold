@@ -17,6 +17,7 @@ func run() -> int:
 	_check_map_path()
 	_check_combat()
 	_check_supply_cap()
+	_check_edge_spawns()
 	_check_lockstep()
 	if not failures.is_empty():
 		_report(0)
@@ -137,6 +138,9 @@ func _check_rules() -> void:
 	var stone = lib.resource(SimConst.RES_STONE)
 	_check(stone != null and not stone.stub, "stone is gatherable")
 	_check(lib.unit("human_shieldman") != null and lib.unit("orc_ogre_brute") != null, "roster")
+	_check(lib.unit("elf_grovetender") != null and lib.unit("elf_shadow_ranger") != null, "elf roster")
+	_check(lib.building("elf_town_hall") != null and lib.building("elf_farm").supply_provided == 10, "elf moonwell")
+	_check(lib.ai_profiles.has("very_easy") and int(lib.ai_profiles["very_easy"].get("first_attack", 0)) >= 9600, "very easy waits")
 	_check(lib.building("human_citadel") != null and lib.building("orc_bombard_tower") != null, "buildings")
 	var stubs = 0
 	var live = 0
@@ -145,7 +149,7 @@ func _check_rules() -> void:
 			live += 1
 		else:
 			stubs += 1
-	_check(live >= 8 and stubs >= 8, "abilities implemented %d stubbed %d" % [live, stubs])
+	_check(live >= 22 and stubs == 0, "abilities implemented %d stubbed %d" % [live, stubs])
 
 
 func _check_grid_path() -> void:
@@ -229,6 +233,92 @@ func _check_supply_cap() -> void:
 	_check(sim.players[0].gold == gold_before, "train at supply cap spends nothing")
 	sim.debug_spawn_building(0, "human_farm", 24, 30)
 	_check(sim.supply_cap_of(0) == 18, "farm adds 8 supply, cap %d" % sim.supply_cap_of(0))
+
+
+func _check_edge_spawns() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var sides = ["north", "south", "west", "east"]
+	for side in sides:
+		var spot = _edge_spot(sim, side, 3, 3)
+		_check(spot.x >= 0, "barracks fits on the " + side + " edge")
+		if spot.x < 0:
+			continue
+		var built = sim.debug_spawn_building(0, "human_barracks", spot.x, spot.y)
+		_check(built != null, "placed barracks on " + side)
+		if built == null:
+			continue
+		var rally_x = clampi(spot.x + 4, 0, sim.map_w - 1)
+		var rally_y = clampi(spot.y, 0, sim.map_h - 1)
+		if not sim.is_walkable(rally_x, rally_y):
+			rally_x = spot.x
+			rally_y = clampi(spot.y + 4, 0, sim.map_h - 1)
+		built.rally_set = true
+		built.rally_tx = rally_x
+		built.rally_ty = rally_y
+		var before = sim.entities.size() + sim._incoming.size()
+		var spawned = sim._spawn_unit_near(built, "human_shieldman")
+		_check(spawned, "spawned beside " + side + " barracks")
+		var newbie = null
+		for e in sim._incoming:
+			if e.kind == SimEntity.Kind.UNIT and e.type_id == "human_shieldman":
+				newbie = e
+		if newbie == null:
+			for e in sim.entities:
+				if e.kind == SimEntity.Kind.UNIT and e.type_id == "human_shieldman" and e.id >= before:
+					newbie = e
+		_check(newbie != null, "found the new unit on " + side)
+		if newbie == null:
+			continue
+		var tx = newbie.x / SimConst.FP
+		var ty = newbie.y / SimConst.FP
+		_check(tx >= 0 and ty >= 0 and tx < sim.map_w and ty < sim.map_h, side + " spawn stays on the map (%d,%d)" % [tx, ty])
+		_check(sim.is_walkable(tx, ty), side + " spawn tile is walkable")
+		_check(tx < built.tile_x or tx >= built.tile_x + built.fw or ty < built.tile_y or ty >= built.tile_y + built.fh, side + " spawn is outside the footprint")
+		_check(newbie.order == SimEntity.Order.MOVE and newbie.dest_tx == rally_x and newbie.dest_ty == rally_y, side + " unit walks to the rally")
+	var pocket = _seal_pocket(sim)
+	_check(pocket.x >= 0, "found a grass tile to seal")
+	if pocket.x >= 0:
+		_check(not sim.can_place(0, "human_palisade", pocket.x, pocket.y), "a building with no exit tile is rejected")
+
+
+func _edge_spot(sim, side: String, fw: int, fh: int) -> Vector2i:
+	var x0 = 2
+	var y0 = 2
+	var x1 = sim.map_w - fw - 2
+	var y1 = sim.map_h - fh - 2
+	var coords: Array = []
+	if side == "north":
+		for x in range(8, x1):
+			coords.append(Vector2i(x, y0))
+	elif side == "south":
+		for x in range(8, x1):
+			coords.append(Vector2i(x, y1))
+	elif side == "west":
+		for y in range(8, y1):
+			coords.append(Vector2i(x0, y))
+	else:
+		for y in range(8, y1):
+			coords.append(Vector2i(x1, y))
+	for c in coords:
+		if sim.can_place(0, "human_barracks", c.x, c.y):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _seal_pocket(sim) -> Vector2i:
+	for y in range(10, sim.map_h - 10):
+		for x in range(10, sim.map_w - 10):
+			if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+				continue
+			for ty in range(y - 1, y + 2):
+				for tx in range(x - 1, x + 2):
+					if tx == x and ty == y:
+						continue
+					sim.terrain[ty * sim.map_w + tx] = SimConst.TILE_ROCK
+			return Vector2i(x, y)
+	return Vector2i(-1, -1)
 
 
 func _check_lockstep() -> void:

@@ -20,7 +20,7 @@
   {
     "id": "fire_arrows",
     "unit": "human_longbowman",
-    "implemented": false,
+    "implemented": true,
     "note": "Fire Arrows (T2) and Longbow +1 range (T3)"
   },
   {
@@ -44,7 +44,7 @@
   {
     "id": "covered_roof",
     "unit": "human_battering_ram",
-    "implemented": false,
+    "implemented": true,
     "note": "Covered Roof: \u221250% pierce taken"
   },
   {
@@ -56,7 +56,7 @@
   {
     "id": "skewer",
     "unit": "human_ballista",
-    "implemented": false,
+    "implemented": true,
     "note": "Skewer is represented by the line attack; the +100% vs siege bonus is stubbed"
   },
   {
@@ -86,49 +86,115 @@
   {
     "id": "twin_axes",
     "unit": "orc_axe_thrower",
-    "implemented": false,
+    "implemented": true,
     "note": "Twin Axes (T2): every 3rd throw hits twice"
   },
   {
     "id": "trample",
     "unit": "orc_boar_rider",
-    "implemented": false,
+    "implemented": true,
     "note": "Trample: knocks back small units"
   },
   {
     "id": "lightning_hex",
     "unit": "orc_bone_shaman",
-    "implemented": false,
+    "implemented": true,
     "note": "Lightning Hex and Bloodlust"
   },
   {
     "id": "drums",
     "unit": "orc_war_drummer",
-    "implemented": false,
+    "implemented": true,
     "note": "Drums: +10% attack speed aura; Patch Up"
   },
   {
     "id": "momentum",
     "unit": "orc_skullram",
-    "implemented": false,
+    "implemented": true,
     "note": "Momentum: +25% damage after 5 tiles"
   },
   {
     "id": "flaming_rock",
     "unit": "orc_rock_hurler",
-    "implemented": false,
+    "implemented": true,
     "note": "Flaming Rock (T3)"
   },
   {
     "id": "barbed_bolt",
     "unit": "orc_spike_launcher",
-    "implemented": false,
+    "implemented": true,
     "note": "Barbed Bolt: slows the target 30%"
   },
   {
     "id": "hurl_boulder",
     "unit": "orc_ogre_brute",
-    "implemented": false,
+    "implemented": true,
     "note": "Hurl Boulder and Thick Hide"
+  },
+  {
+    "id": "tend",
+    "unit": "elf_grovetender",
+    "implemented": true,
+    "note": "Grovetender"
+  },
+  {
+    "id": "evade",
+    "unit": "elf_bladedancer",
+    "implemented": true,
+    "note": "Bladedancer"
+  },
+  {
+    "id": "bramble",
+    "unit": "elf_thornwarden",
+    "implemented": true,
+    "note": "Thornwarden"
+  },
+  {
+    "id": "moonshot",
+    "unit": "elf_sylvan_archer",
+    "implemented": true,
+    "note": "Sylvan Archer"
+  },
+  {
+    "id": "bound",
+    "unit": "elf_stagrider",
+    "implemented": true,
+    "note": "Stagrider"
+  },
+  {
+    "id": "starfall",
+    "unit": "elf_starweaver",
+    "implemented": true,
+    "note": "Starweaver"
+  },
+  {
+    "id": "rejuvenate",
+    "unit": "elf_dawnsinger",
+    "implemented": true,
+    "note": "Dawnsinger"
+  },
+  {
+    "id": "regrowth",
+    "unit": "elf_rootbreaker",
+    "implemented": true,
+    "note": "Rootbreaker"
+  },
+  {
+    "id": "bramble_shot",
+    "unit": "elf_thornspitter",
+    "implemented": true,
+    "note": "Thornspitter"
+  },
+  {
+    "id": "bounce",
+    "unit": "elf_glaive_thrower",
+    "implemented": true,
+    "note": "Glaive Thrower"
+  },
+  {
+    "id": "stealth",
+    "unit": "elf_shadow_ranger",
+    "implemented": true,
+    "note": "Shadow Ranger"
   }
 ]

@@ -32,6 +32,7 @@ class Player:
 	var fury: int = 0
 	var warcry_until: int = 0
 	var is_ai: bool = false
+	var omniscient: bool = false
 	var fog = PackedByteArray()
 
 
@@ -69,6 +70,7 @@ var _nav_dirty: bool = true
 var _walk_owner: int = -999
 var _claim = PackedInt32Array()
 var ai_profile: String = "easy"
+var sandbox: bool = false
 var faction_override: Dictionary = {}
 var easy_ai: EasyAI = EasyAI.new()
 
@@ -183,7 +185,7 @@ func install_replay(log: ReplayLog) -> void:
 
 func hash_state() -> int:
 	var h = StateHash.OFFSET
-	h = StateHash.mix(h, 2)
+	h = StateHash.mix(h, 3)
 	h = StateHash.mix(h, tick)
 	h = StateHash.mix(h, rng.state)
 	h = StateHash.mix(h, next_id)
@@ -205,6 +207,7 @@ func hash_state() -> int:
 		h = StateHash.mix(h, p.tier)
 		h = StateHash.mix(h, p.fury)
 		h = StateHash.mix(h, p.warcry_until)
+		h = StateHash.mix(h, 1 if p.omniscient else 0)
 		h = StateHash.mix(h, p.techs.size())
 		for tech_name in p.techs:
 			h = StateHash.text(h, str(tech_name))
@@ -261,10 +264,30 @@ func _open_edge(tx: int, ty: int, fw: int, fh: int) -> bool:
 		for x in range(tx - 1, tx + fw + 1):
 			if x >= tx and x < tx + fw and y >= ty and y < ty + fh:
 				continue
-			if x < 0 or y < 0 or x >= map_w or y >= map_h:
+			if not _tile_inside(x, y) or not is_walkable(x, y):
 				continue
-			if is_walkable(x, y):
+			if _steps_off_footprint(x, y, tx, ty, fw, fh):
 				return true
+	return false
+
+
+func _tile_inside(x: int, y: int) -> bool:
+	return x >= 0 and y >= 0 and x < map_w and y < map_h
+
+
+func _on_footprint(x: int, y: int, tx: int, ty: int, fw: int, fh: int) -> bool:
+	return x >= tx and x < tx + fw and y >= ty and y < ty + fh
+
+
+func _steps_off_footprint(x: int, y: int, tx: int, ty: int, fw: int, fh: int) -> bool:
+	var dirs = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for d in dirs:
+		var nx = x + d.x
+		var ny = y + d.y
+		if _on_footprint(nx, ny, tx, ty, fw, fh):
+			continue
+		if _tile_inside(nx, ny) and is_walkable(nx, ny):
+			return true
 	return false
 
 
@@ -569,6 +592,11 @@ func _spawn_unit(player: int, unit_id: String, tx: int, ty: int):
 	e.splash = data.splash
 	e.line_attack = data.line_attack
 	e.ability = data.ability
+	if e.ability == "hurl_boulder":
+		e.armor += 2
+	if player >= 0 and player < players.size() and lib.has_tech(players[player].techs, "order_of_the_lantern") and e.type_id.ends_with("knight"):
+		e.hp_max += 60
+		e.hp += 60
 	e.x = tx * SimConst.FP + SimConst.FP / 2
 	e.y = ty * SimConst.FP + SimConst.FP / 2
 	e.prev_x = e.x
@@ -618,6 +646,12 @@ func _create_building(player: int, data, tx: int, ty: int, finished: bool):
 	e.y = ty * SimConst.FP + data.fh * SimConst.FP / 2
 	e.prev_x = e.x
 	e.prev_y = e.y
+	if player >= 0 and player < players.size() and lib.has_tech(players[player].techs, "bastion_doctrine"):
+		if e.role == "palisade" or e.role == "stone_wall" or e.role == "gate":
+			e.hp_max = e.hp_max * 3 / 2
+			e.hp = e.hp_max
+		elif e.role.ends_with("tower"):
+			e.attack_range += 1024
 	if finished:
 		e.complete = true
 		e.progress = data.build_time
@@ -706,6 +740,8 @@ func _apply_command(cmd: SimCommand) -> void:
 			_cmd_trade(cmd)
 		SimCommand.Type.GATE:
 			_cmd_gate(cmd)
+		SimCommand.Type.DEBUG:
+			_cmd_debug(cmd)
 
 
 func _owned_units(cmd: SimCommand) -> Array:
@@ -841,6 +877,7 @@ func _update_buildings() -> void:
 		if e.complete:
 			_advance_upgrade(e)
 			_advance_research(e)
+			_regen_building(e)
 			if e.attack_range > 0:
 				_tower_attack(e)
 		if not e.complete:
@@ -1015,12 +1052,14 @@ func _do_gather(e: SimEntity) -> void:
 			if take <= 0:
 				e.order = SimEntity.Order.IDLE
 				return
-			node.resource_left -= take
+			var tend = node.resource_type == SimConst.RES_TIMBER and _tends_timber(e.owner)
+			if not tend:
+				node.resource_left -= take
 			e.cargo_type = node.resource_type
 			e.cargo = take
 			e.gather_timer = 0
 			e.last_res = node.resource_type
-			if node.resource_left <= 0:
+			if not tend and node.resource_left <= 0:
 				_deplete(node)
 			e.order = SimEntity.Order.RETURN
 			e.path = []
@@ -1118,13 +1157,27 @@ func _try_strike(e: SimEntity, tgt: SimEntity) -> void:
 		return
 	if not _range_ok(e, tgt):
 		return
-	e.attack_cd = e.attack_cooldown
-	if e.attack_range > 2000:
+	e.attack_cd = _strike_cooldown(e)
+	if e.ability == "twin_axes" and _owner_tier(e) >= 2:
+		e.gather_timer += 1
+	if _attack_reach(e) > 2000:
 		_spawn_projectile(e, tgt.x, tgt.y, tgt.id)
+		if e.ability == "twin_axes" and _owner_tier(e) >= 2 and e.gather_timer % 3 == 0:
+			_spawn_projectile(e, tgt.x, tgt.y, tgt.id)
 		return
 	_queue_hit(e, tgt, _outgoing_damage(e, tgt))
-	if e.ability == "lance_charge":
+	if e.ability == "lance_charge" or e.ability == "momentum":
 		e.tiles_moved = 0
+	if e.ability == "trample":
+		_knock_back(e, tgt)
+	if e.ability == "lightning_hex" or e.ability == "bramble" or e.ability == "barbed_bolt":
+		tgt.buff = "slow"
+		tgt.buff_until = tick + 80
+	if e.ability == "lightning_hex":
+		var ally = _wounded_ally(e)
+		if ally != null:
+			ally.buff = "bloodlust"
+			ally.buff_until = tick + 80
 	damage_events += 1
 
 
@@ -1300,12 +1353,17 @@ func _follow_path(e: SimEntity) -> void:
 		return
 	var node: Vector2i = e.path[e.path_i]
 	if not is_walkable_for(node.x, node.y, e.owner):
+		if e.ability == "bound" and _bound_past(e, node):
+			return
 		e.path = []
 		e.path_i = 0
 		e.repath_cd = 0
 		return
 	if not _claim_next(e, node):
-		return
+		var side = _sidestep(e, node)
+		if side.x < 0:
+			return
+		node = side
 	var cx = node.x * SimConst.FP + SimConst.FP / 2
 	var cy = node.y * SimConst.FP + SimConst.FP / 2
 	if _step_toward(e, cx, cy):
@@ -1485,17 +1543,45 @@ func _adjacent_walkable(tx: int, ty: int, fw: int, fh: int) -> Array:
 
 
 func _sorted_slots(tx: int, ty: int, fw: int, fh: int) -> Array:
-	var slots = _adjacent_walkable(tx, ty, fw, fh)
-	slots.sort_custom(func(a, b):
-		var asouth = 1 if a.y >= ty + fh else 0
-		var bsouth = 1 if b.y >= ty + fh else 0
-		if asouth != bsouth:
-			return asouth > bsouth
-		if a.y != b.y:
-			return a.y < b.y
-		return a.x < b.x
-	)
+	var slots: Array = []
+	var cx = tx + fw / 2
+	var cy = ty + fh / 2
+	for ring in range(1, 9):
+		var ring_slots: Array = []
+		for y in range(ty - ring, ty + fh + ring):
+			for x in range(tx - ring, tx + fw + ring):
+				if _foot_chebyshev(x, y, tx, ty, fw, fh) != ring:
+					continue
+				if not _tile_inside(x, y) or not is_walkable(x, y):
+					continue
+				if _unit_on_tile(x, y) != 0:
+					continue
+				ring_slots.append(Vector2i(x, y))
+		ring_slots.sort_custom(func(a, b):
+			var da = MathU.octile(a.x, a.y, cx, cy)
+			var db = MathU.octile(b.x, b.y, cx, cy)
+			if da != db:
+				return da < db
+			if a.y != b.y:
+				return a.y < b.y
+			return a.x < b.x
+		)
+		slots.append_array(ring_slots)
 	return slots
+
+
+func _foot_chebyshev(x: int, y: int, tx: int, ty: int, fw: int, fh: int) -> int:
+	var dx = 0
+	var dy = 0
+	if x < tx:
+		dx = tx - x
+	elif x >= tx + fw:
+		dx = x - (tx + fw - 1)
+	if y < ty:
+		dy = ty - y
+	elif y >= ty + fh:
+		dy = y - (ty + fh - 1)
+	return maxi(dx, dy)
 
 
 func _nearest_dropoff(player: int, x: int, y: int, cargo_type: int = 0):
@@ -1532,6 +1618,8 @@ func _nearest_enemy(e: SimEntity, reach: int):
 		if o.kind == SimEntity.Kind.RESOURCE:
 			continue
 		var d = _range_dist2(e, o)
+		if o.ability == "stealth" and d > 4 * 1024 * 1024:
+			continue
 		if d > reach * reach:
 			continue
 		if best == null or d < best_d or (d == best_d and o.id < best.id):
@@ -1641,6 +1729,7 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, e.research_progress)
 	h = StateHash.mix(h, 1 if e.gate_open else 0)
 	h = StateHash.mix(h, e.proj_life)
+	h = StateHash.mix(h, e.tiles_moved)
 	h = StateHash.mix(h, 1 if e.complete else 0)
 	h = StateHash.mix(h, e.train_progress)
 	h = StateHash.mix(h, e.queue.size())
@@ -1734,6 +1823,9 @@ func _update_fog() -> void:
 			p.fog = PackedByteArray()
 			p.fog.resize(n)
 			p.fog.fill(0)
+		if p.omniscient:
+			p.fog.fill(2)
+			continue
 		for i in n:
 			if int(p.fog[i]) == 2:
 				p.fog[i] = 1
@@ -1817,6 +1909,8 @@ func _effective_speed(e: SimEntity) -> int:
 	var s = e.speed
 	if e.buff == "shield_wall" and tick < e.buff_until:
 		s = s * 70 / 100
+	if e.buff == "slow" and tick < e.buff_until:
+		s = s * 70 / 100
 	if e.owner >= 0 and e.owner < players.size() and tick < players[e.owner].warcry_until:
 		s = s * 5 / 4
 	if s < 1:
@@ -1830,7 +1924,39 @@ func _range_ok(att: SimEntity, tgt: SimEntity) -> bool:
 		var mn = att.min_range * SimConst.FP
 		if d2 < mn * mn:
 			return false
-	return d2 <= att.attack_range * att.attack_range
+	var reach = _attack_reach(att)
+	return d2 <= reach * reach
+
+
+func _attack_reach(att: SimEntity) -> int:
+	var reach = att.attack_range
+	if att.ability == "fire_arrows" and _owner_tier(att) >= 3:
+		reach += 1024
+	return reach
+
+
+func _owner_tier(e: SimEntity) -> int:
+	if e.owner < 0 or e.owner >= players.size():
+		return 1
+	return players[e.owner].tier
+
+
+func _strike_cooldown(e: SimEntity) -> int:
+	var cd = e.attack_cooldown
+	if _near_drummer(e):
+		cd = maxi(1, cd * 10 / 11)
+	return cd
+
+
+func _near_drummer(e: SimEntity) -> bool:
+	for o in entities:
+		if not o.alive or o.owner != e.owner or o.ability != "drums":
+			continue
+		var dx = o.x - e.x
+		var dy = o.y - e.y
+		if dx * dx + dy * dy <= 3 * 1024 * 3 * 1024:
+			return true
+	return false
 
 
 func _outgoing_damage(att: SimEntity, tgt: SimEntity) -> int:
@@ -1845,6 +1971,12 @@ func _outgoing_damage(att: SimEntity, tgt: SimEntity) -> int:
 		base = 10
 	if att.ability == "lance_charge" and att.tiles_moved >= 4:
 		base = base * 2
+	if att.ability == "momentum" and att.tiles_moved >= 50:
+		base = base * 5 / 4
+	if att.ability == "fire_arrows" and _owner_tier(att) >= 2:
+		base += 3
+	if att.buff == "bloodlust" and tick < att.buff_until:
+		base = base * 5 / 4
 	if att.ability == "brace" and tgt.role == "cavalry":
 		base = base * 2
 	if att.ability == "fight_back" and att.was_hit:
@@ -1854,6 +1986,8 @@ func _outgoing_damage(att: SimEntity, tgt: SimEntity) -> int:
 		armor += lib.armor_bonus(players[tgt.owner].techs, tgt.role)
 	armor += _banner_bonus(tgt)
 	var dmg = lib.compute_damage(maxi(0, base), att.attack_type, tgt.armor_type, maxi(0, armor))
+	if tgt.ability == "covered_roof" and att.attack_type == "pierce":
+		dmg = dmg / 2
 	if tgt.buff == "shield_wall" and tick < tgt.buff_until and att.attack_type == "pierce":
 		dmg = dmg / 2
 	if tgt.buff == "berserk" and tick < tgt.buff_until:
@@ -1877,7 +2011,11 @@ func _banner_bonus(tgt: SimEntity) -> int:
 
 
 func _queue_hit(att: SimEntity, tgt: SimEntity, dmg: int) -> void:
-	_add_damage(tgt.id, dmg)
+	_add_damage(tgt.id, dmg, att.id)
+	if tgt.kind == SimEntity.Kind.BUILDING and att.owner >= 0 and lib.has_tech(players[att.owner].techs, "pillage") and att.attack_range <= 2000:
+		players[att.owner].gold += 1
+	if tgt.ability == "spiked_hide" or (tgt.owner >= 0 and lib.has_tech(players[tgt.owner].techs, "spiked_hide") and tgt.type_id.ends_with("boar_rider")):
+		_add_damage(att.id, maxi(1, dmg / 5), tgt.id)
 	if att.splash <= 0:
 		return
 	for o in entities:
@@ -1891,8 +2029,11 @@ func _queue_hit(att: SimEntity, tgt: SimEntity, dmg: int) -> void:
 			_add_damage(o.id, maxi(1, dmg / 2))
 
 
-func _add_damage(id: int, dmg: int) -> void:
+func _add_damage(id: int, dmg: int, src_id: int = 0) -> void:
 	if dmg <= 0:
+		return
+	var victim = entity_by_id(id)
+	if victim != null and victim.ability == "evade" and (src_id * 13 + id * 7 + tick) % 5 == 0:
 		return
 	if not _damage.has(id):
 		_damage[id] = 0
@@ -1918,6 +2059,12 @@ func _spawn_projectile(att: SimEntity, tx: int, ty: int, target_id: int) -> void
 	shot.line_attack = att.line_attack
 	shot.speed = 420
 	shot.proj_life = 40
+	shot.ability = att.ability
+	if att.ability == "flaming_rock" and _owner_tier(att) >= 3:
+		shot.splash = maxi(shot.splash, 1536)
+		shot.damage = shot.damage * 5 / 4
+	if att.ability == "bramble_shot":
+		shot.splash = maxi(shot.splash, 1536)
 	shot.tile_x = att.x / SimConst.FP
 	shot.tile_y = att.y / SimConst.FP
 	if _in_tick:
@@ -1986,14 +2133,25 @@ func _impact(shot: SimEntity) -> void:
 						continue
 				elif tile_of_pos(o.x, o.y) != t:
 					continue
-				_add_damage(o.id, shot.damage)
+				var line_dmg = shot.damage
+				if shot.ability == "skewer" and o.role == "siege":
+					line_dmg = line_dmg * 2
+				_add_damage(o.id, line_dmg, shot.id)
 		return
 	var hit_id = 0
 	if shot.target_id != 0:
 		var tgt = entity_by_id(shot.target_id)
 		if tgt != null and tgt.alive:
 			hit_id = tgt.id
-			_add_damage(tgt.id, shot.damage)
+			var hit_dmg = shot.damage
+			if shot.ability == "skewer" and tgt.role == "siege":
+				hit_dmg = hit_dmg * 2
+			_add_damage(tgt.id, hit_dmg, shot.id)
+			if shot.ability == "barbed_bolt" or shot.ability == "bramble_shot":
+				tgt.buff = "slow"
+				tgt.buff_until = tick + 80
+			if shot.ability == "bounce":
+				_bounce(shot, tgt.id)
 	if shot.splash > 0:
 		for o in entities:
 			if not o.alive or o.id == hit_id or o.owner == shot.owner or o.owner < 0:
@@ -2003,7 +2161,7 @@ func _impact(shot: SimEntity) -> void:
 			var dx = o.x - shot.proj_x
 			var dy = o.y - shot.proj_y
 			if dx * dx + dy * dy <= shot.splash * shot.splash:
-				_add_damage(o.id, maxi(1, shot.damage / 2))
+				_add_damage(o.id, maxi(1, shot.damage / 2), shot.id)
 
 
 func _bresenham(x0: int, y0: int, x1: int, y1: int) -> Array:
@@ -2071,6 +2229,29 @@ func _unit_extras(e: SimEntity) -> void:
 	if e.type_id.ends_with("ravager") and e.owner >= 0:
 		if lib.has_tech(players[e.owner].techs, "berserker_blood") and e.hp * 2 < e.hp_max and tick % 20 == 0:
 			e.hp = mini(e.hp_max, e.hp + 3)
+	if e.owner >= 0 and tick % 20 == 0:
+		if e.role == "siege" and lib.has_tech(players[e.owner].techs, "royal_engineers") and e.order != SimEntity.Order.ATTACK:
+			e.hp = mini(e.hp_max, e.hp + 2)
+		if e.type_id.ends_with("knight") and lib.has_tech(players[e.owner].techs, "order_of_the_lantern") and e.hp < e.hp_max:
+			e.hp = mini(e.hp_max, e.hp + 4)
+	if e.ability == "drums" and tick % 40 == 0:
+		var hurt = _wounded_ally(e)
+		if hurt != null:
+			hurt.hp = mini(hurt.hp_max, hurt.hp + 2)
+	if e.ability == "regrowth" and tick % 20 == 0 and _near_tree(e):
+		e.hp = mini(e.hp_max, e.hp + 2)
+	if e.ability == "hurl_boulder" and e.attack_cd == 0:
+		var boulder = _nearest_enemy(e, 5 * 1024)
+		if boulder != null and not _in_range(e, boulder):
+			_spawn_projectile(e, boulder.x, boulder.y, boulder.id)
+			e.attack_cd = e.attack_cooldown * 4
+	if e.ability == "hurl_boulder" and e.owner >= 0 and lib.has_tech(players[e.owner].techs, "ogre_warlords") and tick % 160 == 0:
+		_war_stomp(e)
+	if e.ability == "rejuvenate" and e.attack_cd == 0:
+		var patient = _wounded_ally(e)
+		if patient != null:
+			patient.hp = mini(patient.hp_max, patient.hp + 8)
+			e.attack_cd = e.attack_cooldown
 
 
 func _wounded_ally(e: SimEntity):
@@ -2153,6 +2334,11 @@ func _advance_research(b: SimEntity) -> void:
 			players[b.owner].techs.sort()
 		if rid == "militia_call":
 			_arm_workers(b.owner)
+		elif rid == "order_of_the_lantern":
+			_lantern_knights(b.owner)
+		elif rid == "bastion_doctrine":
+			_boost_walls(b.owner, 50)
+			_extend_towers(b.owner)
 
 
 func _set_tech_level(pid: int, id: String, level: int) -> void:
@@ -2174,6 +2360,159 @@ func _boost_walls(pid: int, percent: int) -> void:
 			var add = e.hp_max * percent / 100
 			e.hp_max += add
 			e.hp += add
+
+
+func _tends_timber(pid: int) -> bool:
+	if pid < 0 or pid >= players.size():
+		return false
+	var f = lib.faction(players[pid].faction)
+	return f != null and f.tend_timber
+
+
+func _regen_building(b: SimEntity) -> void:
+	if b.owner < 0 or b.owner >= players.size() or not b.complete:
+		return
+	if b.hp >= b.hp_max or tick % 20 != 0:
+		return
+	var f = lib.faction(players[b.owner].faction)
+	if f != null and f.building_regen > 0:
+		b.hp = mini(b.hp_max, b.hp + f.building_regen)
+
+
+func _cmd_debug(cmd: SimCommand) -> void:
+	if cmd.player < 0 or cmd.player >= players.size():
+		return
+	var p: Player = players[cmd.player]
+	p.gold += 5000
+	p.timber += 5000
+	p.stone += 5000
+	p.omniscient = true
+
+
+func _knock_back(att: SimEntity, tgt: SimEntity) -> void:
+	if tgt.kind != SimEntity.Kind.UNIT or tgt.supply > 1:
+		return
+	var dx = tgt.x - att.x
+	var dy = tgt.y - att.y
+	var tx = tgt.x / SimConst.FP
+	var ty = tgt.y / SimConst.FP
+	if absi(dx) >= absi(dy):
+		tx += 1 if dx >= 0 else -1
+	else:
+		ty += 1 if dy >= 0 else -1
+	if not _tile_inside(tx, ty) or not is_walkable_for(tx, ty, tgt.owner):
+		return
+	if _unit_on_tile(tx, ty) != 0:
+		return
+	tgt.x = tx * SimConst.FP + SimConst.FP / 2
+	tgt.y = ty * SimConst.FP + SimConst.FP / 2
+	tgt.prev_x = tgt.x
+	tgt.prev_y = tgt.y
+
+
+func _bounce(shot: SimEntity, first_id: int) -> void:
+	var hits = 0
+	var ids: Array = []
+	for o in entities:
+		if not o.alive or o.id == first_id or o.owner == shot.owner or o.owner < 0:
+			continue
+		if o.kind != SimEntity.Kind.UNIT:
+			continue
+		var dx = o.x - shot.proj_x
+		var dy = o.y - shot.proj_y
+		if dx * dx + dy * dy <= 3 * 1024 * 3 * 1024:
+			ids.append(o.id)
+	ids.sort()
+	for id in ids:
+		if hits >= 2:
+			break
+		_add_damage(int(id), maxi(1, shot.damage / 2), shot.id)
+		hits += 1
+
+
+func _war_stomp(e: SimEntity) -> void:
+	for o in entities:
+		if not o.alive or o.owner == e.owner or o.owner < 0:
+			continue
+		if o.kind != SimEntity.Kind.UNIT and o.kind != SimEntity.Kind.BUILDING:
+			continue
+		var dx = o.x - e.x
+		var dy = o.y - e.y
+		if dx * dx + dy * dy <= 2 * 1024 * 2 * 1024:
+			_add_damage(o.id, 8, e.id)
+			if o.kind == SimEntity.Kind.UNIT:
+				o.buff = "slow"
+				o.buff_until = tick + 40
+
+
+func _near_tree(e: SimEntity) -> bool:
+	var tx = e.x / SimConst.FP
+	var ty = e.y / SimConst.FP
+	for y in range(ty - 2, ty + 3):
+		for x in range(tx - 2, tx + 3):
+			if not _tile_inside(x, y):
+				continue
+			if terrain[y * map_w + x] == SimConst.TILE_TREE:
+				return true
+	return false
+
+
+func _lantern_knights(pid: int) -> void:
+	for e in entities:
+		if e.alive and e.owner == pid and e.type_id.ends_with("knight"):
+			e.hp_max += 60
+			e.hp += 60
+
+
+func _extend_towers(pid: int) -> void:
+	for e in entities:
+		if e.alive and e.owner == pid and e.kind == SimEntity.Kind.BUILDING and e.role.ends_with("tower"):
+			e.attack_range += 1024
+
+
+func _bound_past(e: SimEntity, blocked: Vector2i) -> bool:
+	if not _tile_inside(blocked.x, blocked.y):
+		return false
+	var occ = int(occupancy[blocked.y * map_w + blocked.x])
+	var wall = entity_by_id(occ)
+	if wall == null or (wall.role != "palisade" and wall.role != "stone_wall" and wall.role != "gate"):
+		return false
+	var ahead = e.path_i + 2
+	if ahead >= e.path.size():
+		return false
+	var dest: Vector2i = e.path[ahead]
+	if not is_walkable_for(dest.x, dest.y, e.owner):
+		return false
+	e.x = dest.x * SimConst.FP + SimConst.FP / 2
+	e.y = dest.y * SimConst.FP + SimConst.FP / 2
+	e.path_i = ahead + 1
+	e.tiles_moved += 4
+	return true
+
+
+func _sidestep(e: SimEntity, goal: Vector2i) -> Vector2i:
+	var here = tile_of_pos(e.x, e.y)
+	var best = Vector2i(-1, -1)
+	var best_d = 1 << 30
+	var dirs = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for d in dirs:
+		var nx = here.x + d.x
+		var ny = here.y + d.y
+		if not _tile_inside(nx, ny) or not is_walkable_for(nx, ny, e.owner):
+			continue
+		var i = ny * map_w + nx
+		var holder = 0
+		if i >= 0 and i < _claim.size():
+			holder = int(_claim[i])
+		if holder != 0 and holder != e.id:
+			continue
+		var dist = MathU.octile(nx, ny, goal.x, goal.y)
+		if dist < best_d or (dist == best_d and (ny < best.y or (ny == best.y and nx < best.x))):
+			best = Vector2i(nx, ny)
+			best_d = dist
+	if best.x >= 0:
+		_claim_next(e, best)
+	return best
 
 
 func _arm_workers(pid: int) -> void:
@@ -2267,7 +2606,7 @@ func _cmd_ability(cmd: SimCommand) -> void:
 		elif cmd.type_name == "berserk" and e.ability == "berserk":
 			e.buff = "berserk"
 			e.buff_until = tick + 160
-		elif cmd.type_name == "flame_burst" and e.ability == "flame_burst":
+		elif (cmd.type_name == "flame_burst" and e.ability == "flame_burst") or (cmd.type_name == "starfall" and e.ability == "starfall"):
 			_flame(e, cmd.x, cmd.y)
 			e.attack_cd = e.attack_cooldown
 		elif cmd.type_name == "militia_call" and lib.has_tech(players[cmd.player].techs, "militia_call"):

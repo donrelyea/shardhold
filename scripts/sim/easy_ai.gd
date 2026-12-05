@@ -25,6 +25,9 @@ func on_tick(sim) -> void:
 
 
 func _economy(sim, pid: int, profile: Dictionary) -> void:
+	var pause = int(profile.get("gather_pause", 0))
+	if pause > 0 and (sim.tick / pause) % 2 == 1:
+		return
 	var idle: Array = []
 	var gold_n = 0
 	var wood_n = 0
@@ -87,6 +90,8 @@ func _build(sim, pid: int, profile: Dictionary) -> void:
 			_try_place(sim, pid, hid, 8, 8)
 		return
 	var steps = ["farm", "barracks", "storehouse", "keep", "blacksmith", "siege", "palisade", "watchtower", "archery", "arrow_tower", "stable"]
+	if bool(profile.get("t1_only", false)):
+		steps = ["farm", "barracks", "palisade", "watchtower", "archery"]
 	for role in steps:
 		var bid = str(faction.buildings_by_role.get(role, ""))
 		if bid == "":
@@ -94,7 +99,11 @@ func _build(sim, pid: int, profile: Dictionary) -> void:
 		var data = sim.lib.building(bid)
 		if data == null:
 			continue
+		if bool(profile.get("no_siege", false)) and role == "siege":
+			continue
 		if role == "keep":
+			if bool(profile.get("t1_only", false)):
+				continue
 			if _try_upgrade(sim, pid, data):
 				return
 			if sim.player_tier(pid) < 2 and not _upgrade_started(sim, pid, "town_hall"):
@@ -110,13 +119,16 @@ func _build(sim, pid: int, profile: Dictionary) -> void:
 			want = 2 if sim.supply_of(pid) + 2 >= sim.supply_cap_of(pid) else 1
 		if role == "palisade":
 			want = 4
+		var mark = str(pid) + ":" + role
+		if bool(profile.get("no_rebuild", false)) and int(_build_marks.get(mark, 0)) >= want:
+			continue
 		if have >= want:
 			continue
 		if not sim._requirements_met(pid, data) or not sim.can_afford_building(pid, bid):
 			return
 		if _hold_timber_for_siege(sim, pid, faction, data.timber):
 			return
-		if sim.completed_ids_with_role(pid, "siege").size() > 0 and sim.count_role(pid, "siege") + sim.queued_role(pid, "siege") < 1 and sim.players[pid].gold - data.gold < 200:
+		if not bool(profile.get("no_siege", false)) and sim.completed_ids_with_role(pid, "siege").size() > 0 and sim.count_role(pid, "siege") + sim.queued_role(pid, "siege") < 1 and sim.players[pid].gold - data.gold < 120:
 			return
 		var toward_enemy = role == "palisade" or role == "watchtower"
 		if _try_place(sim, pid, bid, 7 if role != "palisade" else 4, 4 if role == "palisade" else 6, toward_enemy):
@@ -151,8 +163,8 @@ func _try_place(sim, pid: int, building_id: String, rings: int, gap: int, toward
 	var worker = _builder(sim, pid)
 	if worker == 0:
 		return false
-	var home_x = 4 if pid == 0 else sim.map_w - 4
-	var home_y = sim.map_h - 4 if pid == 0 else 4
+	var home_x = 12 if pid == 0 else sim.map_w - 12
+	var home_y = sim.map_h - 12 if pid == 0 else 12
 	var best_x = -1
 	var best_y = -1
 	var best_s = 1 << 30
@@ -160,6 +172,8 @@ func _try_place(sim, pid: int, building_id: String, rings: int, gap: int, toward
 		for y in range(oy - r, oy + r + 1):
 			for x in range(ox - r, ox + r + 1):
 				if absi(x - ox) != r and absi(y - oy) != r:
+					continue
+				if x < 2 or y < 2 or x + data.fw > sim.map_w - 2 or y + data.fh > sim.map_h - 2:
 					continue
 				if not sim.can_place(pid, building_id, x, y):
 					continue
@@ -175,6 +189,8 @@ func _try_place(sim, pid: int, building_id: String, rings: int, gap: int, toward
 	if best_x < 0:
 		return false
 	sim.issue(pid, SimCommand.Type.BUILD, [worker], 0, best_x, best_y, building_id)
+	var placed = str(pid) + ":" + str(data.role)
+	_build_marks[placed] = int(_build_marks.get(placed, 0)) + 1
 	return true
 
 
@@ -212,7 +228,7 @@ func _hold_timber_for_siege(sim, pid: int, faction, cost: int) -> bool:
 		return false
 	if sim.count_role(pid, "siege") + sim.queued_role(pid, "siege") > 0:
 		return false
-	return sim.players[pid].timber - cost < 160
+	return sim.players[pid].timber - cost < 80
 
 
 func _upgrade_started(sim, pid: int, role: String) -> bool:
@@ -236,6 +252,8 @@ func _train(sim, pid: int, profile: Dictionary) -> void:
 			return
 	var siege_id = str(faction.buildings_by_role.get("siege", ""))
 	var siege_b = sim.lib.building(siege_id) if siege_id != "" else null
+	if bool(profile.get("no_siege", false)):
+		siege_b = null
 	if siege_b != null and sim.completed_ids_with_role(pid, "siege").is_empty() and sim.players[pid].timber < siege_b.timber:
 		return
 	var enemy = _enemy_counts(sim, pid)
@@ -244,7 +262,7 @@ func _train(sim, pid: int, profile: Dictionary) -> void:
 	var ranged = sim.count_role(pid, "ranged") + sim.queued_role(pid, "ranged")
 	var siege = sim.count_role(pid, "siege") + sim.queued_role(pid, "siege")
 	var wants: Array = []
-	if siege < 1 and sim.player_tier(pid) >= 2:
+	if not bool(profile.get("no_siege", false)) and siege < 1 and sim.player_tier(pid) >= 2:
 		wants.append("siege")
 	if int(enemy.get("cavalry", 0)) > pike:
 		wants.append("pike")
@@ -266,6 +284,10 @@ func _train(sim, pid: int, profile: Dictionary) -> void:
 		var uid = str(faction.units_by_role.get(want, ""))
 		if want == "siege":
 			uid = _siege_choice(faction, enemy)
+		if bool(profile.get("t1_only", false)):
+			var udata = sim.lib.unit(uid)
+			if udata != null and udata.tier > 1:
+				continue
 		if uid == "":
 			continue
 		var hall_id = int(bids[0])
@@ -277,13 +299,23 @@ func _train(sim, pid: int, profile: Dictionary) -> void:
 
 
 func _siege_choice(faction, enemy: Dictionary) -> String:
-	var race = "orc" if str(faction.town_hall).begins_with("orc") else "human"
-	if race == "human":
-		return "human_mangonel" if int(enemy.get("building", 0)) > 3 else "human_ballista"
-	return "orc_rock_hurler" if int(enemy.get("building", 0)) > 3 else "orc_spike_launcher"
+	var hall = str(faction.town_hall)
+	var race = "human"
+	if hall.begins_with("orc"):
+		race = "orc"
+	elif hall.begins_with("elf"):
+		race = "elf"
+	var bomb = int(enemy.get("building", 0)) > 3
+	if race == "orc":
+		return "orc_rock_hurler" if bomb else "orc_spike_launcher"
+	if race == "elf":
+		return "elf_thornspitter" if bomb else "elf_glaive_thrower"
+	return "human_mangonel" if bomb else "human_ballista"
 
 
 func _scout(sim, pid: int, profile: Dictionary) -> void:
+	if sim.sandbox:
+		return
 	if sim.tick < int(profile.get("scout_at", 280)):
 		return
 	if sim.tick > int(profile.get("scout_at", 280)) + int(profile.get("think_every", 40)):
@@ -297,15 +329,20 @@ func _scout(sim, pid: int, profile: Dictionary) -> void:
 
 
 func _fight(sim, pid: int, profile: Dictionary) -> void:
+	if sim.sandbox:
+		return
 	var hall = _hall(sim, pid)
 	var army = _army(sim, pid)
 	if army.is_empty():
 		return
-	if hall != null:
-		var threat = _nearest_threat(sim, pid, hall.x, hall.y, 12 * 1024)
+	army.sort()
+	if hall != null and sim.tick >= int(profile.get("first_attack", 0)):
+		var threat = _nearest_threat(sim, pid, hall.x, hall.y, 12 * 1024, bool(profile.get("no_focus_workers", false)))
 		if threat != null:
-			sim.issue(pid, SimCommand.Type.ATTACK_MOVE, army, 0, threat.x / SimConst.FP, threat.y / SimConst.FP, "")
+			_issue_line(sim, pid, army, threat.x / SimConst.FP, threat.y / SimConst.FP, profile)
 			return
+	if sim.tick < int(profile.get("first_attack", 0)):
+		return
 	var have = army.size()
 	if have < int(profile.get("army_before_attack", 5)):
 		return
@@ -314,7 +351,42 @@ func _fight(sim, pid: int, profile: Dictionary) -> void:
 	var enemy = _enemy_hall(sim, pid)
 	if enemy == null:
 		return
-	sim.issue(pid, SimCommand.Type.ATTACK_MOVE, army, 0, enemy.tile_x + 1, enemy.tile_y + 1, "")
+	var wave = int(profile.get("wave_size", 0))
+	if wave > 0 and army.size() > wave:
+		army = army.slice(0, wave)
+	_issue_line(sim, pid, army, enemy.tile_x + 1, enemy.tile_y + 1, profile)
+
+
+func _issue_line(sim, pid: int, army: Array, tx: int, ty: int, profile: Dictionary) -> void:
+	var hall = _hall(sim, pid)
+	var ox = tx
+	var oy = ty
+	if hall != null:
+		ox = hall.tile_x + hall.fw / 2
+		oy = hall.tile_y + hall.fh / 2
+	var dx = tx - ox
+	var dy = ty - oy
+	var adx = absi(dx)
+	var ady = absi(dy)
+	var px = -1 if dy >= 0 else 1
+	var py = 1 if dx >= 0 else -1
+	if adx < ady:
+		px = 1 if dy >= 0 else -1
+		py = 0
+	else:
+		px = 0
+		py = 1 if dx >= 0 else -1
+	var gap = int(profile.get("line_spacing", 2))
+	if gap < 1:
+		gap = 1
+	var n = army.size()
+	var mid = n / 2
+	for i in n:
+		var slot_x = tx + px * (i - mid) * gap
+		var slot_y = ty + py * (i - mid) * gap
+		slot_x = clampi(slot_x, 1, sim.map_w - 2)
+		slot_y = clampi(slot_y, 1, sim.map_h - 2)
+		sim.issue(pid, SimCommand.Type.ATTACK_MOVE, [army[i]], 0, slot_x, slot_y, "")
 
 
 func _army(sim, pid: int) -> Array:
@@ -350,11 +422,13 @@ func _enemy_hall(sim, pid: int):
 	return null
 
 
-func _nearest_threat(sim, pid: int, x: int, y: int, reach2: int):
+func _nearest_threat(sim, pid: int, x: int, y: int, reach2: int, ignore_workers: bool = false):
 	var best = null
 	var best_d = reach2
 	for e in sim.entities:
 		if not e.alive or e.owner == pid or e.owner < 0 or e.kind != SimEntity.Kind.UNIT:
+			continue
+		if ignore_workers and e.role == "worker":
 			continue
 		var dx = e.x - x
 		var dy = e.y - y

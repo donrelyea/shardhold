@@ -2,16 +2,20 @@
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase1.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
+1. Unzip `Shardhold-phase2.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
 
 macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
 
-Phase 1 is a Humans versus Orcs skirmish. Both races have the full 11-unit roster and the v1 building list. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation.
+Phase 2 is a Humans, Orcs, and Elves skirmish. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation.
 
-The game opens on a skirmish menu: your race, the opponent's race, the map, Easy difficulty (the numbers are in `data/ai.json`), and a seed. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. The other side is an Easy AI that gathers, builds, scouts, defends, and attacks in waves. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
+The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
+
+Very Easy gathers with one worker on gold and one on timber, pauses gathering on and off, waits eight minutes before the first attack, and then sends waves of three tier-1 units. It does not build siege, does not replace destroyed buildings, and does not chase workers. Easy is the Phase 1 opponent: it builds toward siege and attacks in a line. Sandbox keeps the AI on the economy and tells it never to attack.
+
+F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. It goes through the command queue, so a replay that contains it plays it back. It is not a match rule.
 
 Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
 
@@ -36,6 +40,7 @@ Two maps ship: River skirmish, and Crossroads, which has four start corners and 
 | Pause | `P` |
 | Save replay | `F8` writes `user://replays/manual.json` |
 | Watch that replay | `F9`. The camera still works. Orders do not. |
+| Dev grant | `F4` adds 5000 of each resource and reveals the map. Dev only. |
 
 Orders are applied 4 simulation ticks (0.2 seconds) after you issue them. That delay is the lockstep input buffer. It is small, and it is why a click does not move a unit on the same frame.
 
@@ -65,7 +70,7 @@ tools/run_determinism_test.sh /Applications/Godot.app/Contents/MacOS/Godot
 godot --headless --path /path/to/Shardhold -- --determinism-test
 ```
 
-Open the project in the editor once before the first command-line run, so Godot can register scripts. The test is headless. A passing run prints `DETERMINISM PASS` and exits 0. It checks the damage formula (`10` Normal versus Medium armor 3 is `7`), upkeep, paths on both maps, a melee hit plus a longbow projectile, farm supply, a 400-tick loopback lockstep, then a full Easy-versus-Easy match on both maps for 6000 ticks, twice, plus a replay. Smoke is two 800-tick runs:
+Open the project in the editor once before the first command-line run, so Godot can register scripts. The test is headless. A passing run prints `DETERMINISM PASS` and exits 0. It checks the damage formula (`10` Normal versus Medium armor 3 is `7`), upkeep, paths on both maps, a melee hit plus a longbow projectile, farm supply, spawns beside buildings on all four map edges, a 400-tick loopback lockstep, then a full Easy-versus-Easy match on both maps for 6000 ticks, twice, plus a replay. Smoke is two 800-tick runs:
 
 ```sh
 godot --headless --path /path/to/Shardhold -- --smoke
@@ -75,27 +80,28 @@ On macOS that `user://` file is under `~/Library/Application Support/Godot/app_u
 
 ## What works
 
-- Both races, 11 units each, and the v1 buildings. Costs, tiers, and the damage matrix in `data/` are the design-doc starting numbers.
+- Humans, Orcs, and Elves. Humans and Orcs keep the v1 roster. Elves are the Sylvaran Courts: fragile buildings that regenerate, Moonwells with 10 supply, and timber gathered without felling trees. Costs and the damage matrix in `data/` are the design-doc starting numbers.
+- Units and buildings are drawn as small original sprites, one silhouette per class, tinted with the faction color. Selection rings and health bars stay on top.
 - Gold, timber, and stone on both maps. Workers haul each load to a building that accepts it. An Orc Haul Yard takes all three.
 - Farms and halls provide supply. The upkeep bands are unchanged.
 - The hall upgrades to Keep and then Castle (or Stronghold and Fortress). Palisades upgrade to stone walls. Watchtowers upgrade into arrow, bombard, and arcane towers.
 - Production queues of 5, rally points, repair, and rebuilding a town hall.
 - Ranged and siege attacks are projectile entities. Catapults splash. Ballistae hit a line of tiles.
 - Fog of war is part of the simulation hash. The minimap uses it.
-- An Easy AI for either race, through the same command queue. Its numbers are `data/ai.json`.
+- Very Easy, Easy, and Sandbox. All three use the same command queue. The numbers are `data/ai.json`. Armies attack-move into a spaced line instead of one tile.
 - `scripts/sim/lockstep_host.gd` runs a shadow world on those same command records and compares hashes. The determinism test runs it. It is not an online match.
 - F8 / F9 replays.
 
 ## What is stubbed
 
-- Abilities with `"implemented": false` in `data/abilities.json`, and the unique techs marked the same way in `data/techs.json`: Royal Engineers, Order of the Lantern, Bastion Doctrine, Spiked Hide, Pillage, and Ogre Warlords.
-- Elves, Dwarves, Goblins, and Saurians are named in `data/future_races.json` and are not playable.
-- No audio. Art is still flat shapes, one shape per class and a color per race.
+- Dwarves, Goblins, and Saurians are names in `data/future_races.json` and are not playable. Elf buildings regenerate and Moonwells give supply, but a grove does not pull up its roots and walk.
+- No audio. The unit pictures are generated in the view from the class and the faction color.
 - The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
+- The lockstep host is still two local worlds. It does not open a socket.
 - Web export still needs the editor's export templates. The preset is in `export_presets.cfg`.
 
-Units still bunch when a tile is crowded, and a squad can end up packed on the map edge. Workers are allowed to pass through each other so a builder is not stuck behind a claim; soldiers still reserve the next tile. The Easy AI spends a long time on the tier-1 base before it fields a catapult.
+Workers may overlap while they walk, so a builder is not frozen behind a claim. Soldiers reserve the next tile and sidestep when it is taken. A crowded tile can still look tight.
 
-## Phase 2
+## Next
 
-Replace the placeholder shapes with a readable unit set, finish the stubbed abilities, and add the four future races one at a time. Turn the loopback host into a real socket transport that reconnects with a checksum. A second entry in `data/ai.json` can play a stricter counter game. Audio can follow the art.
+Dwarves, then Goblins, then Saurians, each with their own twist. A socket transport can replace `LockstepHost.deliver` once a second machine is in the test. Grovehearts that pull up their roots and walk are the rest of the elf mechanic. Audio comes after a painted sprite pass.

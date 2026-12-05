@@ -8,6 +8,25 @@
     "attack_every": 320,
     "scout_at": 280,
     "max_parallel": 2,
-    "think_every": 40
+    "think_every": 40,
+    "line_spacing": 2
+  },
+  "very_easy": {
+    "label": "Very Easy",
+    "gold_workers": 1,
+    "timber_workers": 1,
+    "stone_workers": 0,
+    "army_before_attack": 3,
+    "attack_every": 800,
+    "first_attack": 9600,
+    "scout_at": 99999,
+    "max_parallel": 1,
+    "think_every": 80,
+    "gather_pause": 400,
+    "t1_only": true,
+    "no_siege": true,
+    "no_rebuild": true,
+    "no_focus_workers": true,
+    "wave_size": 3
   }
 }

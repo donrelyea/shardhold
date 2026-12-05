@@ -85,6 +85,8 @@ class FactionDef:
 	var trade_return: int = 70
 	var fury: bool = false
 	var haul_all: bool = false
+	var tend_timber: bool = false
+	var building_regen: int = 0
 	var units_by_role: Dictionary = {}
 	var buildings_by_role: Dictionary = {}
 
@@ -274,6 +276,8 @@ func _load_factions(path: String) -> void:
 		f.trade_return = int(row.get("trade_return", 70))
 		f.fury = bool(row.get("fury", false))
 		f.haul_all = bool(row.get("haul_all", false))
+		f.tend_timber = bool(row.get("tend_timber", false))
+		f.building_regen = int(row.get("building_regen", 0))
 		var umap = row.get("units", {})
 		for rk in umap.keys():
 			f.units_by_role[str(rk)] = str(umap[rk])
