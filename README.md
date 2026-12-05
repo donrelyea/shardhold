@@ -1,15 +1,17 @@
 # Shardhold
 
+## Getting started on Mac
+
+1. Unzip `Shardhold-phase0.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
+2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
+3. Choose **Import**, select `project.godot` inside that folder, and confirm.
+4. Press **F5**, or open `scenes/main.tscn` and run it.
+
+macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
+
 Phase 0 of a top-down fantasy RTS in the Warcraft II / StarCraft line: a square tile grid, colored-box placeholders, and a simulation that can be recorded and replayed to the same state.
 
 This build is an engine skeleton. There is no finished art, no audio, and no network code. Humans and Orcs are data, not a full faction roster. The thing it has to prove is the architecture: every order is a command, the simulation does not use frame time or floating-point game state, and a recorded match replays to the same hash.
-
-## Open it on a Mac
-
-1. Install **Godot 4.7.2 stable** (the standard build, not the .NET build) from [godotengine.org](https://godotengine.org/download/macos/). 4.7.x is the version this project was made with. A newer 4.x editor will usually open it; a 4.6 or older editor will not.
-2. Start Godot and choose **Import**.
-3. Select this folder (the one that contains `project.godot`).
-4. Press **F5**, or open `scenes/main.tscn` and press **F6**.
 
 The window is a 64×64 skirmish. You are the blue Humans in the south-west. The red Orcs in the north-east are a scripted opponent. Your three peasants start idle. Right-click the gold mine and the trees, then build a barracks and train troops.
 
