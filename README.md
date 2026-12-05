@@ -12,6 +12,10 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 
 ![Orcs in a line](docs/screenshots/orc-line.png)
 
+![The build card at 1280×720, with Siege Workshop on the second row](docs/screenshots/build-menu.png)
+
+![Forty soldiers opening into lanes after the river bridge](docs/screenshots/formation-choke.png)
+
 ## Features
 
 - Three races, eleven units each, and the full tier-1 through tier-3 building list. Stats, costs, and the damage matrix are JSON.
@@ -34,14 +38,14 @@ If Godot opens an older copy of the project, close it and import this folder. Tw
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase3.zip`. You should see a `Shardhold-phase3` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
+1. Unzip `Shardhold-phase3b.zip`. You should see a `Shardhold-phase3b` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
 
 macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
 
-Phase 2 is a Humans, Orcs, and Elves skirmish. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation.
+This build is a five-faction skirmish. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation. A group move shares one path and spreads across as many lanes as the corridor allows, then closes up only on the narrow tiles. The command card wraps its buttons to the window, and a building you cannot build yet stays on the card, disabled, with a tooltip that names what it needs.
 
 The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
 
@@ -119,7 +123,7 @@ The match is a 20-tick-per-second simulation. `SimWorld.step()` is the only way 
 
 ## Roadmap
 
-Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Large groups wait on a moving friend instead of re-pathing every tick.
+Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Large groups share a path and march in lanes, and they still wait on a moving friend instead of re-pathing every tick.
 
 ## What works
 

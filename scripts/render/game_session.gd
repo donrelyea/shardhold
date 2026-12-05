@@ -37,7 +37,7 @@ var world: WorldView
 var shot_busy: bool = false
 var end_after_shots: bool = false
 var demo_quit: int = 2000
-var shot_ticks: Array = [250, 800, 1500]
+var shot_ticks: Array = [250, 420]
 var shots_taken: Dictionary = {}
 var shots_mode: bool = false
 var match_map: String = "res://data/map_skirmish.json"
@@ -214,14 +214,11 @@ func _advance(delta: float) -> void:
 			sim.step()
 			burst += 1
 		if sim.tick >= goal or _want_shot(sim.tick):
-			if sim.tick >= 1200:
+			if sim.tick >= 300:
 				camera.zoom = Vector2(1.05, 1.05)
-				center_camera(Vector2(36 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
-			elif sim.tick >= 600:
-				camera.zoom = Vector2(1.15, 1.15)
-				center_camera(Vector2(32 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
+				center_camera(Vector2(30 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 			else:
-				camera.zoom = Vector2(1.2, 1.2)
+				camera.zoom = Vector2(1.15, 1.15)
 				_center_on_hall(PLAYER)
 			_capture(sim.tick, sim.tick >= demo_quit)
 		return
@@ -675,7 +672,10 @@ func _clamp_camera() -> void:
 	var map_px = Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX)
 	var zoom = camera.zoom.x
 	var top_pad = 46.0 / zoom
-	var bot_pad = 120.0 / zoom
+	var band = 168.0
+	if hud != null:
+		band = hud.command_band_height()
+	var bot_pad = band / zoom
 	var side_pad = 16.0 / zoom
 	var min_x = half.x - side_pad
 	var max_x = map_px.x - half.x + side_pad
@@ -1028,11 +1028,11 @@ func _capture_menu_then_match() -> void:
 	img.save_png("/opt/cursor/artifacts/shardhold-menu.png")
 	print("SHOT menu")
 	both_ai = false
-	demo_quit = 1500
+	demo_quit = 420
 	ai_profile = "easy"
 	sandbox_mode = false
-	p1_faction = "dwarf"
-	p2_faction = "goblin"
+	p1_faction = "human"
+	p2_faction = "orc"
 	match_map = "res://data/map_skirmish.json"
 	if menu_layer != null:
 		menu_layer.hide()
@@ -1049,19 +1049,20 @@ func _seed_showcase() -> void:
 				break
 			if not sim.is_walkable(x, y):
 				continue
-			var u = sim.debug_spawn(0, "dwarf_ironshield", x, y)
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
 			if u != null:
 				ids.append(u.id)
 				n += 1
 		if n >= 40:
 			break
-	for i in 12:
-		var foe = sim.debug_spawn(1, "goblin_cutter", 36 + (i % 4), 28 + i / 4)
-		if foe != null:
-			foe.hp = 400
-			foe.hp_max = 400
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
 	if not ids.is_empty():
-		sim.issue(0, SimCommand.Type.ATTACK_MOVE, ids, 0, 40, 30, "", 1)
+		sim.issue(0, SimCommand.Type.MOVE, ids, 0, 40, 30, "", 1)
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			selected = [e.id]
+			break
 
 
 func _order_upgrade(type_id: String) -> void:

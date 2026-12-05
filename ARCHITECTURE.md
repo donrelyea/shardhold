@@ -98,15 +98,17 @@ scenes/main.tscn    empty root; main.gd either runs a test or adds a GameSession
 
 ## Phase 3 movement
 
-A unit whose next step is held by a friendly that is still moving keeps its path. It waits a few ticks, staggered by `tick + id`, and spends from a per-tick repath budget before it searches again. A planted fighter or a wall is a hard block and may be sidestepped. Each unit in a group order gets its own destination tile. Move orders accept a radius that grows with the group. After too many failed searches the unit takes the nearest reachable tile and stops, so it does not jitter. Attack-move still acquires an enemy in range while a path is pending. Soldiers push workers off their tile; workers do not reserve tiles against them.
+A unit whose next step is held by a friendly that is still moving keeps its path. It waits a few ticks, staggered by `tick + id`, and spends from a per-tick repath budget before it searches again. A planted fighter or a wall is a hard block and may be sidestepped. A group of four or more shares one path from the group's centroid to the clicked tile. Each unit keeps a slot on that path: the lane is the index modulo the walkable width at that tile, measured along the perpendicular, and the row trails the slowest unit so the block moves at the slowest speed. The width shrinks on the tiles that are actually narrow and opens again after them. At the end of the path the group reforms on the old spiral of destination tiles. Move orders accept a radius that grows with the group. After too many failed searches the unit takes the nearest reachable tile and stops, so it does not jitter. Attack-move still acquires an enemy in range while a path is pending. Soldiers push workers off their tile; workers do not reserve tiles against them. The hash schema constant is 6, and it mixes `form_index` and `form_lanes`.
+
+The command card is a grid inside a vertical scroll. Column count and button size follow the viewport, the panel stays between the top bar and the bottom edge, and buttons that still do not fit scroll. A build button stays visible when its requirement is unmet. It is disabled, and the tooltip is the requirement text.
 
 ## Still outside the tick
 
-Audio. Dwarves, Goblins, and Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.
+Audio. Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.
 
 ## Phase 2 additions
 
-- Training searches outward rings for the nearest in-bounds, walkable, unoccupied tile and then pathfinds to the rally. A footprint with no exit tile cannot be placed. The camera clamp leaves room for the top bar and the 120px command panel, so a unit on the bottom row can sit above the HUD.
+- Training searches outward rings for the nearest in-bounds, walkable, unoccupied tile and then pathfinds to the rally. A footprint with no exit tile cannot be placed. The camera clamp leaves room for the top bar and the command panel, so a unit on the bottom row can sit above the HUD.
 - `data/ai.json` has `very_easy` (first attack at tick 9600, T1 waves of 3, gathering pauses, no siege, no rebuilds) and the menu defaults to it. Sandbox is a match flag: the AI still gathers and builds, and `_fight` returns immediately. A debug command can still order that army: `ai_attack` calls `EasyAI.order_attack`, which enqueues the same attack-move line the Easy AI uses, and `ai_hold` walks them home. `spawn:` creates one unit on a legal tile. F4 grants 5000 of each resource and sets that player omniscient. Sandbox, hold, and omniscient are in the hash. The hash schema constant is 4.
 - Elves are a third faction. Their buildings have 80% hit points and regenerate 1 HP a second. Moonwells give 10 supply. Grovetenders take timber without felling the tree. The hash schema constant is 4.
 - Abilities and the six unique techs run inside the tick. Evasion is `(source id, target id, tick) mod 5`, not an extra RNG draw. The match RNG still advances once per tick.
