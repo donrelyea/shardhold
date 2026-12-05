@@ -1,7 +1,13 @@
+# Godot editor cache and import artifacts
 .godot/
+.import/
+
+# Export output
 build/
+builds/
+export.cfg
 *.translation
+
+# OS junk
 .DS_Store
 *.tmp
-export.cfg
-.import/

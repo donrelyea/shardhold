@@ -1,5 +1,37 @@
 # Shardhold
 
+Shardhold is an original 1990s-style fantasy RTS, the Warcraft II / StarCraft era, built in Godot 4. The simulation is deterministic and lockstep-ready: every order is a command, replays are the command stream, and the picture on screen is only interpolation. It was built with Grok Build and Grok Bot.
+
+Humans, Orcs, and Elves are playable against an AI. The art is original placeholder sprites, one silhouette per class.
+
+![Skirmish menu](docs/screenshots/skirmish-menu.png)
+
+![An elf base](docs/screenshots/elf-base.png)
+
+![A skirmish fight](docs/screenshots/skirmish-fight.png)
+
+![Orcs in a line](docs/screenshots/orc-line.png)
+
+## Features
+
+- Three races, eleven units each, and the full tier-1 through tier-3 building list. Stats, costs, and the damage matrix are JSON.
+- Gold, timber, and stone. Supply comes from buildings, with a hard cap of 160. Upkeep taxes only gold.
+- Fog of war, projectiles, production queues, rally points, repair, and town-hall rebuilds.
+- Very Easy and Easy AI, plus a Sandbox mode that gathers and builds until you order an attack.
+- Replays (F8 / F9) and a headless determinism test that runs the same match twice and through a replay.
+
+## How to run
+
+You need Godot 4.7.x, standard build, not .NET. 4.7.2 is the version this project was made with.
+
+**Mac.** Unzip or clone, open Godot, choose Import, select `project.godot`, and press F5. The first launch may need System Settings → Privacy & Security → Open Anyway.
+
+**Windows.** Install Godot 4.7.x, open Godot, Import `project.godot`, and press F5. If you run the test from a terminal, use `godot.exe --headless --path . -- --determinism-test` after one editor import.
+
+**Linux.** Same import, then F5. The headless test is `godot --headless --path . -- --determinism-test`.
+
+If Godot opens an older copy of the project, close it and import this folder. Two folders both named Shardhold confuse the editor.
+
 ## Getting started on Mac
 
 1. Unzip `Shardhold-phase2.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
@@ -80,6 +112,14 @@ godot --headless --path /path/to/Shardhold -- --smoke
 ```
 
 On macOS that `user://` file is under `~/Library/Application Support/Godot/app_userdata/Shardhold/replays/`. On Linux it is under `~/.local/share/godot/app_userdata/Shardhold/replays/`.
+
+## Architecture
+
+The match is a 20-tick-per-second simulation. `SimWorld.step()` is the only way time moves. Orders wait 4 ticks in one shared command queue, the same records a replay stores. Combat, economy, fog, and the AI all read JSON and use integer math and one seeded RNG. The renderer only interpolates. A loopback lockstep host runs a second world on those commands and compares a checksum every tick, so a real network later is a transport swap. Details are in `ARCHITECTURE.md`.
+
+## Roadmap
+
+Dwarves, Goblins, and Saurians. Elf buildings that pull up their roots and walk. Formation movement that stays smooth through a choke. A socket transport beside the loopback host. Painted art and audio after that.
 
 ## What works
 
