@@ -1,0 +1,621 @@
+class_name DeterminismTest
+extends RefCounted
+
+const SEED := 12345
+const TICKS := 6000
+const MAPS := ["res://data/map_skirmish.json", "res://data/map_crossroads.json"]
+
+var failures: Array = []
+
+
+func run() -> int:
+	failures = []
+	print("Shardhold determinism test")
+	_check_math()
+	_check_rules()
+	_check_grid_path()
+	_check_map_path()
+	_check_combat()
+	_check_supply_cap()
+	_check_edge_spawns()
+	_check_sandbox_wave()
+	_check_formations()
+	_check_lockstep()
+	if not failures.is_empty():
+		_report(0)
+		return 1
+	var started = Time.get_ticks_msec()
+	var hashes = []
+	for map_path in MAPS:
+		print("Map %s" % map_path.get_file())
+		var a = _play(map_path, true)
+		var b = _play(map_path, true)
+		_check(a.hash == b.hash, "%s live runs diverged %s vs %s" % [map_path.get_file(), StateHash.hex(a.hash), StateHash.hex(b.hash)])
+		_check(a.commands_hash == b.commands_hash, "%s command streams diverged" % map_path.get_file())
+		var replay = _replay(a, map_path)
+		_check(not replay.desync, "%s replay desync %s" % [map_path.get_file(), replay.reason])
+		_check(replay.hash == a.hash, "%s replay %s != %s" % [map_path.get_file(), StateHash.hex(replay.hash), StateHash.hex(a.hash)])
+		_check_progress(a.sim, map_path.get_file())
+		hashes.append(StateHash.hex(a.hash))
+		print("  hash %s commands %d" % [StateHash.hex(a.hash), a.command_count])
+	var elapsed = Time.get_ticks_msec() - started
+	if failures.is_empty():
+		print("DETERMINISM PASS")
+		print("seed=%d" % SEED)
+		print("ticks=%d" % TICKS)
+		print("hash_skirmish=%s" % hashes[0])
+		print("hash_crossroads=%s" % hashes[1])
+		print("ms=%d" % elapsed)
+		return 0
+	_report(elapsed)
+	return 1
+
+
+func smoke() -> int:
+	failures = []
+	print("Shardhold smoke")
+	var h1 = _smoke_once()
+	var h2 = _smoke_once()
+	_check(h1 == h2 and h1 != 0, "smoke diverged")
+	if failures.is_empty():
+		print("SMOKE PASS hash=%s" % StateHash.hex(h1))
+		return 0
+	_report(0)
+	return 1
+
+
+func _smoke_once() -> int:
+	var sim = _make(MAPS[0], false)
+	while sim.tick < 800:
+		sim.step()
+	return sim.last_hash
+
+
+func _play(map_path: String, record: bool) -> Dictionary:
+	var sim = _make(map_path, record)
+	var h0 = sim.last_hash
+	while sim.tick < TICKS:
+		sim.step()
+		if sim.tick % 1000 == 0:
+			print("  tick %d hash %s" % [sim.tick, StateHash.hex(sim.last_hash)])
+		if _match_over(sim) and sim.tick > 30:
+			break
+	var ch = 0
+	var cc = 0
+	if sim.recorder != null:
+		sim.recorder.ticks = sim.tick
+		ch = _commands_hash(sim.recorder)
+		cc = sim.recorder.commands.size()
+	return {"sim": sim, "hash": sim.last_hash, "h0": h0, "log": sim.recorder, "commands_hash": ch, "command_count": cc, "ticks": sim.tick}
+
+
+func _replay(bundle: Dictionary, map_path: String) -> Dictionary:
+	var path = "user://replays/determinism_%s.json" % map_path.get_file().get_basename()
+	var log: ReplayLog = bundle.log
+	log.ticks = bundle.ticks
+	if not log.save(path):
+		failures.append("could not write replay")
+		return {"hash": 0, "desync": true, "reason": "write"}
+	var loaded = ReplayLog.load_file(path)
+	var sim = _make(map_path, false)
+	sim.ai_enabled = false
+	sim.install_replay(loaded)
+	while sim.tick < bundle.ticks and not sim.desync:
+		sim.step()
+	return {"hash": sim.last_hash, "desync": sim.desync, "reason": sim.desync_reason}
+
+
+func _make(map_path: String, record: bool) -> SimWorld:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = true
+	sim.ai_profile = "easy"
+	if record:
+		sim.recorder = ReplayLog.new(SEED, map_path.get_file().get_basename())
+	sim.setup(map_path)
+	for i in sim.players.size():
+		sim.set_ai_player(i, true)
+	return sim
+
+
+func _match_over(sim) -> bool:
+	var alive = 0
+	for p in sim.players:
+		if not p.defeated:
+			alive += 1
+	return alive <= 1
+
+
+func _check_math() -> void:
+	_check(7 / 2 == 3, "integer division")
+	_check(MathU.isqrt(1024 * 1024) == 1024, "isqrt")
+
+
+func _check_rules() -> void:
+	var lib = DataLibrary.load_default()
+	var dmg = lib.compute_damage(10, "normal", "medium", 3)
+	_check(dmg == 7, "10 normal vs medium/3 armor expected 7, got %d" % dmg)
+	_check(lib.keep_gold(100, 61) == 70, "levy")
+	_check(lib.keep_gold(100, 101) == 40, "tithe")
+	_check(lib.supply_cap == 160, "hard cap")
+	var stone = lib.resource(SimConst.RES_STONE)
+	_check(stone != null and not stone.stub, "stone is gatherable")
+	_check(lib.unit("human_shieldman") != null and lib.unit("orc_ogre_brute") != null, "roster")
+	_check(lib.unit("elf_grovetender") != null and lib.unit("elf_shadow_ranger") != null, "elf roster")
+	_check(lib.building("elf_town_hall") != null and lib.building("elf_farm").supply_provided == 10, "elf moonwell")
+	_check(lib.ai_profiles.has("very_easy") and int(lib.ai_profiles["very_easy"].get("first_attack", 0)) >= 9600, "very easy waits")
+	_check(lib.building("human_citadel") != null and lib.building("orc_bombard_tower") != null, "buildings")
+	var stubs = 0
+	var live = 0
+	for row in lib.abilities:
+		if bool(row.get("implemented", false)):
+			live += 1
+		else:
+			stubs += 1
+	_check(live >= 22 and stubs == 0, "abilities implemented %d stubbed %d" % [live, stubs])
+
+
+func _check_grid_path() -> void:
+	var walk = PackedByteArray()
+	walk.resize(25)
+	walk.fill(0)
+	walk[12] = 1
+	var pf = Pathfinder.new()
+	var p1 = pf.find(walk, 5, 5, Vector2i(0, 2), Vector2i(4, 2))
+	var p2 = pf.find(walk, 5, 5, Vector2i(0, 2), Vector2i(4, 2))
+	_check(p1.size() == p2.size() and not p1.is_empty(), "stable path")
+
+
+func _check_map_path() -> void:
+	for map_path in MAPS:
+		var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+		sim.ai_enabled = false
+		sim.setup(map_path)
+		var left = sim.town_hall(0)
+		var right = sim.town_hall(1)
+		_check(left != null and right != null, "halls on " + map_path)
+		if left == null or right == null:
+			continue
+		var start = sim._nearest_walkable(left.tile_x + left.fw + 1, left.tile_y + 1)
+		var goal = sim._nearest_walkable(right.tile_x - 1, right.tile_y + 1)
+		var path = sim.debug_path(start, goal)
+		if path.is_empty():
+			print(sim.debug_ascii(0, 0, mini(sim.map_w, 40), mini(sim.map_h, 20)))
+		_check(not path.is_empty(), "path across " + map_path)
+
+
+func _check_combat() -> void:
+	var sim = _make(MAPS[0], false)
+	sim.ai_enabled = false
+	var spot = _open_pair(sim)
+	_check(spot.x >= 0, "open tiles")
+	if spot.x < 0:
+		return
+	var a = sim.debug_spawn(0, "human_shieldman", spot.x, spot.y)
+	var b = sim.debug_spawn(1, "orc_ravager", spot.x + 1, spot.y)
+	var expect = sim._outgoing_damage(a, b)
+	var before = b.hp
+	sim.issue(0, SimCommand.Type.ATTACK, [a.id], b.id, 0, 0, "", 1)
+	sim.step()
+	_check(b.hp == before - expect, "melee hp %d expected drop %d" % [b.hp, expect])
+	var bow = sim.debug_spawn(0, "human_longbowman", spot.x, spot.y + 3)
+	var before_p = sim.entities.size()
+	sim.issue(0, SimCommand.Type.ATTACK, [bow.id], b.id, 0, 0, "", 1)
+	sim.step()
+	var shots = 0
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.PROJECTILE:
+			shots += 1
+	for e in sim._incoming:
+		if e.kind == SimEntity.Kind.PROJECTILE:
+			shots += 1
+	_check(shots >= 1, "longbow fired a projectile")
+	_check(sim.entities.size() >= before_p, "projectile tracked")
+
+
+func _check_supply_cap() -> void:
+	var sim = _make(MAPS[0], false)
+	sim.ai_enabled = false
+	var cap = sim.supply_cap_of(0)
+	_check(cap == 10, "hall provides 10 supply, got %d" % cap)
+	var guard = 0
+	var x = 20
+	var y = 20
+	while sim.supply_of(0) < cap and guard < 40:
+		if sim.is_walkable(x, y):
+			sim.debug_spawn(0, "human_peasant", x, y)
+		x += 2
+		if x > 40:
+			x = 20
+			y += 2
+		guard += 1
+	var hall = sim.town_hall(0)
+	var gold_before = sim.players[0].gold
+	sim.issue(0, SimCommand.Type.TRAIN, [hall.id], 0, 0, 0, "human_peasant", 1)
+	sim.step()
+	_check(sim.players[0].gold == gold_before, "train at supply cap spends nothing")
+	sim.debug_spawn_building(0, "human_farm", 24, 30)
+	_check(sim.supply_cap_of(0) == 18, "farm adds 8 supply, cap %d" % sim.supply_cap_of(0))
+
+
+func _check_edge_spawns() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var sides = ["north", "south", "west", "east"]
+	for side in sides:
+		var spot = _edge_spot(sim, side, 3, 3)
+		_check(spot.x >= 0, "barracks fits on the " + side + " edge")
+		if spot.x < 0:
+			continue
+		var built = sim.debug_spawn_building(0, "human_barracks", spot.x, spot.y)
+		_check(built != null, "placed barracks on " + side)
+		if built == null:
+			continue
+		var rally_x = clampi(spot.x + 4, 0, sim.map_w - 1)
+		var rally_y = clampi(spot.y, 0, sim.map_h - 1)
+		if not sim.is_walkable(rally_x, rally_y):
+			rally_x = spot.x
+			rally_y = clampi(spot.y + 4, 0, sim.map_h - 1)
+		built.rally_set = true
+		built.rally_tx = rally_x
+		built.rally_ty = rally_y
+		var before = sim.entities.size() + sim._incoming.size()
+		var spawned = sim._spawn_unit_near(built, "human_shieldman")
+		_check(spawned, "spawned beside " + side + " barracks")
+		var newbie = null
+		for e in sim._incoming:
+			if e.kind == SimEntity.Kind.UNIT and e.type_id == "human_shieldman":
+				newbie = e
+		if newbie == null:
+			for e in sim.entities:
+				if e.kind == SimEntity.Kind.UNIT and e.type_id == "human_shieldman" and e.id >= before:
+					newbie = e
+		_check(newbie != null, "found the new unit on " + side)
+		if newbie == null:
+			continue
+		var tx = newbie.x / SimConst.FP
+		var ty = newbie.y / SimConst.FP
+		_check(tx >= 0 and ty >= 0 and tx < sim.map_w and ty < sim.map_h, side + " spawn stays on the map (%d,%d)" % [tx, ty])
+		_check(sim.is_walkable(tx, ty), side + " spawn tile is walkable")
+		_check(tx < built.tile_x or tx >= built.tile_x + built.fw or ty < built.tile_y or ty >= built.tile_y + built.fh, side + " spawn is outside the footprint")
+		_check(newbie.order == SimEntity.Order.MOVE and newbie.dest_tx == rally_x and newbie.dest_ty == rally_y, side + " unit walks to the rally")
+	var pocket = _seal_pocket(sim)
+	_check(pocket.x >= 0, "found a grass tile to seal")
+	if pocket.x >= 0:
+		_check(not sim.can_place(0, "human_palisade", pocket.x, pocket.y), "a building with no exit tile is rejected")
+
+
+func _edge_spot(sim, side: String, fw: int, fh: int) -> Vector2i:
+	var x0 = 2
+	var y0 = 2
+	var x1 = sim.map_w - fw - 2
+	var y1 = sim.map_h - fh - 2
+	var coords: Array = []
+	if side == "north":
+		for x in range(8, x1):
+			coords.append(Vector2i(x, y0))
+	elif side == "south":
+		for x in range(8, x1):
+			coords.append(Vector2i(x, y1))
+	elif side == "west":
+		for y in range(8, y1):
+			coords.append(Vector2i(x0, y))
+	else:
+		for y in range(8, y1):
+			coords.append(Vector2i(x1, y))
+	for c in coords:
+		if sim.can_place(0, "human_barracks", c.x, c.y):
+			return c
+	return Vector2i(-1, -1)
+
+
+func _seal_pocket(sim) -> Vector2i:
+	for y in range(10, sim.map_h - 10):
+		for x in range(10, sim.map_w - 10):
+			if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+				continue
+			for ty in range(y - 1, y + 2):
+				for tx in range(x - 1, x + 2):
+					if tx == x and ty == y:
+						continue
+					sim.terrain[ty * sim.map_w + tx] = SimConst.TILE_ROCK
+			return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _check_sandbox_wave() -> void:
+	var first = _sandbox_once()
+	var second = _sandbox_once()
+	_check(first == second and first != 0, "sandbox wave diverged")
+	var sim = _sandbox_world()
+	sim.issue(0, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_attack", 1)
+	while sim.tick < 8:
+		sim.step()
+	var moving = 0
+	for e in sim.entities:
+		if e.alive and e.owner == 1 and e.kind == SimEntity.Kind.UNIT and e.order == SimEntity.Order.ATTACK_MOVE:
+			moving += 1
+	_check(moving >= 3, "sandbox attack sends the AI army, got %d" % moving)
+	var held = _sandbox_world()
+	held.issue(0, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_hold", 1)
+	while held.tick < 8:
+		held.step()
+	_check(held.ai_hold, "sandbox hold flag")
+	var back = 0
+	for e in held.entities:
+		if e.alive and e.owner == 1 and e.order == SimEntity.Order.MOVE:
+			back += 1
+	_check(back >= 3, "sandbox retreat orders")
+	var spawned = _sandbox_world()
+	var spot = Vector2i(-1, -1)
+	for y in range(20, 40):
+		for x in range(20, 40):
+			if spawned.is_walkable(x, y) and spawned._unit_on_tile(x, y) == 0:
+				spot = Vector2i(x, y)
+				break
+		if spot.x >= 0:
+			break
+	_check(spot.x >= 0, "open tile for a dev spawn")
+	if spot.x >= 0:
+		spawned.issue(0, SimCommand.Type.DEBUG, [], 1, spot.x, spot.y, "spawn:orc_ravager", 1)
+		spawned.step()
+		spawned.step()
+		var found = false
+		for e in spawned.entities:
+			if e.alive and e.type_id == "orc_ravager" and e.owner == 1 and e.x / SimConst.FP == spot.x and e.y / SimConst.FP == spot.y:
+				found = true
+		_check(found, "dev spawn landed on the clicked tile")
+
+
+func _sandbox_world():
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = true
+	sim.sandbox = true
+	sim.ai_profile = "very_easy"
+	sim.setup(MAPS[0])
+	sim.set_ai_player(1, true)
+	var hall = sim.town_hall(1)
+	sim.debug_spawn(1, "orc_ravager", hall.tile_x - 2, hall.tile_y + 2)
+	sim.debug_spawn(1, "orc_ravager", hall.tile_x - 2, hall.tile_y + 4)
+	sim.debug_spawn(1, "orc_spearbiter", hall.tile_x - 3, hall.tile_y + 3)
+	return sim
+
+
+func _sandbox_once() -> int:
+	var sim = _sandbox_world()
+	var home = sim.town_hall(0)
+	sim.issue(0, SimCommand.Type.DEBUG, [], 0, home.tile_x + 1, home.tile_y + 1, "ai_attack", 1)
+	while sim.tick < 40:
+		sim.step()
+	return sim.last_hash
+
+
+func _check_formations() -> void:
+	var move_a = _bridge_cross()
+	var move_b = _bridge_cross()
+	_check(move_a == move_b and move_a != 0, "bridge crossing diverged")
+	var fight_a = _melee_blob()
+	var fight_b = _melee_blob()
+	_check(fight_a == fight_b and fight_a != 0, "formation attack diverged")
+	_check_workers_yield()
+
+
+func _bridge_cross() -> int:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var ids: Array = []
+	var n = 0
+	for y in range(24, 36):
+		for x in range(18, 26):
+			if n >= 40:
+				break
+			if not sim.is_walkable(x, y):
+				continue
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+		if n >= 40:
+			break
+	if ids.size() < 40:
+		failures.append("could not place 40 soldiers west of the bridge")
+		return 0
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 40, 30, "", 1)
+	var limit = 2600
+	while sim.tick < limit:
+		sim.step()
+		var east = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e != null and e.x / SimConst.FP >= 32:
+				east += 1
+		if east == ids.size():
+			break
+	var oscillating = 0
+	var arrived = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e == null:
+			continue
+		if e.x / SimConst.FP >= 32:
+			arrived += 1
+		if e.order == SimEntity.Order.MOVE and e.path.is_empty() and e.repath_tries > 24 and e.x / SimConst.FP < 32:
+			oscillating += 1
+	_check(arrived == ids.size(), "bridge group crossed %d/%d by tick %d" % [arrived, ids.size(), sim.tick])
+	_check(oscillating == 0, "bridge group oscillating %d" % oscillating)
+	return sim.last_hash
+
+
+func _melee_blob() -> int:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var spot = _open_block(sim, 18, 10)
+	if spot.x < 0:
+		failures.append("no open field for the attack group")
+		return 0
+	var ids: Array = []
+	var n = 0
+	for y in range(spot.y, spot.y + 8):
+		for x in range(spot.x, spot.x + 6):
+			if n >= 40:
+				break
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+		if n >= 40:
+			break
+	var foes: Array = []
+	for i in 8:
+		var foe = sim.debug_spawn(1, "orc_ravager", spot.x + 12 + (i % 3), spot.y + 2 + i / 3)
+		if foe != null:
+			foe.hp = 50000
+			foe.hp_max = 50000
+			foe.auto_acquire = false
+			foe.damage = 0
+			foes.append(foe.id)
+	if ids.size() < 40 or foes.size() < 8:
+		failures.append("could not place the attack group")
+		return 0
+	sim.issue(0, SimCommand.Type.ATTACK_MOVE, ids, 0, spot.x + 13, spot.y + 4, "", 1)
+	while sim.tick < 2000:
+		sim.step()
+	var engaged = 0
+	var oscillating = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e == null:
+			continue
+		var near = false
+		for fid in foes:
+			var foe = sim.entity_by_id(int(fid))
+			if foe == null or not foe.alive:
+				continue
+			var dx = absi(e.x / SimConst.FP - foe.x / SimConst.FP)
+			var dy = absi(e.y / SimConst.FP - foe.y / SimConst.FP)
+			if maxi(dx, dy) <= 5 or sim._in_range(e, foe):
+				near = true
+		if e.order == SimEntity.Order.ATTACK and near:
+			engaged += 1
+		if e.path.is_empty() and e.repath_tries > 24 and e.order == SimEntity.Order.MOVE:
+			oscillating += 1
+	_check(engaged == ids.size(), "attack group engaged %d/%d" % [engaged, ids.size()])
+	_check(oscillating == 0, "attack group oscillating %d" % oscillating)
+	return sim.last_hash
+
+
+func _open_block(sim, w: int, h: int) -> Vector2i:
+	for y in range(8, sim.map_h - h - 8):
+		for x in range(8, sim.map_w - w - 8):
+			var ok = true
+			for yy in h:
+				if not ok:
+					break
+				for xx in w:
+					if not sim.is_walkable(x + xx, y + yy):
+						ok = false
+						break
+			if ok:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _check_workers_yield() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var workers: Array = []
+	for i in 8:
+		var w = sim.debug_spawn(0, "human_peasant", 22, 16 + i)
+		if w != null:
+			workers.append(w.id)
+	var soldiers: Array = []
+	for i in 8:
+		var s = sim.debug_spawn(0, "human_shieldman", 18, 16 + i)
+		if s != null:
+			soldiers.append(s.id)
+	_check(workers.size() == 8 and soldiers.size() == 8, "worker line placed")
+	sim.issue(0, SimCommand.Type.MOVE, soldiers, 0, 28, 19, "", 1)
+	while sim.tick < 400:
+		sim.step()
+	var passed = 0
+	var alive = 0
+	for id in soldiers:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.x / SimConst.FP > 22:
+			passed += 1
+	for id in workers:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.alive:
+			alive += 1
+	_check(passed == soldiers.size(), "soldiers passed the workers %d/%d" % [passed, soldiers.size()])
+	_check(alive == workers.size(), "workers survived the push")
+
+
+func _check_lockstep() -> void:
+	var host = LockstepHost.new(DataLibrary.load_default(), SEED, MAPS[0], "easy")
+	var ok = true
+	var n = 0
+	while n < 400 and ok:
+		ok = host.step_pair()
+		n += 1
+	_check(ok, "lockstep desync at tick %d" % host.desync_tick)
+	_check(host.authority.last_hash == host.peer.last_hash, "lockstep final hash")
+
+
+func _check_progress(sim, label: String) -> void:
+	var built = 0
+	var trained = 0
+	var stone = 0
+	var seen = 0
+	for p in sim.players:
+		trained += p.units_trained
+		stone += p.stone_deposited
+		for i in p.fog.size():
+			if int(p.fog[i]) > 0:
+				seen += 1
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.BUILDING and e.owner >= 0 and e.type_id != "human_town_hall" and e.type_id != "orc_town_hall" and e.type_id != "human_keep" and e.type_id != "orc_keep":
+			if e.complete or e.progress > 0:
+				built += 1
+	_check(built > 0, label + " built something")
+	_check(trained > 0, label + " trained something")
+	_check(seen > 50, label + " fog explored")
+	_check(stone > 0, label + " gathered stone")
+
+
+func _open_pair(sim) -> Vector2i:
+	for y in range(24, 40):
+		for x in range(18, 28):
+			if sim.is_walkable(x, y) and sim.is_walkable(x + 1, y) and sim.is_walkable(x, y + 3):
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _commands_hash(log: ReplayLog) -> int:
+	var h = StateHash.OFFSET
+	h = StateHash.mix(h, log.commands.size())
+	for c in log.commands:
+		h = StateHash.mix(h, int(c["tick"]))
+		h = StateHash.mix(h, int(c["seq"]))
+		h = StateHash.mix(h, int(c["player"]))
+		h = StateHash.mix(h, int(c["type"]))
+		h = StateHash.mix(h, int(c["target"]))
+		h = StateHash.mix(h, int(c["x"]))
+		h = StateHash.mix(h, int(c["y"]))
+		h = StateHash.text(h, str(c["name"]))
+	return h
+
+
+func _check(ok: bool, msg: String) -> void:
+	if not ok:
+		failures.append(msg)
+		printerr("FAIL: " + msg)
+
+
+func _report(elapsed: int) -> void:
+	printerr("DETERMINISM FAIL (%d) elapsed %d" % [failures.size(), elapsed])
+	for msg in failures:
+		printerr(" - " + msg)

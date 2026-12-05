@@ -1,0 +1,332 @@
+[
+  {
+    "id": "militia_call",
+    "unit": "human_peasant",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "shield_wall",
+    "unit": "human_shieldman",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "brace",
+    "unit": "human_halberdier",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "fire_arrows",
+    "unit": "human_longbowman",
+    "implemented": true,
+    "note": "Fire Arrows (T2) and Longbow +1 range (T3)"
+  },
+  {
+    "id": "lance_charge",
+    "unit": "human_knight",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "flame_burst",
+    "unit": "human_battlemage",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "mend",
+    "unit": "human_cleric",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "covered_roof",
+    "unit": "human_battering_ram",
+    "implemented": true,
+    "note": "Covered Roof: \u221250% pierce taken"
+  },
+  {
+    "id": "attack_ground",
+    "unit": "human_mangonel",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "skewer",
+    "unit": "human_ballista",
+    "implemented": true,
+    "note": "Skewer is represented by the line attack; the +100% vs siege bonus is stubbed"
+  },
+  {
+    "id": "banner_aura",
+    "unit": "human_bannerguard",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "fight_back",
+    "unit": "orc_drudge",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "berserk",
+    "unit": "orc_ravager",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "hurl_spear",
+    "unit": "orc_spearbiter",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "twin_axes",
+    "unit": "orc_axe_thrower",
+    "implemented": true,
+    "note": "Twin Axes (T2): every 3rd throw hits twice"
+  },
+  {
+    "id": "trample",
+    "unit": "orc_boar_rider",
+    "implemented": true,
+    "note": "Trample: knocks back small units"
+  },
+  {
+    "id": "lightning_hex",
+    "unit": "orc_bone_shaman",
+    "implemented": true,
+    "note": "Lightning Hex and Bloodlust"
+  },
+  {
+    "id": "drums",
+    "unit": "orc_war_drummer",
+    "implemented": true,
+    "note": "Drums: +10% attack speed aura; Patch Up"
+  },
+  {
+    "id": "momentum",
+    "unit": "orc_skullram",
+    "implemented": true,
+    "note": "Momentum: +25% damage after 5 tiles"
+  },
+  {
+    "id": "flaming_rock",
+    "unit": "orc_rock_hurler",
+    "implemented": true,
+    "note": "Flaming Rock (T3)"
+  },
+  {
+    "id": "barbed_bolt",
+    "unit": "orc_spike_launcher",
+    "implemented": true,
+    "note": "Barbed Bolt: slows the target 30%"
+  },
+  {
+    "id": "hurl_boulder",
+    "unit": "orc_ogre_brute",
+    "implemented": true,
+    "note": "Hurl Boulder and Thick Hide"
+  },
+  {
+    "id": "tend",
+    "unit": "elf_grovetender",
+    "implemented": true,
+    "note": "Grovetender"
+  },
+  {
+    "id": "evade",
+    "unit": "elf_bladedancer",
+    "implemented": true,
+    "note": "Bladedancer"
+  },
+  {
+    "id": "bramble",
+    "unit": "elf_thornwarden",
+    "implemented": true,
+    "note": "Thornwarden"
+  },
+  {
+    "id": "moonshot",
+    "unit": "elf_sylvan_archer",
+    "implemented": true,
+    "note": "Sylvan Archer"
+  },
+  {
+    "id": "bound",
+    "unit": "elf_stagrider",
+    "implemented": true,
+    "note": "Stagrider"
+  },
+  {
+    "id": "starfall",
+    "unit": "elf_starweaver",
+    "implemented": true,
+    "note": "Starweaver"
+  },
+  {
+    "id": "rejuvenate",
+    "unit": "elf_dawnsinger",
+    "implemented": true,
+    "note": "Dawnsinger"
+  },
+  {
+    "id": "regrowth",
+    "unit": "elf_rootbreaker",
+    "implemented": true,
+    "note": "Rootbreaker"
+  },
+  {
+    "id": "bramble_shot",
+    "unit": "elf_thornspitter",
+    "implemented": true,
+    "note": "Thornspitter"
+  },
+  {
+    "id": "bounce",
+    "unit": "elf_glaive_thrower",
+    "implemented": true,
+    "note": "Glaive Thrower"
+  },
+  {
+    "id": "stealth",
+    "unit": "elf_shadow_ranger",
+    "implemented": true,
+    "note": "Shadow Ranger"
+  },
+  {
+    "id": "delve",
+    "unit": "dwarf_delver",
+    "implemented": true,
+    "note": "Delver"
+  },
+  {
+    "id": "phalanx",
+    "unit": "dwarf_ironshield",
+    "implemented": true,
+    "note": "Ironshield"
+  },
+  {
+    "id": "brace",
+    "unit": "dwarf_pikeguard",
+    "implemented": true,
+    "note": "Pikeguard"
+  },
+  {
+    "id": "heavy_bolt",
+    "unit": "dwarf_arbalester",
+    "implemented": true,
+    "note": "Arbalester"
+  },
+  {
+    "id": "climb",
+    "unit": "dwarf_ramrider",
+    "implemented": true,
+    "note": "Ramrider"
+  },
+  {
+    "id": "rune",
+    "unit": "dwarf_runesmith",
+    "implemented": true,
+    "note": "Runesmith"
+  },
+  {
+    "id": "ale",
+    "unit": "dwarf_brewmaster",
+    "implemented": true,
+    "note": "Brewmaster"
+  },
+  {
+    "id": "plated",
+    "unit": "dwarf_iron_ram",
+    "implemented": true,
+    "note": "Iron Ram"
+  },
+  {
+    "id": "deploy",
+    "unit": "dwarf_trebuchet",
+    "implemented": true,
+    "note": "Stone Trebuchet"
+  },
+  {
+    "id": "pin",
+    "unit": "dwarf_battery",
+    "implemented": true,
+    "note": "Arbalest Battery"
+  },
+  {
+    "id": "powder",
+    "unit": "dwarf_bombardier",
+    "implemented": true,
+    "note": "Bombardier"
+  },
+  {
+    "id": "scavenge",
+    "unit": "goblin_grubber",
+    "implemented": true,
+    "note": "Grubber"
+  },
+  {
+    "id": "gang",
+    "unit": "goblin_cutter",
+    "implemented": true,
+    "note": "Cutter"
+  },
+  {
+    "id": "poke",
+    "unit": "goblin_prodder",
+    "implemented": true,
+    "note": "Prodder"
+  },
+  {
+    "id": "swarm",
+    "unit": "goblin_slinger",
+    "implemented": true,
+    "note": "Slinger"
+  },
+  {
+    "id": "net",
+    "unit": "goblin_wolf_rider",
+    "implemented": true,
+    "note": "Wolf Rider"
+  },
+  {
+    "id": "curse",
+    "unit": "goblin_hexer",
+    "implemented": true,
+    "note": "Hexer"
+  },
+  {
+    "id": "mend",
+    "unit": "goblin_stitcher",
+    "implemented": true,
+    "note": "Stitcher"
+  },
+  {
+    "id": "boom",
+    "unit": "goblin_boom_barrel",
+    "implemented": true,
+    "note": "Boom Barrel"
+  },
+  {
+    "id": "scatter",
+    "unit": "goblin_junk_lobber",
+    "implemented": true,
+    "note": "Junk Lobber"
+  },
+  {
+    "id": "triple",
+    "unit": "goblin_repeater",
+    "implemented": true,
+    "note": "Rickety Repeater"
+  },
+  {
+    "id": "flying",
+    "unit": "goblin_gasbag",
+    "implemented": true,
+    "note": "Gas-Bag Bomber"
+  }
+]

@@ -1,0 +1,113 @@
+# Architecture
+
+Shardhold's match is a lockstep simulation with a view bolted on. The view can drop frames, zoom, and interpolate. None of that is allowed to change the outcome of a tick.
+
+## Two clocks
+
+The simulation runs at **20 ticks per second**. `GameSession` accumulates frame delta and calls `SimWorld.step()` once per 50 ms, at most five times in one frame so a hitch cannot fast-forward the match. Between ticks the view lerps each entity from `prev_x/prev_y` to `x/y`. That lerp is a float and it is thrown away. The next tick reads `x` and `y`, which are integers.
+
+Replay and the headless test do not use the accumulator. They call `step()` in a loop for a fixed number of ticks.
+
+## What a tick does
+
+`SimWorld.step()` is the only way time moves.
+
+1. Apply every command whose execution tick is the new tick. Sort is `(player id, sequence)`.
+2. Copy positions into `prev_x/prev_y` for the renderer.
+3. Recompute supply from living units and training queues.
+4. Advance buildings: construction progress is on the worker, then training, hall and tower upgrades, and research. Towers fire.
+5. Advance units in ascending id order. Each unit claims its tile, then the next path tile if nobody with a lower id holds it. Melee damage is buffered. Ranged and siege spawn projectile entities.
+6. Move projectiles with integer steps. On impact they write the damage buffer, including splash and line hits.
+7. Apply the damage buffer in ascending target id.
+8. Remove the dead, unblock their tiles, and add units that finished training this tick.
+9. Nudge living units apart from the pre-nudge snapshot.
+10. Recompute supply (used and the cap from halls and farms), hall tier, and defeat (no buildings left).
+11. Recompute fog: visible tiles drop to explored, then each friendly unit and finished building reveals a radius. The fog grid is in the hash.
+12. Advance the match RNG once. Hash the state, including fog and researched tech. Checksums land every 100 ticks.
+13. If the AI is enabled, `EasyAI` reads `data/ai.json` and enqueues commands for every player flagged as AI.
+
+Units spawned by training do not act on the tick they appear. Damage landed on this tick does not stop the target from swinging, because hit points change only after every unit has taken its turn.
+
+## Commands
+
+A command is a `SimCommand`: tick, sequence, player, type, entity ids, an optional target id, a tile coordinate, and an optional type name. Types are move, attack-move, attack, gather, stop, train, and build.
+
+`SimWorld.issue()` stamps the command with `current tick + INPUT_DELAY` (4) and the next sequence number. The player, the scripted human in the test, and `OrcAI` all go through `issue()`. Nothing else mutates orders.
+
+Build with a target id continues an existing construction site. Build without one spends resources and creates the site if the footprint is legal. Train spends resources and supply immediately and appends to that building's queue. A command that cannot be paid, or that does not fit, is ignored. Ignoring it is deterministic.
+
+Input never talks to the simulation. `InputRouter` turns mouse and keyboard into button, key, and wheel events. `GameSession` turns those into selections (local UI state) or into commands. Control groups, the camera, and the drag box are not in the hash.
+
+## Numbers
+
+Positions, speeds, ranges, and hit points are integers. One tile is `SimConst.FP` (1024) fixed-point units. Speeds in the data files are fixed-point units per tick. Distance uses an integer square root. The only random source is `SimRng`, an xorshift32 seeded once when the world is created. Each tick consumes one value so the stream stays aligned even when no system needs a roll. Combat does not roll.
+
+Godot's physics server is not in the match. Pathfinding is a custom A* over the blocked grid: cost 10 orthogonal, 14 diagonal, diagonals forbidden when they would cut a blocked corner. Ties break on f, then g, then x, then y. The blocked grid is terrain plus building and resource occupancy. Units do not block tiles. Separation is a capped integer push, skipped for a worker who is already on a legal tile next to the thing they are gathering, building, or delivering to, so a nudge cannot kick them off the drop-off.
+
+## Damage and upkeep
+
+```
+damage = base * modifier * armor_k / (100 * (armor_k + armor))
+```
+
+`armor_k` is 10. `modifier` is a percent from `data/combat.json` (100 is a fair fight). The worked example the test locks in: base 8, modifier 100, armor 2 → 6.
+
+Gold dropped at a completed drop-off building is multiplied by the band in `data/upkeep.json` and divided by 100. Timber is not taxed. Supply above 160 cannot be trained. The cap and the bands are data.
+
+## Data
+
+| File | Contents |
+| --- | --- |
+| `data/units.json` | Hit points, armor, speed, attack, cost, train time, carry size, role. |
+| `data/buildings.json` | Footprint, cost, build time, what it trains, whether it accepts resources. |
+| `data/factions.json` | Which unit and building ids a side uses, and the placeholder color. |
+| `data/combat.json` | Armor constant and the attack-type / armor-type table. |
+| `data/upkeep.json` | Supply cap and gold-keep bands. |
+| `data/resources.json` | Gold, timber, and stone. Stone is marked `stub`. |
+| `data/map_skirmish.json` | Map size, river, bridge, forests, mines, and the two starts. |
+
+JSON numbers come back as floats from the parser. The loader casts every stat to int before the simulation can see it. Colors are read by the view only.
+
+The map painter in `MapBuilder` is a straight loop over those rectangles. It does not use the match RNG, so the same file is the same grid on every machine.
+
+## Replay
+
+`ReplayLog` stores the seed, the map id, the command list, the tick count, and a checksum every 100 ticks plus tick 0. F8 writes that JSON. The determinism test writes the same shape to `user://replays/determinism.json` and loads it back.
+
+Playback creates a new world with the recorded seed, turns the AI off, and enqueues the recorded commands. It does not re-decide anything. The scripted human and the Orc AI exist only while recording. That is what "the command stream is the match" means: a future netcode can ship the same records.
+
+The state hash is a 32-bit FNV-1a. Every step is masked with `0xFFFFFFFF`, so it does not depend on 64-bit overflow. It mixes the tick, the RNG state, the next entity id, each player's stockpile and supply, and every living entity's position, order, cargo, health, path ends, and queue. The view's interpolation alpha is not in it.
+
+## Where the code sits
+
+```
+scripts/sim/        SimWorld and everything it is allowed to touch
+scripts/render/     camera, picking, HUD, drawing
+scripts/test/       determinism test and the scripted human used by that test and by --demo
+scenes/main.tscn    empty root; main.gd either runs a test or adds a GameSession
+```
+
+`main.gd` looks at the arguments after `--`. `--determinism-test` and `--smoke` never instance the view. `--replay <file>` plays a file back. The skirmish menu is the normal start.
+
+## Phase 1 additions
+
+- `data/units.json`, `buildings.json`, `combat.json`, `upgrades.json`, `techs.json`, `abilities.json`, and `ai.json` are the balance. `future_races.json` records the four unbuilt races and is not loaded into a match.
+- New commands: rally, research, upgrade, repair, ability, attack-ground, trade, gate. They use the same 4-tick delay and the same replay record as move and train.
+- `LockstepHost` owns two `SimWorld`s. The authority runs the AI. Each new command is copied onto the peer before the peer steps. A hash mismatch sets `desync`. Replacing `deliver` with a socket is the networking step. The game does not open a port.
+- Replay version is 2. The hash mixes fog bytes and the tech list, so a fog bug fails the test the same way a damage bug does.
+
+## Phase 3 movement
+
+A unit whose next step is held by a friendly that is still moving keeps its path. It waits a few ticks, staggered by `tick + id`, and spends from a per-tick repath budget before it searches again. A planted fighter or a wall is a hard block and may be sidestepped. Each unit in a group order gets its own destination tile. Move orders accept a radius that grows with the group. After too many failed searches the unit takes the nearest reachable tile and stops, so it does not jitter. Attack-move still acquires an enemy in range while a path is pending. Soldiers push workers off their tile; workers do not reserve tiles against them.
+
+## Still outside the tick
+
+Audio. Dwarves, Goblins, and Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.
+
+## Phase 2 additions
+
+- Training searches outward rings for the nearest in-bounds, walkable, unoccupied tile and then pathfinds to the rally. A footprint with no exit tile cannot be placed. The camera clamp leaves room for the top bar and the 120px command panel, so a unit on the bottom row can sit above the HUD.
+- `data/ai.json` has `very_easy` (first attack at tick 9600, T1 waves of 3, gathering pauses, no siege, no rebuilds) and the menu defaults to it. Sandbox is a match flag: the AI still gathers and builds, and `_fight` returns immediately. A debug command can still order that army: `ai_attack` calls `EasyAI.order_attack`, which enqueues the same attack-move line the Easy AI uses, and `ai_hold` walks them home. `spawn:` creates one unit on a legal tile. F4 grants 5000 of each resource and sets that player omniscient. Sandbox, hold, and omniscient are in the hash. The hash schema constant is 4.
+- Elves are a third faction. Their buildings have 80% hit points and regenerate 1 HP a second. Moonwells give 10 supply. Grovetenders take timber without felling the tree. The hash schema constant is 4.
+- Abilities and the six unique techs run inside the tick. Evasion is `(source id, target id, tick) mod 5`, not an extra RNG draw. The match RNG still advances once per tick.
+- Unit pictures are generated in the view from the role and the faction color. They are not in the hash.

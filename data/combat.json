@@ -1,0 +1,54 @@
+{
+  "armor_k": 10,
+  "damage_types": [
+    "normal",
+    "pierce",
+    "spear",
+    "siege",
+    "magic"
+  ],
+  "armor_types": [
+    "unarmored",
+    "light",
+    "medium",
+    "heavy",
+    "fortified"
+  ],
+  "attack_types": {
+    "normal": {
+      "unarmored": 100,
+      "light": 150,
+      "medium": 100,
+      "heavy": 100,
+      "fortified": 50
+    },
+    "pierce": {
+      "unarmored": 150,
+      "light": 100,
+      "medium": 150,
+      "heavy": 60,
+      "fortified": 35
+    },
+    "spear": {
+      "unarmored": 100,
+      "light": 75,
+      "medium": 100,
+      "heavy": 200,
+      "fortified": 50
+    },
+    "siege": {
+      "unarmored": 100,
+      "light": 50,
+      "medium": 75,
+      "heavy": 75,
+      "fortified": 200
+    },
+    "magic": {
+      "unarmored": 100,
+      "light": 125,
+      "medium": 125,
+      "heavy": 175,
+      "fortified": 35
+    }
+  }
+}

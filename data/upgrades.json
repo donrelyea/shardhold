@@ -1,0 +1,178 @@
+[
+  {
+    "id": "melee_weapons",
+    "name": "Melee Weapons",
+    "building_role": "blacksmith",
+    "effect": "melee_damage",
+    "amount": 2,
+    "levels": [
+      {
+        "level": 1,
+        "tier": 1,
+        "gold": 100,
+        "timber": 25,
+        "stone": 0,
+        "time": 800,
+        "tech_req": ""
+      },
+      {
+        "level": 2,
+        "tier": 2,
+        "gold": 175,
+        "timber": 50,
+        "stone": 0,
+        "time": 1000,
+        "tech_req": "melee_weapons=1"
+      },
+      {
+        "level": 3,
+        "tier": 3,
+        "gold": 250,
+        "timber": 75,
+        "stone": 50,
+        "time": 1200,
+        "tech_req": "melee_weapons=2"
+      }
+    ],
+    "faction_cost_cut": ""
+  },
+  {
+    "id": "ranged_weapons",
+    "name": "Ranged Weapons",
+    "building_role": "blacksmith",
+    "effect": "ranged_damage",
+    "amount": 2,
+    "levels": [
+      {
+        "level": 1,
+        "tier": 1,
+        "gold": 125,
+        "timber": 50,
+        "stone": 0,
+        "time": 800,
+        "tech_req": ""
+      },
+      {
+        "level": 2,
+        "tier": 2,
+        "gold": 175,
+        "timber": 75,
+        "stone": 0,
+        "time": 1000,
+        "tech_req": "ranged_weapons=1"
+      },
+      {
+        "level": 3,
+        "tier": 3,
+        "gold": 250,
+        "timber": 100,
+        "stone": 0,
+        "time": 1200,
+        "tech_req": "ranged_weapons=2"
+      }
+    ],
+    "faction_cost_cut": ""
+  },
+  {
+    "id": "melee_armor",
+    "name": "Melee Armor",
+    "building_role": "blacksmith",
+    "effect": "melee_armor",
+    "amount": 1,
+    "levels": [
+      {
+        "level": 1,
+        "tier": 1,
+        "gold": 100,
+        "timber": 50,
+        "stone": 0,
+        "time": 800,
+        "tech_req": ""
+      },
+      {
+        "level": 2,
+        "tier": 2,
+        "gold": 150,
+        "timber": 75,
+        "stone": 25,
+        "time": 1000,
+        "tech_req": "melee_armor=1"
+      },
+      {
+        "level": 3,
+        "tier": 3,
+        "gold": 225,
+        "timber": 100,
+        "stone": 50,
+        "time": 1200,
+        "tech_req": "melee_armor=2"
+      }
+    ],
+    "faction_cost_cut": ""
+  },
+  {
+    "id": "ranged_armor",
+    "name": "Ranged Armor",
+    "building_role": "blacksmith",
+    "effect": "ranged_armor",
+    "amount": 1,
+    "levels": [
+      {
+        "level": 1,
+        "tier": 1,
+        "gold": 100,
+        "timber": 75,
+        "stone": 0,
+        "time": 800,
+        "tech_req": ""
+      },
+      {
+        "level": 2,
+        "tier": 2,
+        "gold": 150,
+        "timber": 100,
+        "stone": 0,
+        "time": 1000,
+        "tech_req": "ranged_armor=1"
+      },
+      {
+        "level": 3,
+        "tier": 3,
+        "gold": 200,
+        "timber": 125,
+        "stone": 25,
+        "time": 1200,
+        "tech_req": "ranged_armor=2"
+      }
+    ],
+    "faction_cost_cut": ""
+  },
+  {
+    "id": "masonry",
+    "name": "Masonry",
+    "building_role": "blacksmith",
+    "effect": "wall_hp",
+    "amount": 20,
+    "levels": [
+      {
+        "level": 1,
+        "tier": 1,
+        "gold": 112,
+        "timber": 75,
+        "stone": 37,
+        "time": 900,
+        "tech_req": ""
+      },
+      {
+        "level": 2,
+        "tier": 2,
+        "gold": 187,
+        "timber": 112,
+        "stone": 75,
+        "time": 1200,
+        "tech_req": "masonry=1"
+      }
+    ],
+    "faction_cost_cut": "human"
+  }
+]

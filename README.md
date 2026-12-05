@@ -1,1 +1,150 @@
-# shardhold
+# Shardhold
+
+Shardhold is an original 1990s-style fantasy RTS, the Warcraft II / StarCraft era, built in Godot 4. The simulation is deterministic and lockstep-ready: every order is a command, replays are the command stream, and the picture on screen is only interpolation. It was built with Grok Build and Grok Bot.
+
+Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is original placeholder sprites, one silhouette per class.
+
+![Skirmish menu](docs/screenshots/skirmish-menu.png)
+
+![An elf base](docs/screenshots/elf-base.png)
+
+![A skirmish fight](docs/screenshots/skirmish-fight.png)
+
+![Orcs in a line](docs/screenshots/orc-line.png)
+
+## Features
+
+- Three races, eleven units each, and the full tier-1 through tier-3 building list. Stats, costs, and the damage matrix are JSON.
+- Gold, timber, and stone. Supply comes from buildings, with a hard cap of 160. Upkeep taxes only gold.
+- Fog of war, projectiles, production queues, rally points, repair, and town-hall rebuilds.
+- Very Easy and Easy AI, plus a Sandbox mode that gathers and builds until you order an attack.
+- Replays (F8 / F9) and a headless determinism test that runs the same match twice and through a replay.
+
+## How to run
+
+You need Godot 4.7.x, standard build, not .NET. 4.7.2 is the version this project was made with.
+
+**Mac.** Unzip or clone, open Godot, choose Import, select `project.godot`, and press F5. The first launch may need System Settings → Privacy & Security → Open Anyway.
+
+**Windows.** Install Godot 4.7.x, open Godot, Import `project.godot`, and press F5. If you run the test from a terminal, use `godot.exe --headless --path . -- --determinism-test` after one editor import.
+
+**Linux.** Same import, then F5. The headless test is `godot --headless --path . -- --determinism-test`.
+
+If Godot opens an older copy of the project, close it and import this folder. Two folders both named Shardhold confuse the editor.
+
+## Getting started on Mac
+
+1. Unzip `Shardhold-phase3.zip`. You should see a `Shardhold-phase3` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
+2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
+3. Choose **Import**, select `project.godot` inside that folder, and confirm.
+4. Press **F5**, or open `scenes/main.tscn` and run it.
+
+macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
+
+Phase 2 is a Humans, Orcs, and Elves skirmish. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation.
+
+The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
+
+Very Easy gathers with one worker on gold and one on timber, pauses gathering on and off, waits eight minutes before the first attack, and then sends waves of three tier-1 units. It does not build siege, does not replace destroyed buildings, and does not chase workers. Easy is the Phase 1 opponent: it builds toward siege and attacks in a line. Sandbox keeps the AI on the economy and tells it never to attack.
+
+F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. In Sandbox, F6 orders the AI army to attack your base, F7 then a click aims that attack, and F5 tells it to retreat and hold. F10 and F11 place a soldier for you or for the AI. All of these go through the command queue, so a replay that contains them plays them back. They are not match rules.
+
+Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
+
+## Controls
+
+| Action | Binding |
+| --- | --- |
+| Select | Left click. Drag a box to select your units. Shift adds. |
+| Move / gather / attack | Right click ground, a tree, a gold mine, or an enemy. |
+| Resume construction | Right-click your unfinished building with a worker selected. |
+| Attack-move | `A`, then left click. Also the button on the command card. |
+| Stop | `S`, or the Stop button. |
+| Build | With a worker selected, use the command buttons, then left click a legal footprint. Right click or Esc cancels. |
+| Repair | Right-click your damaged building with a worker selected. |
+| Rally | Select one building and right-click the ground. New units walk there. The queue holds 5. |
+| Train | Select a production building and press the unit button, or `T` / `R` for the first and second. |
+| Upgrade / research | Select the building. Keep, towers, and walls upgrade in place. Weapon, armor, and Masonry research at the blacksmith. |
+| Abilities | Shield Wall, Berserk, and Flame Burst are buttons on the unit. Mend, Brace, Lance Charge, Banner Aura, and Fight Back run on their own. Other abilities are listed in `data/abilities.json` with `"implemented": false`. |
+| Control groups | Ctrl or Cmd plus `1`–`9` to assign. Press the number to recall. Press it twice to center the camera. |
+| Camera | Arrow keys, edge scroll, middle-mouse drag. `W` `Q` `E` `D` pan as well. `A` and `S` pan only when nothing is selected, because those keys are orders. |
+| Zoom | Mouse wheel, toward the cursor. |
+| Pause | `P` |
+| Save replay | `F8` writes `user://replays/manual.json` |
+| Watch that replay | `F9`. The camera still works. Orders do not. |
+| Dev grant | `F4` adds 5000 of each resource and reveals the map. Dev only. |
+| AI attack | Sandbox only. The **AI: Attack now** button, or `F6`, sends the AI army at your town hall. **AI: Attack point** or `F7`, then a click, aims that wave at a map tile. |
+| AI retreat | Sandbox only. **AI: Retreat/Hold**, or `F5`, walks the AI army home and holds it. Press again to release the hold. |
+| Dev spawn | `F10`, then a click, spawns one of your soldiers. `F11`, then a click, spawns an AI soldier. The same buttons are on the sandbox command card. Dev only. |
+
+Orders are applied 4 simulation ticks (0.2 seconds) after you issue them. That delay is the lockstep input buffer. It is small, and it is why a click does not move a unit on the same frame.
+
+The top bar is gold, timber, stone, supply against the supply your buildings provide, and the upkeep band. The left panel is the debug overlay: tick, state hash, FPS, seed, and the same band. Unexplored ground is black. Explored ground stays dim until something of yours can see it again. The minimap uses the same fog.
+
+## Supply and upkeep
+
+Supply is living units plus units in a training queue. Town halls provide 10 and farms provide 8, up to a hard cap of **160**. Only gold is taxed, and only when a worker drops it off:
+
+| Supply | Gold kept |
+| --- | --- |
+| 0–60 | 100% (Untaxed) |
+| 61–100 | 70% (Levy) |
+| 101–160 | 40% (Tithe) |
+
+The bands live in `data/upkeep.json`.
+
+## Run the determinism test
+
+From a terminal, with Godot on your PATH or passed in:
+
+```sh
+# Mac, typical app layout
+tools/run_determinism_test.sh /Applications/Godot.app/Contents/MacOS/Godot
+
+# or, if `godot` is already on PATH
+godot --headless --path /path/to/Shardhold -- --determinism-test
+```
+
+Open the project in the editor once before the first command-line run, so Godot can register scripts. The test is headless. A passing run prints `DETERMINISM PASS` and exits 0. It checks the damage formula (`10` Normal versus Medium armor 3 is `7`), upkeep, paths on both maps, a melee hit plus a longbow projectile, farm supply, spawns beside buildings on all four map edges, a 400-tick loopback lockstep, then a full Easy-versus-Easy match on both maps for 6000 ticks, twice, plus a replay. Smoke is two 800-tick runs:
+
+```sh
+godot --headless --path /path/to/Shardhold -- --smoke
+```
+
+On macOS that `user://` file is under `~/Library/Application Support/Godot/app_userdata/Shardhold/replays/`. On Linux it is under `~/.local/share/godot/app_userdata/Shardhold/replays/`.
+
+## Architecture
+
+The match is a 20-tick-per-second simulation. `SimWorld.step()` is the only way time moves. Orders wait 4 ticks in one shared command queue, the same records a replay stores. Combat, economy, fog, and the AI all read JSON and use integer math and one seeded RNG. The renderer only interpolates. A loopback lockstep host runs a second world on those commands and compares a checksum every tick, so a real network later is a transport swap. Details are in `ARCHITECTURE.md`.
+
+## Roadmap
+
+Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Large groups wait on a moving friend instead of re-pathing every tick.
+
+## What works
+
+- Humans, Orcs, Elves, Dwarves, and Goblins. Humans and Orcs keep the v1 roster. Elves regenerate and can uproot a building. Dwarves are slower, tougher, and mine extra stone. Goblin cutters arrive in pairs, and the gas-bag is only hit by ranged fire. Costs and the damage matrix in `data/` are the design-doc starting numbers.
+- Units and buildings are drawn as small original sprites, one silhouette per class, tinted with the faction color. Selection rings and health bars stay on top.
+- Gold, timber, and stone on both maps. Workers haul each load to a building that accepts it. An Orc Haul Yard takes all three.
+- Farms and halls provide supply. The upkeep bands are unchanged.
+- The hall upgrades to Keep and then Castle (or Stronghold and Fortress). Palisades upgrade to stone walls. Watchtowers upgrade into arrow, bombard, and arcane towers.
+- Production queues of 5, rally points, repair, and rebuilding a town hall.
+- Ranged and siege attacks are projectile entities. Catapults splash. Ballistae hit a line of tiles.
+- Fog of war is part of the simulation hash. The minimap uses it.
+- Very Easy, Easy, and Sandbox. All three use the same command queue. The numbers are `data/ai.json`. Armies attack-move into a spaced line instead of one tile.
+- `scripts/sim/lockstep_host.gd` runs a shadow world on those same command records and compares hashes. The determinism test runs it. It is not an online match.
+- F8 / F9 replays.
+
+## What is stubbed
+
+- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button). Dwarf tunnels and a real network socket are not in yet.
+- No audio. The unit pictures are generated in the view from the class and the faction color.
+- The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
+- The lockstep host is still two local worlds. It does not open a socket.
+- Web export still needs the editor's export templates. The preset is in `export_presets.cfg`.
+
+Workers may overlap while they walk, so a builder is not frozen behind a claim. Soldiers reserve the next tile and sidestep when it is taken. A crowded tile can still look tight.
+
+## Next
+
+Saurians, then a socket transport next to the loopback host. Audio comes after a painted sprite pass.

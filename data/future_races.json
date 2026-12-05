@@ -1,0 +1,9 @@
+{
+  "playable": false,
+  "note": "Elves are playable. Dwarves, Goblins, and Saurians are recorded for a later phase and are not spawned.",
+  "races": [
+    "dwarves",
+    "goblins",
+    "saurians"
+  ]
+}

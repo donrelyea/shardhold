@@ -1,0 +1,269 @@
+{
+  "human": {
+    "name": "Humans (Vellmark Kingdoms)",
+    "worker": "human_peasant",
+    "town_hall": "human_town_hall",
+    "barracks": "human_barracks",
+    "color": [
+      64,
+      118,
+      196
+    ],
+    "trade_return": 80,
+    "fury": false,
+    "haul_all": false,
+    "units": {
+      "worker": "human_peasant",
+      "infantry": "human_shieldman",
+      "pike": "human_halberdier",
+      "ranged": "human_longbowman",
+      "cavalry": "human_knight",
+      "caster": "human_battlemage",
+      "healer": "human_cleric",
+      "siege": "human_ballista",
+      "elite": "human_bannerguard"
+    },
+    "buildings": {
+      "town_hall": "human_town_hall",
+      "keep": "human_keep",
+      "citadel": "human_citadel",
+      "farm": "human_farm",
+      "storehouse": "human_storehouse",
+      "market": "human_market",
+      "barracks": "human_barracks",
+      "archery": "human_archery",
+      "stable": "human_stable",
+      "blacksmith": "human_blacksmith",
+      "mage_tower": "human_mage_tower",
+      "temple": "human_temple",
+      "siege": "human_siege",
+      "elite_hall": "human_elite_hall",
+      "palisade": "human_palisade",
+      "stone_wall": "human_stone_wall",
+      "gate": "human_gate",
+      "watchtower": "human_watchtower",
+      "arrow_tower": "human_arrow_tower",
+      "bombard_tower": "human_bombard_tower",
+      "arcane_tower": "human_arcane_tower"
+    },
+    "twists": [
+      "Baseline numbers. Orcs are tuned against these.",
+      "Walls and towers build 25% faster. Masonry costs 25% less.",
+      "Market trade is 100 for 80."
+    ]
+  },
+  "orc": {
+    "name": "Orcs (Gorrak Clans)",
+    "worker": "orc_drudge",
+    "town_hall": "orc_town_hall",
+    "barracks": "orc_barracks",
+    "color": [
+      178,
+      74,
+      46
+    ],
+    "trade_return": 70,
+    "fury": true,
+    "haul_all": true,
+    "units": {
+      "worker": "orc_drudge",
+      "infantry": "orc_ravager",
+      "pike": "orc_spearbiter",
+      "ranged": "orc_axe_thrower",
+      "cavalry": "orc_boar_rider",
+      "caster": "orc_bone_shaman",
+      "support": "orc_war_drummer",
+      "siege": "orc_spike_launcher",
+      "elite": "orc_ogre_brute"
+    },
+    "buildings": {
+      "town_hall": "orc_town_hall",
+      "keep": "orc_keep",
+      "citadel": "orc_citadel",
+      "farm": "orc_farm",
+      "storehouse": "orc_storehouse",
+      "market": "orc_market",
+      "barracks": "orc_barracks",
+      "archery": "orc_archery",
+      "stable": "orc_stable",
+      "blacksmith": "orc_blacksmith",
+      "mage_tower": "orc_mage_tower",
+      "temple": "orc_temple",
+      "siege": "orc_siege",
+      "elite_hall": "orc_elite_hall",
+      "palisade": "orc_palisade",
+      "stone_wall": "orc_stone_wall",
+      "gate": "orc_gate",
+      "watchtower": "orc_watchtower",
+      "arrow_tower": "orc_arrow_tower",
+      "bombard_tower": "orc_bombard_tower",
+      "arcane_tower": "orc_arcane_tower"
+    },
+    "twists": [
+      "Buildings cost 15% less, build 20% faster, and have 15% less HP.",
+      "The Haul Yard accepts gold, timber, and stone.",
+      "Warband Fury: kills fill a meter. When it is full, Warcry grants +25% speed and damage."
+    ]
+  },
+  "elf": {
+    "name": "Elves (The Sylvaran Courts)",
+    "worker": "elf_grovetender",
+    "town_hall": "elf_town_hall",
+    "barracks": "elf_barracks",
+    "color": [
+      78,
+      158,
+      96
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "tend_timber": true,
+    "building_regen": 1,
+    "units": {
+      "worker": "elf_grovetender",
+      "infantry": "elf_bladedancer",
+      "pike": "elf_thornwarden",
+      "ranged": "elf_sylvan_archer",
+      "cavalry": "elf_stagrider",
+      "caster": "elf_starweaver",
+      "healer": "elf_dawnsinger",
+      "siege": "elf_glaive_thrower",
+      "elite": "elf_shadow_ranger"
+    },
+    "buildings": {
+      "town_hall": "elf_town_hall",
+      "keep": "elf_keep",
+      "citadel": "elf_citadel",
+      "farm": "elf_farm",
+      "storehouse": "elf_storehouse",
+      "market": "elf_market",
+      "barracks": "elf_barracks",
+      "archery": "elf_archery",
+      "stable": "elf_stable",
+      "blacksmith": "elf_blacksmith",
+      "mage_tower": "elf_mage_tower",
+      "temple": "elf_temple",
+      "siege": "elf_siege",
+      "elite_hall": "elf_elite_hall",
+      "palisade": "elf_palisade",
+      "stone_wall": "elf_stone_wall",
+      "gate": "elf_gate",
+      "watchtower": "elf_watchtower",
+      "arrow_tower": "elf_arrow_tower",
+      "bombard_tower": "elf_bombard_tower",
+      "arcane_tower": "elf_arcane_tower"
+    },
+    "twists": [
+      "Fragile and expensive. Buildings have 20% less HP and regenerate.",
+      "Moonwells provide 10 supply.",
+      "Grovetenders take timber without felling the tree."
+    ],
+    "mobile_buildings": true
+  },
+  "dwarf": {
+    "name": "Dwarves (The Durnhold Deepfolk)",
+    "worker": "dwarf_delver",
+    "town_hall": "dwarf_town_hall",
+    "barracks": "dwarf_barracks",
+    "color": [
+      168,
+      122,
+      70
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "stone_bonus": 25,
+    "units": {
+      "worker": "dwarf_delver",
+      "infantry": "dwarf_ironshield",
+      "pike": "dwarf_pikeguard",
+      "ranged": "dwarf_arbalester",
+      "cavalry": "dwarf_ramrider",
+      "caster": "dwarf_runesmith",
+      "healer": "dwarf_brewmaster",
+      "siege": "dwarf_trebuchet",
+      "elite": "dwarf_bombardier"
+    },
+    "buildings": {
+      "town_hall": "dwarf_town_hall",
+      "keep": "dwarf_keep",
+      "citadel": "dwarf_citadel",
+      "farm": "dwarf_farm",
+      "storehouse": "dwarf_storehouse",
+      "market": "dwarf_market",
+      "barracks": "dwarf_barracks",
+      "archery": "dwarf_archery",
+      "stable": "dwarf_stable",
+      "blacksmith": "dwarf_blacksmith",
+      "mage_tower": "dwarf_mage_tower",
+      "temple": "dwarf_temple",
+      "siege": "dwarf_siege",
+      "elite_hall": "dwarf_elite_hall",
+      "palisade": "dwarf_palisade",
+      "stone_wall": "dwarf_stone_wall",
+      "gate": "dwarf_gate",
+      "watchtower": "dwarf_watchtower",
+      "arrow_tower": "dwarf_arrow_tower",
+      "bombard_tower": "dwarf_bombard_tower",
+      "arcane_tower": "dwarf_arcane_tower"
+    },
+    "twists": [
+      "Slow and armored. Buildings have 25% more HP and cost 10% more.",
+      "Delvers carry 25% more stone. Stone walls are available at tier 1."
+    ]
+  },
+  "goblin": {
+    "name": "Goblins (The Snagtooth Warband)",
+    "worker": "goblin_grubber",
+    "town_hall": "goblin_town_hall",
+    "barracks": "goblin_barracks",
+    "color": [
+      120,
+      168,
+      64
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "units": {
+      "worker": "goblin_grubber",
+      "infantry": "goblin_cutter",
+      "pike": "goblin_prodder",
+      "ranged": "goblin_slinger",
+      "cavalry": "goblin_wolf_rider",
+      "caster": "goblin_hexer",
+      "healer": "goblin_stitcher",
+      "siege": "goblin_junk_lobber",
+      "elite": "goblin_gasbag"
+    },
+    "buildings": {
+      "town_hall": "goblin_town_hall",
+      "keep": "goblin_keep",
+      "citadel": "goblin_citadel",
+      "farm": "goblin_farm",
+      "storehouse": "goblin_storehouse",
+      "market": "goblin_market",
+      "barracks": "goblin_barracks",
+      "archery": "goblin_archery",
+      "stable": "goblin_stable",
+      "blacksmith": "goblin_blacksmith",
+      "mage_tower": "goblin_mage_tower",
+      "temple": "goblin_temple",
+      "siege": "goblin_siege",
+      "elite_hall": "goblin_elite_hall",
+      "palisade": "goblin_palisade",
+      "stone_wall": "goblin_stone_wall",
+      "gate": "goblin_gate",
+      "watchtower": "goblin_watchtower",
+      "arrow_tower": "goblin_arrow_tower",
+      "bombard_tower": "goblin_bombard_tower",
+      "arcane_tower": "goblin_arcane_tower"
+    },
+    "twists": [
+      "Cheap swarms. Buildings have 25% less HP and cost 10% less.",
+      "Cutters are trained in pairs. The gas-bag can only be hit by ranged attacks."
+    ]
+  }
+}
