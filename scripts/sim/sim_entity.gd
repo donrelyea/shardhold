@@ -44,6 +44,8 @@ var repath_tries: int = 0
 var block_wait: int = 0
 var stuck_for: int = 0
 var best_dist: int = 0
+var form_index: int = -1
+var form_lanes: int = 0
 
 var cargo_type: int = 0
 var cargo: int = 0

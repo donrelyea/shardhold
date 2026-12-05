@@ -22,10 +22,17 @@ var select_label: Label
 var hint_label: Label
 var banner: Label
 var status_label: Label
-var button_row: HBoxContainer
+var button_row: GridContainer
+var button_scroll: ScrollContainer
+var bottom_panel: Panel
 var minimap: Control
 var button_key: String = ""
 var _buttons: Array = []
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_fit_command_panel()
 
 
 func _ready() -> void:
@@ -64,8 +71,10 @@ func _build() -> void:
 	row.add_child(title)
 
 	var bottom = Panel.new()
-	_pin_bottom(bottom, 120.0)
+	bottom_panel = bottom
+	_pin_bottom(bottom, 168.0)
 	bottom.mouse_filter = Control.MOUSE_FILTER_STOP
+	bottom.clip_contents = true
 	add_child(bottom)
 	var box = VBoxContainer.new()
 	_fill(box)
@@ -81,9 +90,20 @@ func _build() -> void:
 	status_label = Label.new()
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(status_label)
-	button_row = HBoxContainer.new()
-	button_row.add_theme_constant_override("separation", 8)
-	box.add_child(button_row)
+	button_scroll = ScrollContainer.new()
+	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	button_scroll.custom_minimum_size = Vector2(0, 56)
+	button_scroll.clip_contents = true
+	box.add_child(button_scroll)
+	button_row = GridContainer.new()
+	button_row.columns = 6
+	button_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button_row.add_theme_constant_override("h_separation", 6)
+	button_row.add_theme_constant_override("v_separation", 4)
+	button_scroll.add_child(button_row)
 	hint_label = Label.new()
 	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_label.add_theme_font_size_override("font_size", 12)
@@ -91,6 +111,9 @@ func _build() -> void:
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_label.text = "LMB select  ·  drag box  ·  Shift add  ·  RMB order  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  arrows, edge, MMB, Q/E/W/D pan  ·  wheel zoom  ·  P pause  ·  F8 replay  ·  F2 restart"
 	box.add_child(hint_label)
+	if not get_viewport().size_changed.is_connected(_fit_command_panel):
+		get_viewport().size_changed.connect(_fit_command_panel)
+	_fit_command_panel()
 
 	var dbg = Panel.new()
 	dbg.anchor_left = 0.0
@@ -282,7 +305,12 @@ func _sync_buttons(session) -> void:
 			var btn = Button.new()
 			btn.text = str(spec["text"])
 			btn.focus_mode = Control.FOCUS_NONE
-			btn.custom_minimum_size = Vector2(132, 30)
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.clip_text = true
+			btn.add_theme_font_size_override("font_size", 12)
+			btn.custom_minimum_size = Vector2(108, 34)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.tooltip_text = str(spec.get("tip", ""))
 			var kind = str(spec["kind"])
 			var id = str(spec["id"])
 			if kind == "stop":
@@ -303,6 +331,7 @@ func _sync_buttons(session) -> void:
 				btn.pressed.connect(func(): sandbox_pressed.emit(id))
 			button_row.add_child(btn)
 			_buttons.append({"button": btn, "spec": spec})
+		_fit_command_panel()
 	for entry in _buttons:
 		var btn: Button = entry["button"]
 		if not is_instance_valid(btn):
@@ -349,16 +378,22 @@ func _button_specs(session) -> Array:
 				var b = sim.lib.building(bid)
 				if b == null or not b.buildable:
 					continue
-				if not sim._requirements_met(0, b):
-					continue
 				if b.role == "town_hall" and sim._hall_count(0) > 0:
 					continue
-				var afford = sim.can_afford_building(0, b.id)
+				var need = sim.requirement_text(0, b)
+				var afford = need == "" and sim.can_afford_building(0, b.id)
+				var label = "%s %dg" % [b.display_name, b.gold]
+				var tip = need
+				if need != "":
+					label = "%s (locked)" % b.display_name
+				elif not sim.can_afford_building(0, b.id):
+					tip = "Not enough resources."
 				specs.append({
 					"kind": "build",
 					"id": b.id,
-					"text": "%s %dg" % [b.display_name, b.gold],
+					"text": label,
 					"enabled": afford,
+					"tip": tip,
 				})
 	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
@@ -452,6 +487,59 @@ func _single_owned_building(session):
 	if count == 1:
 		return found
 	return null
+
+
+func _fit_command_panel() -> void:
+	if bottom_panel == null or button_row == null or button_scroll == null:
+		return
+	var vp = get_viewport_rect().size
+	if vp.x < 64 or vp.y < 64:
+		return
+	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
+	panel_h = minf(panel_h, vp.y - 56.0)
+	_pin_bottom(bottom_panel, panel_h)
+	var usable = vp.x - 220.0
+	if usable < 160.0:
+		usable = maxf(80.0, vp.x - 24.0)
+	var btn_w = 128.0
+	var btn_h = 34.0
+	if usable < 1100.0:
+		btn_w = 112.0
+	if usable < 860.0:
+		btn_w = 96.0
+	if usable < 640.0:
+		btn_w = 84.0
+		btn_h = 32.0
+	var cols = int(usable / (btn_w + 6.0))
+	if cols < 1:
+		cols = 1
+	var rows_needed = 1
+	if _buttons.size() > 0:
+		rows_needed = (int(_buttons.size()) + cols - 1) / cols
+	var scroll_h = button_scroll.size.y
+	if scroll_h < 40.0:
+		scroll_h = panel_h - 78.0
+	var fit_rows = int(scroll_h / (btn_h + 4.0))
+	if fit_rows < 1:
+		fit_rows = 1
+	if rows_needed > fit_rows and btn_h > 28.0:
+		btn_h = 28.0
+		fit_rows = int(scroll_h / (btn_h + 4.0))
+		if fit_rows < 1:
+			fit_rows = 1
+	button_row.columns = cols
+	for entry in _buttons:
+		var btn: Button = entry["button"]
+		if is_instance_valid(btn):
+			btn.custom_minimum_size = Vector2(btn_w, btn_h)
+
+
+func command_band_height() -> float:
+	var vp = get_viewport_rect().size
+	if vp.y < 64.0:
+		return 168.0
+	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
+	return minf(panel_h, vp.y - 56.0)
 
 
 func _fill(c: Control) -> void:

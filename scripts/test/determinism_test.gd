@@ -20,6 +20,7 @@ func run() -> int:
 	_check_edge_spawns()
 	_check_sandbox_wave()
 	_check_formations()
+	_check_siege_workshops()
 	_check_lockstep()
 	if not failures.is_empty():
 		_report(0)
@@ -442,8 +443,22 @@ func _bridge_cross() -> int:
 			arrived += 1
 		if e.order == SimEntity.Order.MOVE and e.path.is_empty() and e.repath_tries > 24 and e.x / SimConst.FP < 32:
 			oscillating += 1
+	var by_x = {}
+	for id in ids:
+		var e2 = sim.entity_by_id(int(id))
+		if e2 == null:
+			continue
+		var xx = e2.x / SimConst.FP
+		if xx >= 34 and xx <= 42:
+			by_x[xx] = int(by_x.get(xx, 0)) + 1
+	var deepest = 0
+	for key in by_x.keys():
+		deepest = maxi(deepest, int(by_x[key]))
+	print("LANES tick=%d deepest_column=%d" % [sim.tick, deepest])
 	_check(arrived == ids.size(), "bridge group crossed %d/%d by tick %d" % [arrived, ids.size(), sim.tick])
 	_check(oscillating == 0, "bridge group oscillating %d" % oscillating)
+	_check(deepest > 1, "group uses more than one lane after the choke, deepest %d" % deepest)
+	_check(sim.tick < 2387, "group crossed at tick %d, not faster than the old single-file 2387" % sim.tick)
 	return sim.last_hash
 
 
@@ -552,6 +567,29 @@ func _check_workers_yield() -> void:
 			alive += 1
 	_check(passed == soldiers.size(), "soldiers passed the workers %d/%d" % [passed, soldiers.size()])
 	_check(alive == workers.size(), "workers survived the push")
+
+
+func _check_siege_workshops() -> void:
+	for faction_id in ["human", "orc", "elf", "dwarf", "goblin"]:
+		var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+		sim.ai_enabled = false
+		sim.faction_override[0] = faction_id
+		sim.setup(MAPS[0])
+		var fac = sim.lib.faction(faction_id)
+		var siege_id = str(fac.buildings_by_role.get("siege", ""))
+		var siege = sim.lib.building(siege_id)
+		_check(siege != null and siege.buildable, faction_id + " has a buildable siege workshop")
+		if siege == null:
+			continue
+		var locked = sim.requirement_text(0, siege)
+		_check(not sim._requirements_met(0, siege), faction_id + " siege starts locked")
+		_check(locked.find("keep") >= 0, faction_id + " requirement text names the keep (" + locked + ")")
+		sim.debug_spawn_building(0, str(fac.buildings_by_role["keep"]), 18, 18)
+		sim.debug_spawn_building(0, str(fac.buildings_by_role["blacksmith"]), 24, 18)
+		_check(sim._requirements_met(0, siege), faction_id + " siege unlocks with keep and blacksmith")
+		_check(sim.requirement_text(0, siege) == "", faction_id + " requirement text clears")
+		var spot = _open_block(sim, siege.fw, siege.fh)
+		_check(spot.x >= 0 and sim.can_place(0, siege_id, spot.x, spot.y), faction_id + " can place the siege workshop")
 
 
 func _check_lockstep() -> void:

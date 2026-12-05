@@ -75,6 +75,8 @@ var ai_hold: bool = false
 var faction_override: Dictionary = {}
 var easy_ai: EasyAI = EasyAI.new()
 var _repath_budget: int = 0
+var _form_tick: int = -1
+var _form_leads: Dictionary = {}
 
 
 func _init(library: DataLibrary, seed_value: int) -> void:
@@ -187,7 +189,7 @@ func install_replay(log: ReplayLog) -> void:
 
 func hash_state() -> int:
 	var h = StateHash.OFFSET
-	h = StateHash.mix(h, 5)
+	h = StateHash.mix(h, 6)
 	h = StateHash.mix(h, tick)
 	h = StateHash.mix(h, 1 if sandbox else 0)
 	h = StateHash.mix(h, 1 if ai_hold else 0)
@@ -762,29 +764,47 @@ func _owned_units(cmd: SimCommand) -> Array:
 
 func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 	var units = _owned_units(cmd)
+	if units.is_empty():
+		return
 	units.sort_custom(func(a, b):
 		return a.id < b.id
 	)
 	var radius = 0
 	if units.size() > 6:
 		radius = 1 + units.size() / 16
+	var lanes = 1
+	if units.size() >= 4:
+		lanes = mini(8, maxi(2, MathU.isqrt(units.size())))
+	var ax = 0
+	var ay = 0
+	for e in units:
+		var t = tile_of_pos(e.x, e.y)
+		ax += t.x
+		ay += t.y
+	var spine = _path(_nearest_walkable(ax / units.size(), ay / units.size()), _nearest_walkable(cmd.x, cmd.y), cmd.player)
 	var index = 0
 	for e in units:
-		var goal = _formation_goal(index, cmd.x, cmd.y)
-		index += 1
 		e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
-		e.dest_tx = goal.x
-		e.dest_ty = goal.y
+		e.dest_tx = cmd.x
+		e.dest_ty = cmd.y
 		e.target_id = 0
 		e.resume_attack_move = false
-		e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
-		e.path_i = 0
+		e.form_index = index
+		e.form_lanes = lanes if spine.size() > 0 else 0
+		e.path = spine.duplicate()
+		e.path_i = index / lanes
 		e.repath_cd = 0
 		e.arrive_r = 0 if attack_move else radius
 		e.repath_tries = 0
 		e.block_wait = 0
 		e.stuck_for = 0
 		e.best_dist = 1 << 20
+		if e.form_lanes == 0:
+			var goal = _formation_goal(index, cmd.x, cmd.y)
+			e.dest_tx = goal.x
+			e.dest_ty = goal.y
+			e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
+		index += 1
 
 
 func _cmd_attack(cmd: SimCommand) -> void:
@@ -993,10 +1013,14 @@ func _update_move_order(e: SimEntity) -> void:
 			e.order = SimEntity.Order.ATTACK
 			e.target_id = foe.id
 			e.resume_attack_move = true
+			e.form_lanes = 0
 			e.path = []
 			e.path_i = 0
 			_update_attack(e)
 			return
+	if e.form_lanes > 0:
+		_update_formation(e)
+		return
 	if _close_enough(e):
 		_arrive(e)
 		return
@@ -1378,6 +1402,214 @@ func _check_expected() -> void:
 	if last_hash != want:
 		desync = true
 		desync_reason = "tick %d expected %s got %s" % [tick, StateHash.hex(want), StateHash.hex(last_hash)]
+
+
+func _update_formation(e: SimEntity) -> void:
+	if e.path.is_empty():
+		_reform_formation(e)
+		return
+	var slow = _formation_slow(e)
+	var count = _formation_count(e)
+	var span = (count - 1) / maxi(1, e.form_lanes)
+	var cap = slow + span + 3
+	if cap >= e.path.size():
+		cap = e.path.size() - 1
+	var want = e.path_i
+	if want > cap:
+		want = cap
+	if want < 0:
+		want = 0
+	if want >= e.path.size():
+		want = e.path.size() - 1
+	var perp = _path_perp(e.path, want)
+	var width = _corridor_width(e.path[want], perp)
+	var col = e.form_index % width
+	var slot = _lane_slot(e.path[want], perp, col, width)
+	var here = tile_of_pos(e.x, e.y)
+	var band = e.path[want]
+	var in_band = maxi(absi(here.x - band.x), absi(here.y - band.y)) <= maxi(1, width / 2)
+	if in_band and e.path_i < cap:
+		e.path_i += 1
+	if want >= e.path.size() - 1 and in_band and slow + span >= e.path.size() - 1:
+		_reform_formation(e)
+		return
+	if here != slot:
+		if not _steer_to(e, slot):
+			e.stuck_for += 1
+			if e.stuck_for >= 24 and (tick + e.id) % 5 == 0 and _repath_budget > 0:
+				var rescue = _path(here, slot, e.owner)
+				if rescue.size() > 0:
+					var step: Vector2i = rescue[0]
+					if _can_enter(e, step):
+						_repath_budget -= 1
+						_claim_next(e, step)
+						_step_toward(e, step.x * SimConst.FP + SimConst.FP / 2, step.y * SimConst.FP + SimConst.FP / 2)
+						e.stuck_for = 0
+		else:
+			e.stuck_for = 0
+
+
+func _formation_key(e: SimEntity) -> String:
+	return "%d:%d:%d" % [e.owner, e.dest_tx, e.dest_ty]
+
+
+func _formation_members(e: SimEntity) -> Array:
+	var out: Array = []
+	for o in entities:
+		if not o.alive or o.form_lanes <= 0 or o.owner != e.owner:
+			continue
+		if o.dest_tx != e.dest_tx or o.dest_ty != e.dest_ty:
+			continue
+		if o.order != SimEntity.Order.MOVE and o.order != SimEntity.Order.ATTACK_MOVE:
+			continue
+		out.append(o)
+	return out
+
+
+func _closest_path_index(e: SimEntity) -> int:
+	var here = tile_of_pos(e.x, e.y)
+	var best_i = 0
+	var best_d = 1 << 30
+	for i in e.path.size():
+		var p: Vector2i = e.path[i]
+		var d = MathU.octile(here.x, here.y, p.x, p.y)
+		if d < best_d or (d == best_d and i > best_i):
+			best_d = d
+			best_i = i
+	return best_i
+
+
+func _formation_slow(e: SimEntity) -> int:
+	var key = _formation_key(e)
+	if _form_tick != tick:
+		_form_tick = tick
+		_form_leads.clear()
+	if _form_leads.has(key):
+		return int(_form_leads[key])
+	var slow = 1 << 30
+	for o in _formation_members(e):
+		var along = _closest_path_index(o)
+		if along < slow:
+			slow = along
+	if slow == 1 << 30:
+		slow = 0
+	_form_leads[key] = slow
+	return slow
+
+
+func _formation_count(e: SimEntity) -> int:
+	return maxi(1, _formation_members(e).size())
+
+
+func _path_perp(path: Array, index: int) -> Vector2i:
+	var prev_i = index - 1 if index > 0 else index
+	var next_i = index + 1 if index + 1 < path.size() else index
+	var a: Vector2i = path[prev_i]
+	var b: Vector2i = path[next_i]
+	if absi(b.x - a.x) >= absi(b.y - a.y):
+		return Vector2i(0, 1)
+	return Vector2i(1, 0)
+
+
+func _corridor_width(tile: Vector2i, perp: Vector2i) -> int:
+	var extra = 0
+	var k = 1
+	while k < 9:
+		if not is_walkable(tile.x + perp.x * k, tile.y + perp.y * k):
+			break
+		extra += 1
+		k += 1
+	k = 1
+	while k < 9:
+		if not is_walkable(tile.x - perp.x * k, tile.y - perp.y * k):
+			break
+		extra += 1
+		k += 1
+	var width = 1 + extra
+	if width > 8:
+		width = 8
+	return width
+
+
+func _lane_slot(tile: Vector2i, perp: Vector2i, col: int, width: int) -> Vector2i:
+	var offset = col - width / 2
+	var step = 1 if offset >= 0 else -1
+	var guard = 0
+	while guard < 10:
+		var sx = tile.x + perp.x * offset
+		var sy = tile.y + perp.y * offset
+		if is_walkable(sx, sy):
+			return Vector2i(sx, sy)
+		if offset == 0:
+			break
+		offset -= step
+		guard += 1
+	return tile
+
+
+func _steer_to(e: SimEntity, slot: Vector2i) -> bool:
+	var here = tile_of_pos(e.x, e.y)
+	if here == slot:
+		return true
+	var best = here
+	var best_d = MathU.octile(here.x, here.y, slot.x, slot.y)
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nx = here.x + dx
+			var ny = here.y + dy
+			if not is_walkable_for(nx, ny, e.owner):
+				continue
+			if dx != 0 and dy != 0:
+				if not is_walkable_for(here.x + dx, here.y, e.owner) or not is_walkable_for(here.x, here.y + dy, e.owner):
+					continue
+			if not _can_enter(e, Vector2i(nx, ny)):
+				continue
+			var dist = MathU.octile(nx, ny, slot.x, slot.y)
+			if dist < best_d or (dist == best_d and (ny < best.y or (ny == best.y and nx < best.x))):
+				best = Vector2i(nx, ny)
+				best_d = dist
+	if best == here:
+		return false
+	_claim_next(e, best)
+	return _step_toward(e, best.x * SimConst.FP + SimConst.FP / 2, best.y * SimConst.FP + SimConst.FP / 2)
+
+
+func _can_enter(e: SimEntity, node: Vector2i) -> bool:
+	if node.x < 0 or node.y < 0 or node.x >= map_w or node.y >= map_h:
+		return false
+	var here = tile_of_pos(e.x, e.y)
+	if here == node:
+		return true
+	var i = node.y * map_w + node.x
+	if i < 0 or i >= _claim.size():
+		return false
+	var holder = int(_claim[i])
+	if holder == 0 or holder == e.id:
+		return true
+	var other = entity_by_id(holder)
+	if other == null:
+		return true
+	if other.role == "worker":
+		return true
+	return false
+
+
+func _reform_formation(e: SimEntity) -> void:
+	var idx = e.form_index
+	var gx = e.dest_tx
+	var gy = e.dest_ty
+	e.form_lanes = 0
+	e.form_index = -1
+	var goal = _formation_goal(maxi(0, idx), gx, gy)
+	e.dest_tx = goal.x
+	e.dest_ty = goal.y
+	e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
+	e.path_i = 0
+	e.repath_tries = 0
+	e.stuck_for = 0
+	e.best_dist = 1 << 20
 
 
 func _close_enough(e: SimEntity) -> bool:
@@ -1938,6 +2170,8 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, e.repath_tries)
 	h = StateHash.mix(h, e.block_wait)
 	h = StateHash.mix(h, e.stuck_for)
+	h = StateHash.mix(h, e.form_index)
+	h = StateHash.mix(h, e.form_lanes)
 	h = StateHash.mix(h, 1 if e.complete else 0)
 	h = StateHash.mix(h, e.train_progress)
 	h = StateHash.mix(h, e.queue.size())
@@ -2006,6 +2240,38 @@ func _requirements_met(pid: int, data) -> bool:
 	if data.tier > player_tier(pid) and data.role != "town_hall" and data.upgrade_of == "":
 		return false
 	return true
+
+
+func requirement_text(pid: int, data) -> String:
+	var missing: Array = []
+	for req in data.requires:
+		if not _has_role(pid, str(req)):
+			missing.append(str(req).replace("_", " "))
+	if data.requires_any.size() > 0:
+		var any = false
+		for req2 in data.requires_any:
+			if _has_role(pid, str(req2)):
+				any = true
+		if not any:
+			var opts: Array = []
+			for req3 in data.requires_any:
+				opts.append(str(req3).replace("_", " "))
+			var packed_opts = PackedStringArray()
+			for item in opts:
+				packed_opts.append(str(item))
+			missing.append(" or ".join(packed_opts))
+	if str(data.tech_req) != "":
+		var parts = str(data.tech_req).split("=")
+		if parts.size() == 2 and lib.tech_level(players[pid].techs, parts[0]) < int(parts[1]):
+			missing.append(parts[0].replace("_", " ") + " " + parts[1])
+	if data.tier > player_tier(pid) and data.role != "town_hall" and data.upgrade_of == "":
+		missing.append("tier %d" % data.tier)
+	if missing.is_empty():
+		return ""
+	var packed = PackedStringArray()
+	for item in missing:
+		packed.append(str(item))
+	return "Requires " + ", ".join(packed)
 
 
 func _has_role(pid: int, role: String) -> bool:
