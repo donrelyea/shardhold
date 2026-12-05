@@ -1,0 +1,20 @@
+{
+  "human": {
+    "name": "Humans",
+    "worker": "human_worker",
+    "melee": "human_footman",
+    "ranged": "human_archer",
+    "town_hall": "human_town_hall",
+    "barracks": "human_barracks",
+    "color": [64, 118, 196]
+  },
+  "orc": {
+    "name": "Orcs",
+    "worker": "orc_peon",
+    "melee": "orc_grunt",
+    "ranged": "orc_spearman",
+    "town_hall": "orc_great_hall",
+    "barracks": "orc_barracks",
+    "color": [178, 74, 46]
+  }
+}

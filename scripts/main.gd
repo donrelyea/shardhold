@@ -1,0 +1,21 @@
+extends Node
+
+## Boots either the headless checks or the playable skirmish.
+
+func _ready() -> void:
+	var args = OS.get_cmdline_user_args()
+	if args.has("--determinism-test"):
+		var code = DeterminismTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--smoke"):
+		var code = DeterminismTest.new().smoke()
+		get_tree().quit(code)
+		return
+	var session = GameSession.new()
+	session.demo_mode = args.has("--demo")
+	var replay_at = args.find("--replay")
+	if replay_at >= 0 and replay_at + 1 < args.size():
+		session.replay_path = str(args[replay_at + 1])
+	session.name = "Session"
+	add_child(session)

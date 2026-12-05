@@ -1,0 +1,5 @@
+{
+  "gold": {"id": 1, "name": "Gold", "gather_ticks": 28, "stub": false},
+  "timber": {"id": 2, "name": "Timber", "gather_ticks": 36, "stub": false},
+  "stone": {"id": 3, "name": "Stone", "gather_ticks": 48, "stub": true}
+}

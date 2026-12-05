@@ -1,0 +1,19 @@
+{
+  "armor_k": 10,
+  "attack_types": {
+    "melee": {
+      "unarmored": 100,
+      "light": 100,
+      "medium": 100,
+      "heavy": 75,
+      "fortified": 50
+    },
+    "pierce": {
+      "unarmored": 125,
+      "light": 150,
+      "medium": 75,
+      "heavy": 50,
+      "fortified": 35
+    }
+  }
+}

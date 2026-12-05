@@ -1,0 +1,548 @@
+class_name Hud
+extends Control
+
+## Anchor-based HUD. Reads the simulation; never writes it.
+
+signal stop_pressed
+signal attack_pressed
+signal build_pressed(type_id: String)
+signal train_pressed(unit_id: String)
+
+var gold_label: Label
+var timber_label: Label
+var stone_label: Label
+var supply_label: Label
+var upkeep_label: Label
+var debug_label: Label
+var select_label: Label
+var hint_label: Label
+var banner: Label
+var status_label: Label
+var button_row: HBoxContainer
+var minimap: Control
+var button_key: String = ""
+var _buttons: Array = []
+
+
+func _ready() -> void:
+	# set_anchors_preset keeps a zero size when this runs before the canvas has a rect.
+	_fill(self)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	theme = _make_theme()
+	_build()
+
+
+func _build() -> void:
+	var top = Panel.new()
+	_pin_top(top, 46.0)
+	top.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(top)
+	var row = HBoxContainer.new()
+	_fill(row)
+	row.offset_left = 12
+	row.offset_right = -12
+	row.add_theme_constant_override("separation", 18)
+	top.add_child(row)
+	gold_label = _res_label("Gold 0", Color("f0d56a"))
+	timber_label = _res_label("Timber 0", Color("8fd18a"))
+	stone_label = _res_label("Stone 0", Color("b7b1a6"))
+	supply_label = _res_label("Supply 0/160", Color("f3e6c8"))
+	upkeep_label = _res_label("Untaxed", Color("f3e6c8"))
+	for lab in [gold_label, timber_label, stone_label, supply_label, upkeep_label]:
+		row.add_child(lab)
+	var spacer = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	var title = Label.new()
+	title.text = "Shardhold"
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(title)
+
+	var bottom = Panel.new()
+	_pin_bottom(bottom, 120.0)
+	bottom.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(bottom)
+	var box = VBoxContainer.new()
+	_fill(box)
+	box.offset_left = 12
+	box.offset_top = 8
+	box.offset_right = -180
+	box.offset_bottom = -6
+	box.add_theme_constant_override("separation", 4)
+	bottom.add_child(box)
+	select_label = Label.new()
+	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(select_label)
+	status_label = Label.new()
+	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(status_label)
+	button_row = HBoxContainer.new()
+	button_row.add_theme_constant_override("separation", 8)
+	box.add_child(button_row)
+	hint_label = Label.new()
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_label.add_theme_font_size_override("font_size", 12)
+	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
+	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_label.text = "LMB select  ·  drag box  ·  Shift add  ·  RMB order  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  arrows, edge, MMB, Q/E/W/D pan  ·  wheel zoom  ·  P pause  ·  F8 replay  ·  F2 restart"
+	box.add_child(hint_label)
+
+	var dbg = Panel.new()
+	dbg.anchor_left = 0.0
+	dbg.anchor_top = 0.0
+	dbg.anchor_right = 0.0
+	dbg.anchor_bottom = 0.0
+	dbg.offset_left = 10
+	dbg.offset_top = 54
+	dbg.offset_right = 280
+	dbg.offset_bottom = 196
+	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(dbg)
+	debug_label = Label.new()
+	_fill(debug_label)
+	debug_label.offset_left = 8
+	debug_label.offset_top = 6
+	debug_label.offset_right = -8
+	debug_label.offset_bottom = -6
+	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_label.add_theme_font_size_override("font_size", 13)
+	dbg.add_child(debug_label)
+
+	banner = Label.new()
+	banner.anchor_left = 0.5
+	banner.anchor_right = 0.5
+	banner.anchor_top = 0.0
+	banner.anchor_bottom = 0.0
+	banner.offset_left = -220
+	banner.offset_right = 220
+	banner.offset_top = 56
+	banner.offset_bottom = 92
+	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_theme_font_size_override("font_size", 22)
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.visible = false
+	add_child(banner)
+
+	minimap = Minimap.new()
+	minimap.custom_minimum_size = Vector2(148, 148)
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.anchor_top = 1.0
+	minimap.anchor_bottom = 1.0
+	minimap.offset_left = -168.0
+	minimap.offset_right = -12.0
+	minimap.offset_top = -280.0
+	minimap.offset_bottom = -128.0
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(minimap)
+
+
+func sync(session) -> void:
+	var sim = session.sim
+	if sim == null or sim.players.is_empty():
+		return
+	var p = sim.players[0]
+	gold_label.text = "Gold  %d" % p.gold
+	timber_label.text = "Timber  %d" % p.timber
+	stone_label.text = "Stone  %d" % p.stone
+	supply_label.text = "Supply  %d/%d" % [p.supply, sim.lib.supply_cap]
+	upkeep_label.text = sim.lib.upkeep_label(p.supply)
+	var fps = int(Engine.get_frames_per_second())
+	debug_label.text = "tick  %d\nhash  %s\nfps  %d\nseed  %d\nsupply  %d/%d\n%s" % [
+		sim.tick,
+		StateHash.hex(sim.last_hash),
+		fps,
+		sim.seed,
+		p.supply,
+		sim.lib.supply_cap,
+		sim.lib.upkeep_label(p.supply),
+	]
+	select_label.text = _selection_text(session)
+	status_label.text = _status_text(session)
+	_sync_buttons(session)
+	banner.visible = false
+	banner.text = ""
+	if session.playing_replay:
+		banner.visible = true
+		banner.text = "REPLAY"
+		if session.replay_done:
+			banner.text = "REPLAY ENDED"
+	elif session.paused:
+		banner.visible = true
+		banner.text = "PAUSED"
+	elif p.defeated:
+		banner.visible = true
+		banner.text = "DEFEAT"
+	elif sim.players.size() > 1 and sim.players[1].defeated:
+		banner.visible = true
+		banner.text = "VICTORY"
+	if session.status_text != "":
+		status_label.text = session.status_text
+	minimap.sim = sim
+	minimap.session = session
+	minimap.queue_redraw()
+
+
+func _selection_text(session) -> String:
+	var sim = session.sim
+	var ids: Array = session.selected
+	if ids.is_empty():
+		return "Nothing selected. Workers gather gold and timber, then haul it back to the hall."
+	if ids.size() == 1:
+		var e = sim.entity_by_id(int(ids[0]))
+		if e == null:
+			return ""
+		return _one_line(sim, e)
+	var n_units = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.kind == SimEntity.Kind.UNIT:
+			n_units += 1
+	return "%d selected  ·  %d units" % [ids.size(), n_units]
+
+
+func _one_line(sim, e) -> String:
+	var name = e.type_id
+	if e.kind == SimEntity.Kind.UNIT:
+		var u = sim.lib.unit(e.type_id)
+		if u != null:
+			name = u.display_name
+	elif e.kind == SimEntity.Kind.BUILDING:
+		var b = sim.lib.building(e.type_id)
+		if b != null:
+			name = b.display_name
+	elif e.kind == SimEntity.Kind.RESOURCE:
+		if e.resource_type == SimConst.RES_GOLD:
+			name = "Gold mine"
+		else:
+			name = "Timber"
+		return "%s   %d left" % [name, e.resource_left]
+	var order = _order_name(sim, e)
+	return "%s   HP %d/%d   Armor %d   %s" % [name, e.hp, e.hp_max, e.armor, order]
+
+
+func _order_name(sim, e) -> String:
+	if e.kind == SimEntity.Kind.BUILDING:
+		if not e.complete and e.build_time > 0:
+			var pct = int(e.progress * 100 / maxi(1, e.build_time))
+			return "Constructing %d%%" % pct
+		if e.queue.is_empty():
+			return "Idle"
+		var u = sim.lib.unit(str(e.queue[0]))
+		var uname = str(e.queue[0])
+		var total = 1
+		if u != null:
+			uname = u.display_name
+			total = u.train_time
+		var left = maxi(0, total - e.train_progress)
+		var extra = ""
+		if e.queue.size() > 1:
+			extra = "  +%d queued" % (e.queue.size() - 1)
+		return "Training %s  %0.1fs%s" % [uname, float(left) / float(SimConst.TICK_RATE), extra]
+	match e.order:
+		SimEntity.Order.MOVE:
+			return "Moving"
+		SimEntity.Order.ATTACK_MOVE:
+			return "Attack-moving"
+		SimEntity.Order.ATTACK:
+			return "Attacking"
+		SimEntity.Order.GATHER:
+			if e.last_res == SimConst.RES_GOLD:
+				return "Mining gold"
+			return "Chopping timber"
+		SimEntity.Order.RETURN:
+			return "Returning cargo (%d)" % e.cargo
+		SimEntity.Order.BUILD:
+			return "Building"
+		_:
+			return "Idle"
+
+
+func _status_text(session) -> String:
+	if session.arming == "build":
+		return "Place the barracks. Green footprint is legal. Right-click or Esc cancels."
+	if session.arming == "attack":
+		return "Attack-move: left-click the ground. Units will fight anything they meet."
+	return ""
+
+
+func _sync_buttons(session) -> void:
+	var key = _button_signature(session)
+	if key != button_key:
+		button_key = key
+		for child in button_row.get_children():
+			child.queue_free()
+		_buttons.clear()
+		for spec in _button_specs(session):
+			var btn = Button.new()
+			btn.text = str(spec["text"])
+			btn.focus_mode = Control.FOCUS_NONE
+			btn.custom_minimum_size = Vector2(132, 30)
+			var kind = str(spec["kind"])
+			var id = str(spec["id"])
+			if kind == "stop":
+				btn.pressed.connect(func(): stop_pressed.emit())
+			elif kind == "attack":
+				btn.pressed.connect(func(): attack_pressed.emit())
+			elif kind == "build":
+				btn.pressed.connect(func(): build_pressed.emit(id))
+			elif kind == "train":
+				btn.pressed.connect(func(): train_pressed.emit(id))
+			button_row.add_child(btn)
+			_buttons.append({"button": btn, "spec": spec})
+	for entry in _buttons:
+		var btn: Button = entry["button"]
+		if not is_instance_valid(btn):
+			continue
+		btn.disabled = not bool(entry["spec"]["enabled"])
+
+
+func _button_signature(session) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for spec in _button_specs(session):
+		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]))
+	return "|".join(parts)
+
+
+func _button_specs(session) -> Array:
+	var sim = session.sim
+	var specs: Array = []
+	var units = _selected_units(session)
+	var workers = _selected_workers(session)
+	if not units.is_empty():
+		specs.append({"kind": "stop", "id": "", "text": "Stop  (S)", "enabled": true})
+		specs.append({"kind": "attack", "id": "", "text": "Attack-move  (A)", "enabled": true})
+	if not workers.is_empty():
+		var faction = sim.lib.faction(sim.players[0].faction)
+		if faction != null:
+			var b = sim.lib.building(faction.barracks)
+			if b != null:
+				var afford = sim.can_afford_building(0, b.id)
+				specs.append({
+					"kind": "build",
+					"id": b.id,
+					"text": "%s  %dg %dt" % [b.display_name, b.gold, b.timber],
+					"enabled": afford,
+				})
+	var only = _single_owned_building(session)
+	if only != null and only.complete and units.is_empty():
+		var b = sim.lib.building(only.type_id)
+		if b != null:
+			for unit_id in b.trains:
+				var u = sim.lib.unit(str(unit_id))
+				if u == null:
+					continue
+				var reason = sim.train_block_reason(only.id, u.id)
+				var cost = "%dg" % u.gold
+				if u.timber > 0:
+					cost += " %dt" % u.timber
+				specs.append({
+					"kind": "train",
+					"id": u.id,
+					"text": "Train %s  %s" % [u.display_name, cost],
+					"enabled": reason == "",
+				})
+	return specs
+
+
+func _selected_units(session) -> Array:
+	var out: Array = []
+	for id in session.selected:
+		var e = session.sim.entity_by_id(int(id))
+		if e != null and e.alive and e.owner == 0 and e.kind == SimEntity.Kind.UNIT:
+			out.append(e)
+	return out
+
+
+func _selected_workers(session) -> Array:
+	var out: Array = []
+	for e in _selected_units(session):
+		if e.role == "worker":
+			out.append(e)
+	return out
+
+
+func _single_owned_building(session):
+	var found = null
+	var count = 0
+	for id in session.selected:
+		var e = session.sim.entity_by_id(int(id))
+		if e == null or not e.alive:
+			continue
+		if e.kind == SimEntity.Kind.UNIT:
+			return null
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == 0:
+			found = e
+			count += 1
+	if count == 1:
+		return found
+	return null
+
+
+func _fill(c: Control) -> void:
+	c.set_anchor(SIDE_LEFT, 0.0, false)
+	c.set_anchor(SIDE_TOP, 0.0, false)
+	c.set_anchor(SIDE_RIGHT, 1.0, false)
+	c.set_anchor(SIDE_BOTTOM, 1.0, false)
+	c.offset_left = 0.0
+	c.offset_top = 0.0
+	c.offset_right = 0.0
+	c.offset_bottom = 0.0
+
+
+func _pin_top(c: Control, height: float) -> void:
+	c.set_anchor(SIDE_LEFT, 0.0, false)
+	c.set_anchor(SIDE_RIGHT, 1.0, false)
+	c.set_anchor(SIDE_TOP, 0.0, false)
+	c.set_anchor(SIDE_BOTTOM, 0.0, false)
+	c.offset_left = 0.0
+	c.offset_right = 0.0
+	c.offset_top = 0.0
+	c.offset_bottom = height
+
+
+func _pin_bottom(c: Control, height: float) -> void:
+	c.set_anchor(SIDE_LEFT, 0.0, false)
+	c.set_anchor(SIDE_RIGHT, 1.0, false)
+	c.set_anchor(SIDE_TOP, 1.0, false)
+	c.set_anchor(SIDE_BOTTOM, 1.0, false)
+	c.offset_left = 0.0
+	c.offset_right = 0.0
+	c.offset_bottom = 0.0
+	c.offset_top = -height
+
+
+func _res_label(text: String, color: Color) -> Label:
+	var lab = Label.new()
+	lab.text = text
+	lab.modulate = color
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return lab
+
+
+func _make_theme() -> Theme:
+	var theme_res = Theme.new()
+	var panel = StyleBoxFlat.new()
+	panel.bg_color = Color("16130f")
+	panel.border_color = Color("8d7344")
+	panel.set_border_width_all(1)
+	panel.content_margin_left = 8
+	panel.content_margin_right = 8
+	panel.content_margin_top = 4
+	panel.content_margin_bottom = 4
+	theme_res.set_stylebox("panel", "Panel", panel)
+	var normal = _button_box(Color("2a241c"), Color("8d7344"))
+	var hover = _button_box(Color("3a3226"), Color("d4b06a"))
+	var pressed = _button_box(Color("4a3c22"), Color("f0d56a"))
+	var disabled = _button_box(Color("1a1714"), Color("4a453c"))
+	theme_res.set_stylebox("normal", "Button", normal)
+	theme_res.set_stylebox("hover", "Button", hover)
+	theme_res.set_stylebox("pressed", "Button", pressed)
+	theme_res.set_stylebox("disabled", "Button", disabled)
+	theme_res.set_color("font_color", "Button", Color("f3e6c8"))
+	theme_res.set_color("font_hover_color", "Button", Color("fff6df"))
+	theme_res.set_color("font_pressed_color", "Button", Color("fff6df"))
+	theme_res.set_color("font_disabled_color", "Button", Color("6e6758"))
+	theme_res.set_color("font_color", "Label", Color("f3e6c8"))
+	theme_res.set_font_size("font_size", "Label", 15)
+	theme_res.set_font_size("font_size", "Button", 13)
+	return theme_res
+
+
+func _button_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var box = StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	return box
+
+
+class Minimap extends Control:
+	var sim: SimWorld
+	var session = null
+	var _bg: ImageTexture
+	var _bg_rev: int = -999
+
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			var mb = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and session != null:
+				_jump(mb.position)
+				accept_event()
+		elif event is InputEventMouseMotion:
+			var mm = event as InputEventMouseMotion
+			if mm.button_mask & MOUSE_BUTTON_MASK_LEFT and session != null:
+				_jump(mm.position)
+				accept_event()
+
+	func _jump(pos: Vector2) -> void:
+		if sim == null or size.x <= 1.0:
+			return
+		var tx = pos.x / size.x * float(sim.map_w * SimConst.TILE_PX)
+		var ty = pos.y / size.y * float(sim.map_h * SimConst.TILE_PX)
+		session.center_camera(Vector2(tx, ty))
+
+	func _ensure_bg() -> void:
+		if sim == null:
+			return
+		if _bg != null and _bg_rev == sim.terrain_rev:
+			return
+		var img = Image.create(sim.map_w, sim.map_h, false, Image.FORMAT_RGBA8)
+		for y in sim.map_h:
+			for x in sim.map_w:
+				var tile: int = sim.terrain[y * sim.map_w + x]
+				var col = Color("3f6b34")
+				if tile == SimConst.TILE_WATER:
+					col = Color("24587a")
+				elif tile == SimConst.TILE_ROCK:
+					col = Color("5c5a56")
+				elif tile == SimConst.TILE_TREE:
+					col = Color("1b4a28")
+				elif tile == SimConst.TILE_GOLD:
+					col = Color("e2c15a")
+				img.set_pixel(x, y, col)
+		if _bg == null:
+			_bg = ImageTexture.create_from_image(img)
+		else:
+			_bg.update(img)
+		_bg_rev = sim.terrain_rev
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), Color("10140f"))
+		if sim == null:
+			return
+		_ensure_bg()
+		if _bg != null:
+			draw_texture_rect(_bg, Rect2(Vector2.ZERO, size), false)
+		for e in sim.entities:
+			if not e.alive or e.kind == SimEntity.Kind.RESOURCE:
+				continue
+			var col = Color("4076c4")
+			if e.owner == 1:
+				col = Color("b24a2e")
+			elif e.owner < 0:
+				col = Color("e2c15a")
+			var px = float(e.x) / float(SimConst.FP) / float(sim.map_w) * size.x
+			var py = float(e.y) / float(SimConst.FP) / float(sim.map_h) * size.y
+			var s = 3.0
+			if e.kind == SimEntity.Kind.BUILDING:
+				s = 5.0
+			draw_rect(Rect2(px - s * 0.5, py - s * 0.5, s, s), col)
+		if session != null and session.camera != null:
+			var cam: Camera2D = session.camera
+			var vp = get_viewport_rect().size
+			var half = vp / (2.0 * cam.zoom.x)
+			var left = (cam.position.x - half.x) / float(sim.map_w * SimConst.TILE_PX) * size.x
+			var top = (cam.position.y - half.y) / float(sim.map_h * SimConst.TILE_PX) * size.y
+			var rw = (half.x * 2.0) / float(sim.map_w * SimConst.TILE_PX) * size.x
+			var rh = (half.y * 2.0) / float(sim.map_h * SimConst.TILE_PX) * size.y
+			draw_rect(Rect2(left, top, rw, rh), Color(1, 1, 1, 0.9), false, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), Color("8d7344"), false, 1.0)
