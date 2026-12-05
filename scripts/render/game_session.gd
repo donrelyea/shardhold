@@ -37,8 +37,20 @@ var world: WorldView
 var shot_busy: bool = false
 var end_after_shots: bool = false
 var demo_quit: int = 2000
-var shot_ticks: Array = [160, 900, 1600]
+var shot_ticks: Array = [3600, 4600, 5600]
 var shots_taken: Dictionary = {}
+var shots_mode: bool = false
+var match_map: String = "res://data/map_skirmish.json"
+var p1_faction: String = "human"
+var p2_faction: String = "orc"
+var ai_profile: String = "easy"
+var both_ai: bool = false
+var menu_layer: CanvasLayer
+var menu_race: OptionButton
+var menu_enemy: OptionButton
+var menu_map: OptionButton
+var menu_diff: OptionButton
+var menu_seed: LineEdit
 
 
 func _ready() -> void:
@@ -49,8 +61,11 @@ func _ready() -> void:
 	_build_view()
 	if replay_path != "":
 		_start_replay(replay_path)
+	elif shots_mode:
+		_open_menu()
+		_capture_menu_then_match()
 	else:
-		_start_match(seed_value, true)
+		_open_menu()
 
 
 func _build_view() -> void:
@@ -78,6 +93,8 @@ func _build_view() -> void:
 	hud.attack_pressed.connect(_arm_attack)
 	hud.build_pressed.connect(_arm_build)
 	hud.train_pressed.connect(_order_train)
+	hud.upgrade_pressed.connect(_order_upgrade)
+	hud.research_pressed.connect(_order_research)
 	var box = Control.new()
 	box.name = "DragBox"
 	box.set_anchor(SIDE_LEFT, 0.0, false)
@@ -115,12 +132,21 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 	var lib = DataLibrary.load_default()
 	sim = SimWorld.new(lib, seed_value)
 	sim.ai_enabled = with_ai
-	sim.recorder = ReplayLog.new(seed_value, "skirmish")
-	sim.setup(MAP)
+	sim.ai_profile = ai_profile
+	if p1_faction != "":
+		sim.faction_override[0] = p1_faction
+	if p2_faction != "":
+		sim.faction_override[1] = p2_faction
+	sim.recorder = ReplayLog.new(seed_value, match_map.get_file().get_basename())
+	sim.setup(match_map)
+	if with_ai:
+		sim.set_ai_player(1, true)
+	if both_ai:
+		sim.set_ai_player(0, true)
 	world.sim = sim
 	world.seen_rev = -1
 	_center_on_hall(PLAYER)
-	_say("Match seed %d. Your hall is the blue keep." % seed_value)
+	_say("Match seed %d." % seed_value)
 
 
 func _start_replay(path: String) -> void:
@@ -172,6 +198,25 @@ func _process(delta: float) -> void:
 func _advance(delta: float) -> void:
 	if paused:
 		return
+	if shots_mode and sim != null:
+		var goal = demo_quit
+		for mark in shot_ticks:
+			if int(mark) > sim.tick:
+				goal = int(mark)
+				break
+		var burst = 0
+		while sim.tick < goal and burst < 250:
+			sim.step()
+			burst += 1
+		if sim.tick >= goal or _want_shot(sim.tick):
+			if sim.tick >= 5400:
+				camera.zoom = Vector2(0.85, 0.85)
+				center_camera(Vector2(12 * SimConst.TILE_PX, 50 * SimConst.TILE_PX))
+			else:
+				camera.zoom = Vector2(0.8, 0.8)
+				center_camera(Vector2(12 * SimConst.TILE_PX, 50 * SimConst.TILE_PX))
+			_capture(sim.tick, sim.tick >= demo_quit)
+		return
 	if playing_replay and sim.tick >= replay_until:
 		replay_done = true
 		paused = true
@@ -184,7 +229,16 @@ func _advance(delta: float) -> void:
 			scenario.before(sim)
 		sim.step()
 		steps += 1
-		if demo_mode and _want_shot(sim.tick):
+		if (demo_mode or shots_mode) and _want_shot(sim.tick):
+			if shots_mode and sim.tick >= 5000:
+				camera.zoom = Vector2(0.85, 0.85)
+				_center_on_action()
+			elif shots_mode and sim.tick >= 4000:
+				camera.zoom = Vector2(0.9, 0.9)
+				_center_on_hall(PLAYER)
+			elif shots_mode:
+				camera.zoom = Vector2(1.15, 1.15)
+				_center_on_hall(PLAYER)
 			_capture(sim.tick, sim.tick >= demo_quit)
 			return
 		if playing_replay and sim.tick >= replay_until:
@@ -194,7 +248,7 @@ func _advance(delta: float) -> void:
 	if steps >= 5:
 		acc = 0.0
 	alpha = clampf(acc / STEP, 0.0, 1.0)
-	if demo_mode and sim.tick >= demo_quit and not end_after_shots:
+	if (demo_mode or shots_mode) and sim.tick >= demo_quit and not end_after_shots:
 		_capture(sim.tick, true)
 
 
@@ -381,10 +435,14 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 
 func _order_context(pos: Vector2) -> void:
 	var units = _selected_unit_ids()
-	if units.is_empty():
-		return
 	var world = _screen_to_world(pos)
 	var tile = _tile_at(pos)
+	if units.is_empty():
+		var hall = _single_building()
+		if hall != null:
+			sim.issue(PLAYER, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
+			_say("Rally set.")
+		return
 	var picked = _pick(world)
 	if picked != 0:
 		var e = sim.entity_by_id(picked)
@@ -393,13 +451,15 @@ func _order_context(pos: Vector2) -> void:
 			var others = _selected_not_role("worker")
 			if not workers.is_empty():
 				var res = sim.lib.resource(e.resource_type)
-				if res != null and res.stub:
-					_say("Stone hauling is not in this build.")
-				else:
-					sim.issue(PLAYER, SimCommand.Type.GATHER, workers, e.id, 0, 0, "")
+				sim.issue(PLAYER, SimCommand.Type.GATHER, workers, e.id, 0, 0, "")
 			if not others.is_empty():
 				sim.issue(PLAYER, SimCommand.Type.MOVE, others, 0, tile.x, tile.y, "")
 			return
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == PLAYER and e.complete and e.hp < e.hp_max:
+			var fixers = _selected_role("worker")
+			if not fixers.is_empty():
+				sim.issue(PLAYER, SimCommand.Type.REPAIR, fixers, e.id, 0, 0, "")
+				return
 		if e.kind == SimEntity.Kind.BUILDING and e.owner == PLAYER and not e.complete:
 			var builders = _selected_role("worker")
 			if not builders.is_empty():
@@ -573,6 +633,32 @@ func _clamp_camera() -> void:
 		camera.position.y = clampf(camera.position.y, half.y, map_px.y - half.y)
 
 
+func _center_on_siege() -> void:
+	for e in sim.entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.role == "siege":
+			var px = float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
+			var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
+			center_camera(Vector2(px, py))
+			return
+	_center_on_base(PLAYER)
+
+
+func _center_on_base(player: int) -> void:
+	var accx = 0.0
+	var accy = 0.0
+	var n = 0
+	for e in sim.entities:
+		if not e.alive or e.owner != player or e.kind != SimEntity.Kind.BUILDING:
+			continue
+		accx += float(e.tile_x * 2 + e.fw) * 0.5 * SimConst.TILE_PX
+		accy += float(e.tile_y * 2 + e.fh) * 0.5 * SimConst.TILE_PX
+		n += 1
+	if n == 0:
+		_center_on_hall(player)
+		return
+	center_camera(Vector2(accx / n, accy / n))
+
+
 func _center_on_hall(player: int) -> void:
 	var hall = sim.town_hall(player)
 	if hall == null:
@@ -604,9 +690,9 @@ func _center_on_action() -> void:
 	var accy = 0.0
 	var n = 0
 	for e in sim.entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != PLAYER:
 			continue
-		if e.role != "melee" and e.role != "ranged":
+		if e.role == "worker":
 			continue
 		accx += float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
 		accy += float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
@@ -734,3 +820,119 @@ func _prune_selection() -> void:
 		if e != null and e.alive:
 			kept.append(int(id))
 	selected = kept
+
+
+func _open_menu() -> void:
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	add_child(menu_layer)
+	var panel = Panel.new()
+	panel.set_anchor(SIDE_LEFT, 0.5, false)
+	panel.set_anchor(SIDE_RIGHT, 0.5, false)
+	panel.set_anchor(SIDE_TOP, 0.5, false)
+	panel.set_anchor(SIDE_BOTTOM, 0.5, false)
+	panel.offset_left = -280
+	panel.offset_right = 280
+	panel.offset_top = -230
+	panel.offset_bottom = 230
+	menu_layer.add_child(panel)
+	var box = VBoxContainer.new()
+	box.set_anchor(SIDE_LEFT, 0.0, false)
+	box.set_anchor(SIDE_RIGHT, 1.0, false)
+	box.set_anchor(SIDE_TOP, 0.0, false)
+	box.set_anchor(SIDE_BOTTOM, 1.0, false)
+	box.offset_left = 18
+	box.offset_right = -18
+	box.offset_top = 16
+	box.offset_bottom = -16
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	var title = Label.new()
+	title.text = "Shardhold skirmish"
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	box.add_child(_menu_label("Your kingdom"))
+	menu_race = OptionButton.new()
+	menu_race.add_item("Humans (Vellmark Kingdoms)", 0)
+	menu_race.add_item("Orcs (Gorrak Clans)", 1)
+	menu_race.focus_mode = Control.FOCUS_NONE
+	box.add_child(menu_race)
+	box.add_child(_menu_label("Opponent"))
+	menu_enemy = OptionButton.new()
+	menu_enemy.add_item("Orcs (Gorrak Clans)", 0)
+	menu_enemy.add_item("Humans (Vellmark Kingdoms)", 1)
+	menu_enemy.focus_mode = Control.FOCUS_NONE
+	box.add_child(menu_enemy)
+	box.add_child(_menu_label("Map"))
+	menu_map = OptionButton.new()
+	menu_map.add_item("River skirmish", 0)
+	menu_map.add_item("Crossroads (4 starts, 1v1)", 1)
+	menu_map.focus_mode = Control.FOCUS_NONE
+	box.add_child(menu_map)
+	box.add_child(_menu_label("AI difficulty"))
+	menu_diff = OptionButton.new()
+	menu_diff.add_item("Easy", 0)
+	menu_diff.focus_mode = Control.FOCUS_NONE
+	box.add_child(menu_diff)
+	box.add_child(_menu_label("Seed"))
+	menu_seed = LineEdit.new()
+	menu_seed.text = "12345"
+	menu_seed.focus_mode = Control.FOCUS_ALL
+	box.add_child(menu_seed)
+	var start = Button.new()
+	start.text = "Start skirmish"
+	start.focus_mode = Control.FOCUS_NONE
+	start.pressed.connect(_begin_from_menu)
+	box.add_child(start)
+
+
+func _menu_label(text: String) -> Label:
+	var lab = Label.new()
+	lab.text = text
+	return lab
+
+
+func _begin_from_menu() -> void:
+	p1_faction = "orc" if menu_race.selected == 1 else "human"
+	p2_faction = "human" if menu_enemy.selected == 1 else "orc"
+	match_map = "res://data/map_crossroads.json" if menu_map.selected == 1 else "res://data/map_skirmish.json"
+	ai_profile = "easy"
+	var parsed = int(menu_seed.text)
+	if parsed == 0 and menu_seed.text != "0":
+		parsed = 12345
+	if menu_layer != null:
+		menu_layer.queue_free()
+		menu_layer = null
+	_start_match(parsed, true)
+
+
+func _capture_menu_then_match() -> void:
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	var img = get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-shots")
+	img.save_png("/tmp/shardhold-shots/menu.png")
+	img.save_png("/opt/cursor/artifacts/shardhold-menu.png")
+	print("SHOT menu")
+	both_ai = true
+	demo_quit = 5600
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = "res://data/map_skirmish.json"
+	if menu_layer != null:
+		menu_layer.hide()
+	_start_match(12345, true)
+
+
+func _order_upgrade(type_id: String) -> void:
+	var building = _single_building()
+	if building == null:
+		return
+	sim.issue(PLAYER, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
+
+
+func _order_research(tech_id: String) -> void:
+	var building = _single_building()
+	if building == null:
+		return
+	sim.issue(PLAYER, SimCommand.Type.RESEARCH, [building.id], 0, 0, 0, tech_id)

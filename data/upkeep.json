@@ -1,8 +1,20 @@
 {
   "supply_cap": 160,
   "bands": [
-    {"max_supply": 60, "keep_percent": 100, "label": "Untaxed"},
-    {"max_supply": 100, "keep_percent": 70, "label": "Levy (keep 70% gold)"},
-    {"max_supply": 160, "keep_percent": 40, "label": "Tithe (keep 40% gold)"}
+    {
+      "max_supply": 60,
+      "keep_percent": 100,
+      "label": "Untaxed"
+    },
+    {
+      "max_supply": 100,
+      "keep_percent": 70,
+      "label": "Levy (keep 70% gold)"
+    },
+    {
+      "max_supply": 160,
+      "keep_percent": 40,
+      "label": "Tithe (keep 40% gold)"
+    }
   ]
 }

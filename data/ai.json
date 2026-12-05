@@ -1,0 +1,13 @@
+{
+  "easy": {
+    "label": "Easy",
+    "gold_workers": 2,
+    "timber_workers": 2,
+    "stone_workers": 1,
+    "army_before_attack": 3,
+    "attack_every": 320,
+    "scout_at": 280,
+    "max_parallel": 2,
+    "think_every": 40
+  }
+}

@@ -1,0 +1,200 @@
+{
+  "id": "crossroads",
+  "width": 80,
+  "height": 80,
+  "border_water": 2,
+  "ponds": [
+    [
+      36,
+      36,
+      8,
+      8
+    ]
+  ],
+  "rocks": [
+    [
+      20,
+      38,
+      8,
+      3
+    ],
+    [
+      52,
+      38,
+      8,
+      3
+    ],
+    [
+      38,
+      18,
+      3,
+      8
+    ],
+    [
+      38,
+      54,
+      3,
+      8
+    ]
+  ],
+  "forests": [
+    [
+      12,
+      58,
+      7,
+      5
+    ],
+    [
+      58,
+      12,
+      7,
+      5
+    ],
+    [
+      58,
+      62,
+      7,
+      5
+    ],
+    [
+      12,
+      12,
+      7,
+      5
+    ],
+    [
+      30,
+      30,
+      4,
+      4
+    ],
+    [
+      46,
+      46,
+      4,
+      4
+    ]
+  ],
+  "gold_mines": [
+    {
+      "x": 10,
+      "y": 52,
+      "w": 2,
+      "h": 2,
+      "amount": 20000
+    },
+    {
+      "x": 66,
+      "y": 14,
+      "w": 2,
+      "h": 2,
+      "amount": 20000
+    },
+    {
+      "x": 66,
+      "y": 58,
+      "w": 2,
+      "h": 2,
+      "amount": 20000
+    },
+    {
+      "x": 10,
+      "y": 14,
+      "w": 2,
+      "h": 2,
+      "amount": 20000
+    },
+    {
+      "x": 39,
+      "y": 28,
+      "w": 2,
+      "h": 2,
+      "amount": 12000
+    }
+  ],
+  "stone_mines": [
+    {
+      "x": 18,
+      "y": 64,
+      "w": 2,
+      "h": 2,
+      "amount": 8000
+    },
+    {
+      "x": 60,
+      "y": 18,
+      "w": 2,
+      "h": 2,
+      "amount": 8000
+    },
+    {
+      "x": 60,
+      "y": 64,
+      "w": 2,
+      "h": 2,
+      "amount": 8000
+    },
+    {
+      "x": 18,
+      "y": 18,
+      "w": 2,
+      "h": 2,
+      "amount": 8000
+    }
+  ],
+  "timber_per_tree": 70,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 8,
+      "hall_y": 66,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 2000,
+      "timber": 1000,
+      "stone": 400,
+      "workers": 7,
+      "enabled": true
+    },
+    {
+      "player": 1,
+      "faction": "orc",
+      "hall_x": 66,
+      "hall_y": 8,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 2000,
+      "timber": 1000,
+      "stone": 400,
+      "workers": 7,
+      "enabled": true
+    },
+    {
+      "player": 2,
+      "faction": "human",
+      "hall_x": 66,
+      "hall_y": 66,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 2000,
+      "timber": 1000,
+      "stone": 400,
+      "workers": 7,
+      "enabled": false
+    },
+    {
+      "player": 3,
+      "faction": "orc",
+      "hall_x": 8,
+      "hall_y": 8,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 2000,
+      "timber": 1000,
+      "stone": 400,
+      "workers": 7,
+      "enabled": false
+    }
+  ]
+}

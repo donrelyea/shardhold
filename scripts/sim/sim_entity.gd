@@ -1,8 +1,8 @@
 class_name SimEntity
 extends RefCounted
 
-enum Kind { UNIT = 1, BUILDING = 2, RESOURCE = 3 }
-enum Order { IDLE = 0, MOVE = 1, ATTACK_MOVE = 2, ATTACK = 3, GATHER = 4, RETURN = 5, BUILD = 6 }
+enum Kind { UNIT = 1, BUILDING = 2, RESOURCE = 3, PROJECTILE = 4 }
+enum Order { IDLE = 0, MOVE = 1, ATTACK_MOVE = 2, ATTACK = 3, GATHER = 4, RETURN = 5, BUILD = 6, REPAIR = 7 }
 
 var id: int = 0
 var kind: int = Kind.UNIT
@@ -61,3 +61,30 @@ var train_progress: int = 0
 
 var resource_type: int = 0
 var resource_left: int = 0
+var sight: int = 7
+var tier: int = 1
+var min_range: int = 0
+var splash: int = 0
+var line_attack: bool = false
+var ability: String = ""
+var buff: String = ""
+var buff_until: int = 0
+var tiles_moved: int = 0
+var was_hit: bool = false
+var gate_open: bool = true
+var supply_provided: int = 0
+var drop_gold: bool = false
+var drop_timber: bool = false
+var drop_stone: bool = false
+var rally_set: bool = false
+var rally_tx: int = 0
+var rally_ty: int = 0
+var upgrade_to: String = ""
+var upgrade_time: int = 0
+var upgrade_progress: int = 0
+var research_id: String = ""
+var research_time: int = 0
+var research_progress: int = 0
+var proj_x: int = 0
+var proj_y: int = 0
+var proj_life: int = 0

@@ -11,6 +11,14 @@ enum Type {
 	STOP = 5,
 	TRAIN = 6,
 	BUILD = 7,
+	RALLY = 8,
+	RESEARCH = 9,
+	UPGRADE = 10,
+	REPAIR = 11,
+	ABILITY = 12,
+	ATTACK_GROUND = 13,
+	TRADE = 14,
+	GATE = 15,
 }
 
 var tick: int = 0

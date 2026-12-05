@@ -10,13 +10,14 @@ const TILE_PX := 32
 ## Commands execute this many ticks after they are issued (lockstep input delay).
 const INPUT_DELAY := 4
 const CHECKSUM_EVERY := 100
-const REPLAY_VERSION := 1
+const REPLAY_VERSION := 2
 
 const TILE_GRASS := 0
 const TILE_WATER := 1
 const TILE_ROCK := 2
 const TILE_TREE := 3
 const TILE_GOLD := 4
+const TILE_STONE := 5
 
 const RES_NONE := 0
 const RES_GOLD := 1

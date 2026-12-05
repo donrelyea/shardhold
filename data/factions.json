@@ -1,20 +1,108 @@
 {
   "human": {
-    "name": "Humans",
-    "worker": "human_worker",
-    "melee": "human_footman",
-    "ranged": "human_archer",
+    "name": "Humans (Vellmark Kingdoms)",
+    "worker": "human_peasant",
     "town_hall": "human_town_hall",
     "barracks": "human_barracks",
-    "color": [64, 118, 196]
+    "color": [
+      64,
+      118,
+      196
+    ],
+    "trade_return": 80,
+    "fury": false,
+    "haul_all": false,
+    "units": {
+      "worker": "human_peasant",
+      "infantry": "human_shieldman",
+      "pike": "human_halberdier",
+      "ranged": "human_longbowman",
+      "cavalry": "human_knight",
+      "caster": "human_battlemage",
+      "healer": "human_cleric",
+      "siege": "human_ballista",
+      "elite": "human_bannerguard"
+    },
+    "buildings": {
+      "town_hall": "human_town_hall",
+      "keep": "human_keep",
+      "citadel": "human_citadel",
+      "farm": "human_farm",
+      "storehouse": "human_storehouse",
+      "market": "human_market",
+      "barracks": "human_barracks",
+      "archery": "human_archery",
+      "stable": "human_stable",
+      "blacksmith": "human_blacksmith",
+      "mage_tower": "human_mage_tower",
+      "temple": "human_temple",
+      "siege": "human_siege",
+      "elite_hall": "human_elite_hall",
+      "palisade": "human_palisade",
+      "stone_wall": "human_stone_wall",
+      "gate": "human_gate",
+      "watchtower": "human_watchtower",
+      "arrow_tower": "human_arrow_tower",
+      "bombard_tower": "human_bombard_tower",
+      "arcane_tower": "human_arcane_tower"
+    },
+    "twists": [
+      "Baseline numbers. Orcs are tuned against these.",
+      "Walls and towers build 25% faster. Masonry costs 25% less.",
+      "Market trade is 100 for 80."
+    ]
   },
   "orc": {
-    "name": "Orcs",
-    "worker": "orc_peon",
-    "melee": "orc_grunt",
-    "ranged": "orc_spearman",
-    "town_hall": "orc_great_hall",
+    "name": "Orcs (Gorrak Clans)",
+    "worker": "orc_drudge",
+    "town_hall": "orc_town_hall",
     "barracks": "orc_barracks",
-    "color": [178, 74, 46]
+    "color": [
+      178,
+      74,
+      46
+    ],
+    "trade_return": 70,
+    "fury": true,
+    "haul_all": true,
+    "units": {
+      "worker": "orc_drudge",
+      "infantry": "orc_ravager",
+      "pike": "orc_spearbiter",
+      "ranged": "orc_axe_thrower",
+      "cavalry": "orc_boar_rider",
+      "caster": "orc_bone_shaman",
+      "support": "orc_war_drummer",
+      "siege": "orc_spike_launcher",
+      "elite": "orc_ogre_brute"
+    },
+    "buildings": {
+      "town_hall": "orc_town_hall",
+      "keep": "orc_keep",
+      "citadel": "orc_citadel",
+      "farm": "orc_farm",
+      "storehouse": "orc_storehouse",
+      "market": "orc_market",
+      "barracks": "orc_barracks",
+      "archery": "orc_archery",
+      "stable": "orc_stable",
+      "blacksmith": "orc_blacksmith",
+      "mage_tower": "orc_mage_tower",
+      "temple": "orc_temple",
+      "siege": "orc_siege",
+      "elite_hall": "orc_elite_hall",
+      "palisade": "orc_palisade",
+      "stone_wall": "orc_stone_wall",
+      "gate": "orc_gate",
+      "watchtower": "orc_watchtower",
+      "arrow_tower": "orc_arrow_tower",
+      "bombard_tower": "orc_bombard_tower",
+      "arcane_tower": "orc_arcane_tower"
+    },
+    "twists": [
+      "Buildings cost 15% less, build 20% faster, and have 15% less HP.",
+      "The Haul Yard accepts gold, timber, and stone.",
+      "Warband Fury: kills fill a meter. When it is full, Warcry grants +25% speed and damage."
+    ]
   }
 }

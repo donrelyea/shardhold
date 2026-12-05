@@ -51,8 +51,11 @@ func _draw() -> void:
 			return a.id < b.id
 		return a.y < b.y
 	)
+	_draw_fog()
 	for e in list:
 		if not e.alive:
+			continue
+		if not _visible_to_local(e):
 			continue
 		_draw_entity(e)
 	_draw_paths()
@@ -61,6 +64,10 @@ func _draw() -> void:
 
 func _draw_entity(e: SimEntity) -> void:
 	if e.kind == SimEntity.Kind.RESOURCE:
+		return
+	if e.kind == SimEntity.Kind.PROJECTILE:
+		var pp = _unit_px(e)
+		draw_circle(pp, 3.5, Color("f2d56a"))
 		return
 	var selected = false
 	if session != null:
@@ -85,6 +92,10 @@ func _draw_building(e: SimEntity, selected: bool) -> void:
 	draw_rect(Rect2(px, py, w, 6), col.lightened(0.22))
 	draw_rect(Rect2(px, py + h - 10, w, 6), col.darkened(0.28))
 	draw_rect(Rect2(px, py, w, h - 4), Color(0, 0, 0, 0.85), false, 2.0)
+	if e.role == "palisade" or e.role == "stone_wall" or e.role == "gate":
+		draw_rect(Rect2(px + 4, py + 6, w - 8, h - 16), Color("c4b48a"))
+	elif e.role.ends_with("tower"):
+		draw_rect(Rect2(px + w * 0.3, py - 10, w * 0.4, 14), col.lightened(0.15))
 	if selected:
 		draw_rect(Rect2(px - 2, py - 2, w + 4, h), Color("f0d56a"), false, 2.0)
 	_draw_bar(px + 4, py - 8, w - 8, e.hp, e.hp_max)
@@ -99,6 +110,24 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	if e.role == "worker":
 		draw_circle(p, 8.0, col.darkened(0.35))
 		draw_circle(p, 6.5, col)
+	elif e.role == "pike":
+		var tip = PackedVector2Array([p + Vector2(0, -10), p + Vector2(8, 8), p + Vector2(-8, 8)])
+		draw_colored_polygon(tip, col)
+	elif e.role == "cavalry":
+		draw_rect(Rect2(p.x - 11, p.y - 6, 22, 12), col)
+	elif e.role == "caster":
+		draw_circle(p, 7.0, col.lightened(0.2))
+		draw_rect(Rect2(p.x - 2, p.y - 8, 4, 16), Color("f2d56a"))
+	elif e.role == "healer" or e.role == "support":
+		draw_circle(p, 7.0, col)
+		draw_rect(Rect2(p.x - 2, p.y - 6, 4, 12), Color("f4f4f4"))
+		draw_rect(Rect2(p.x - 6, p.y - 2, 12, 4), Color("f4f4f4"))
+	elif e.role == "siege":
+		draw_rect(Rect2(p.x - 10, p.y - 8, 20, 16), col.darkened(0.2))
+		draw_rect(Rect2(p.x - 4, p.y - 12, 8, 6), Color("6b5a32"))
+	elif e.role == "elite":
+		draw_rect(Rect2(p.x - 8, p.y - 8, 16, 16), col)
+		draw_rect(Rect2(p.x - 3, p.y - 12, 6, 6), Color("f0d56a"))
 	elif e.role == "ranged":
 		var pts = PackedVector2Array([
 			p + Vector2(0, -9),
@@ -180,6 +209,36 @@ func _unit_px(e: SimEntity) -> Vector2:
 
 func _tile_center(tx: int, ty: int) -> Vector2:
 	return Vector2((float(tx) + 0.5) * SimConst.TILE_PX, (float(ty) + 0.5) * SimConst.TILE_PX)
+
+
+func _draw_fog() -> void:
+	if sim == null or sim.players.is_empty():
+		return
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var seen = sim.fog_at(0, x, y)
+			if seen == 2:
+				continue
+			var shade = Color(0.05, 0.06, 0.07, 0.45)
+			if seen == 0:
+				shade = Color(0.02, 0.025, 0.03, 0.94)
+			draw_rect(Rect2(x * SimConst.TILE_PX, y * SimConst.TILE_PX, SimConst.TILE_PX, SimConst.TILE_PX), shade)
+
+
+func _visible_to_local(e: SimEntity) -> bool:
+	if sim == null or sim.players.is_empty():
+		return true
+	if e.owner == 0:
+		return true
+	var tx = e.tile_x
+	var ty = e.tile_y
+	if e.kind == SimEntity.Kind.UNIT or e.kind == SimEntity.Kind.PROJECTILE:
+		tx = e.x / SimConst.FP
+		ty = e.y / SimConst.FP
+	var seen = sim.fog_at(0, tx, ty)
+	if e.kind == SimEntity.Kind.BUILDING or e.kind == SimEntity.Kind.RESOURCE:
+		return seen >= 1
+	return seen == 2
 
 
 func _owner_color(owner: int) -> Color:

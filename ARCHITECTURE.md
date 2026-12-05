@@ -15,14 +15,16 @@ Replay and the headless test do not use the accumulator. They call `step()` in a
 1. Apply every command whose execution tick is the new tick. Sort is `(player id, sequence)`.
 2. Copy positions into `prev_x/prev_y` for the renderer.
 3. Recompute supply from living units and training queues.
-4. Advance completed buildings (training).
-5. Advance units in ascending id order. Attacks are buffered; they do not change hit points yet.
-6. Apply the damage buffer in ascending target id.
-7. Remove the dead, unblock their tiles, and add units that finished training this tick.
-8. Nudge living units apart using positions from before the nudge, so the result does not depend on update order.
-9. Recompute supply and whether each player still has a town hall.
-10. Advance the match RNG once. Hash the state. If a recorder is attached and the tick is a multiple of 100, store the hash. If a replay expected a hash and it differs, set `desync`.
-11. If the AI is enabled, let it read the state and enqueue commands for a future tick.
+4. Advance buildings: construction progress is on the worker, then training, hall and tower upgrades, and research. Towers fire.
+5. Advance units in ascending id order. Each unit claims its tile, then the next path tile if nobody with a lower id holds it. Melee damage is buffered. Ranged and siege spawn projectile entities.
+6. Move projectiles with integer steps. On impact they write the damage buffer, including splash and line hits.
+7. Apply the damage buffer in ascending target id.
+8. Remove the dead, unblock their tiles, and add units that finished training this tick.
+9. Nudge living units apart from the pre-nudge snapshot.
+10. Recompute supply (used and the cap from halls and farms), hall tier, and defeat (no buildings left).
+11. Recompute fog: visible tiles drop to explored, then each friendly unit and finished building reveals a radius. The fog grid is in the hash.
+12. Advance the match RNG once. Hash the state, including fog and researched tech. Checksums land every 100 ticks.
+13. If the AI is enabled, `EasyAI` reads `data/ai.json` and enqueues commands for every player flagged as AI.
 
 Units spawned by training do not act on the tick they appear. Damage landed on this tick does not stop the target from swinging, because hit points change only after every unit has taken its turn.
 
@@ -85,8 +87,15 @@ scripts/test/       determinism test and the scripted human used by that test an
 scenes/main.tscn    empty root; main.gd either runs a test or adds a GameSession
 ```
 
-`main.gd` looks at the arguments after `--`. `--determinism-test` and `--smoke` never instance the view. `--demo` plays the same scripted human the test uses, so a screenshot run is the recorded match rather than a free play. `--replay <file>` plays a file back in the window.
+`main.gd` looks at the arguments after `--`. `--determinism-test` and `--smoke` never instance the view. `--replay <file>` plays a file back. The skirmish menu is the normal start.
 
-## What is deliberately not here
+## Phase 1 additions
 
-Fog, projectiles, audio, and networking would all be new systems on the same tick. A projectile, if it ever deals damage, has to be an entity advanced in `step()`, not a tween. A network packet has to become a `SimCommand` with a tick, not a direct call into a unit. The hash is the regression net for both.
+- `data/units.json`, `buildings.json`, `combat.json`, `upgrades.json`, `techs.json`, `abilities.json`, and `ai.json` are the balance. `future_races.json` records the four unbuilt races and is not loaded into a match.
+- New commands: rally, research, upgrade, repair, ability, attack-ground, trade, gate. They use the same 4-tick delay and the same replay record as move and train.
+- `LockstepHost` owns two `SimWorld`s. The authority runs the AI. Each new command is copied onto the peer before the peer steps. A hash mismatch sets `desync`. Replacing `deliver` with a socket is the networking step. The game does not open a port.
+- Replay version is 2. The hash mixes fog bytes and the tech list, so a fog bug fails the test the same way a damage bug does.
+
+## Still outside the tick
+
+Audio, the four future races, and abilities flagged `"implemented": false`. Those flags are data, so turning one on is a sim change with a test, not a view change.

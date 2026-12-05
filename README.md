@@ -2,20 +2,18 @@
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase0.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
+1. Unzip `Shardhold-phase1.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
 
 macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
 
-Phase 0 of a top-down fantasy RTS in the Warcraft II / StarCraft line: a square tile grid, colored-box placeholders, and a simulation that can be recorded and replayed to the same state.
+Phase 1 is a Humans versus Orcs skirmish. Both races have the full 11-unit roster and the v1 building list. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation.
 
-This build is an engine skeleton. There is no finished art, no audio, and no network code. Humans and Orcs are data, not a full faction roster. The thing it has to prove is the architecture: every order is a command, the simulation does not use frame time or floating-point game state, and a recorded match replays to the same hash.
+The game opens on a skirmish menu: your race, the opponent's race, the map, Easy difficulty (the numbers are in `data/ai.json`), and a seed. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. The other side is an Easy AI that gathers, builds, scouts, defends, and attacks in waves. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
 
-The window is a 64×64 skirmish. You are the blue Humans in the south-west. The red Orcs in the north-east are a scripted opponent. Your three peasants start idle. Right-click the gold mine and the trees, then build a barracks and train troops.
-
-There is no main menu. F2 restarts the same seed. F3 restarts on the next seed.
+Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
 
 ## Controls
 
@@ -26,8 +24,12 @@ There is no main menu. F2 restarts the same seed. F3 restarts on the next seed.
 | Resume construction | Right-click your unfinished building with a worker selected. |
 | Attack-move | `A`, then left click. Also the button on the command card. |
 | Stop | `S`, or the Stop button. |
-| Build barracks | `B` with a worker selected, then left click a legal footprint. Right click or Esc cancels. |
-| Train | Select your Town Hall or Barracks and press the button, or `T` / `R` for the first and second unit. |
+| Build | With a worker selected, use the command buttons, then left click a legal footprint. Right click or Esc cancels. |
+| Repair | Right-click your damaged building with a worker selected. |
+| Rally | Select one building and right-click the ground. New units walk there. The queue holds 5. |
+| Train | Select a production building and press the unit button, or `T` / `R` for the first and second. |
+| Upgrade / research | Select the building. Keep, towers, and walls upgrade in place. Weapon, armor, and Masonry research at the blacksmith. |
+| Abilities | Shield Wall, Berserk, and Flame Burst are buttons on the unit. Mend, Brace, Lance Charge, Banner Aura, and Fight Back run on their own. Other abilities are listed in `data/abilities.json` with `"implemented": false`. |
 | Control groups | Ctrl or Cmd plus `1`–`9` to assign. Press the number to recall. Press it twice to center the camera. |
 | Camera | Arrow keys, edge scroll, middle-mouse drag. `W` `Q` `E` `D` pan as well. `A` and `S` pan only when nothing is selected, because those keys are orders. |
 | Zoom | Mouse wheel, toward the cursor. |
@@ -37,11 +39,11 @@ There is no main menu. F2 restarts the same seed. F3 restarts on the next seed.
 
 Orders are applied 4 simulation ticks (0.2 seconds) after you issue them. That delay is the lockstep input buffer. It is small, and it is why a click does not move a unit on the same frame.
 
-The top bar is gold, timber, stone, supply, and the upkeep band. Stone stays at 0. The left panel is the debug overlay: tick, state hash, FPS, seed, supply, and the same upkeep band.
+The top bar is gold, timber, stone, supply against the supply your buildings provide, and the upkeep band. The left panel is the debug overlay: tick, state hash, FPS, seed, and the same band. Unexplored ground is black. Explored ground stays dim until something of yours can see it again. The minimap uses the same fog.
 
 ## Supply and upkeep
 
-Supply is the number of living units plus units sitting in a training queue. The hard cap is **160**. Only gold is taxed, and only when a worker drops it off:
+Supply is living units plus units in a training queue. Town halls provide 10 and farms provide 8, up to a hard cap of **160**. Only gold is taxed, and only when a worker drops it off:
 
 | Supply | Gold kept |
 | --- | --- |
@@ -63,52 +65,37 @@ tools/run_determinism_test.sh /Applications/Godot.app/Contents/MacOS/Godot
 godot --headless --path /path/to/Shardhold -- --determinism-test
 ```
 
-The test is headless. It does not open a window. A passing run prints `DETERMINISM PASS` and exits 0. It:
-
-1. Checks integer division, the damage example, and the upkeep bands.
-2. Checks that A* around a blocked tile is stable, and that the skirmish map has a path from hall to hall.
-3. Spawns a footman and a grunt on adjacent tiles and checks the damage formula.
-4. Fills supply to 160 and checks that training is rejected, then frees one point and checks that training spends gold.
-5. Plays a 2000-tick scripted match twice (human script + orc AI) and requires the same final hash and the same command stream.
-6. Writes the replay to `user://replays/determinism.json`, loads it, plays it back with the AI turned off, and requires every recorded checksum and the final hash to match.
-
-On macOS that `user://` file is under `~/Library/Application Support/Godot/app_userdata/Shardhold/replays/`. On Linux it is under `~/.local/share/godot/app_userdata/Shardhold/replays/`.
-
-A shorter boot check, two 600-tick AI-only runs:
+Open the project in the editor once before the first command-line run, so Godot can register scripts. The test is headless. A passing run prints `DETERMINISM PASS` and exits 0. It checks the damage formula (`10` Normal versus Medium armor 3 is `7`), upkeep, paths on both maps, a melee hit plus a longbow projectile, farm supply, a 400-tick loopback lockstep, then a full Easy-versus-Easy match on both maps for 6000 ticks, twice, plus a replay. Smoke is two 800-tick runs:
 
 ```sh
 godot --headless --path /path/to/Shardhold -- --smoke
 ```
 
-## What is in this phase
+On macOS that `user://` file is under `~/Library/Application Support/Godot/app_userdata/Shardhold/replays/`. On Linux it is under `~/.local/share/godot/app_userdata/Shardhold/replays/`.
 
-- 64×64 test map: grass, trees, two gold mines, rocks, a river with one bridge, a couple of ponds.
-- Deterministic 8-direction A* (cardinal cost 10, diagonal 14, no corner cutting).
-- Workers mine gold and chop timber, then haul the load to the town hall. Gold is taxed on deposit.
-- Town hall trains the worker. Barracks trains a melee unit and a ranged unit. A worker places a 3×3 barracks with a green or red footprint.
-- Melee and ranged combat, hit points, armor, death. Damage is `base × type modifier × 10 / (10 + armor)` in integer arithmetic. The modifier is a percent from `data/combat.json` (100 means ×1).
-- A scripted Orc opponent that gathers, builds a barracks, trains a handful of units, and attack-moves. It uses the same command queue as the player.
-- Replay record and playback. F8 / F9 in game, and the headless test above.
-- Debug overlay with tick, hash, FPS, and the upkeep band.
+## What works
+
+- Both races, 11 units each, and the v1 buildings. Costs, tiers, and the damage matrix in `data/` are the design-doc starting numbers.
+- Gold, timber, and stone on both maps. Workers haul each load to a building that accepts it. An Orc Haul Yard takes all three.
+- Farms and halls provide supply. The upkeep bands are unchanged.
+- The hall upgrades to Keep and then Castle (or Stronghold and Fortress). Palisades upgrade to stone walls. Watchtowers upgrade into arrow, bombard, and arcane towers.
+- Production queues of 5, rally points, repair, and rebuilding a town hall.
+- Ranged and siege attacks are projectile entities. Catapults splash. Ballistae hit a line of tiles.
+- Fog of war is part of the simulation hash. The minimap uses it.
+- An Easy AI for either race, through the same command queue. Its numbers are `data/ai.json`.
+- `scripts/sim/lockstep_host.gd` runs a shadow world on those same command records and compares hashes. The determinism test runs it. It is not an online match.
+- F8 / F9 replays.
 
 ## What is stubbed
 
-- **Stone.** It is a resource id, a stockpile, a HUD counter, and a row in `data/resources.json` with `"stub": true`. There is no stone on the map. Ordering a worker onto stone is rejected.
-- **Audio.** None.
-- **Art.** Flat colored tiles and shapes. Workers are circles, melee units are squares, ranged units are diamonds, buildings are blocks with a lighter top edge.
-- **Ranged attacks** resolve on the tick they fire. There is no projectile entity.
-- **Fog of war, heroes, upgrades, farms, and a second production building.** Not in this phase. Supply is not produced by buildings; the cap is global.
-- **The Orc player** is a script, not a reactive Easy AI. It does not retreat, scout, or repair.
-- **Multiplayer.** The command stream and the fixed tick are the seam. There is no socket code.
-- **Web export.** `export_presets.cfg` has a Web preset. You still need the matching export templates installed from the editor (Editor → Manage Export Templates) before Project → Export will produce HTML. This repository does not contain a built web package.
+- Abilities with `"implemented": false` in `data/abilities.json`, and the unique techs marked the same way in `data/techs.json`: Royal Engineers, Order of the Lantern, Bastion Doctrine, Spiked Hide, Pillage, and Ogre Warlords.
+- Elves, Dwarves, Goblins, and Saurians are named in `data/future_races.json` and are not playable.
+- No audio. Art is still flat shapes, one shape per class and a color per race.
+- The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
+- Web export still needs the editor's export templates. The preset is in `export_presets.cfg`.
 
-## Phase 1
+Units still bunch when a tile is crowded, and a squad can end up packed on the map edge. Workers are allowed to pass through each other so a builder is not stuck behind a claim; soldiers still reserve the next tile. The Easy AI spends a long time on the tier-1 base before it fields a catapult.
 
-A full Humans vs Orcs skirmish against an Easy AI:
+## Phase 2
 
-- The rest of the v1 roster and buildings, including a supply building, with stone gathering turned on in data.
-- Rally points, a real build queue UI, and attack-move formations that hold together.
-- An Easy AI with a build order, a second production cycle, and a retreat when the wave dies.
-- Fog of war driven by the sim, still integer and still in the checksum.
-- One more map, and a lockstep host/client that ships the same command records the replay already stores.
-- Replace the colored blocks one unit at a time without touching the simulation.
+Replace the placeholder shapes with a readable unit set, finish the stubbed abilities, and add the four future races one at a time. Turn the loopback host into a real socket transport that reconnects with a checksum. A second entry in `data/ai.json` can play a stricter counter game. Audio can follow the art.

@@ -26,6 +26,13 @@ class UnitDef:
 	var carry_gold: int = 0
 	var carry_timber: int = 0
 	var carry_stone: int = 0
+	var tier: int = 1
+	var sight: int = 7
+	var min_range: int = 0
+	var splash: int = 0
+	var line_attack: bool = false
+	var ability: String = ""
+	var ability_implemented: bool = false
 
 
 class BuildingDef:
@@ -45,6 +52,23 @@ class BuildingDef:
 	var dropoff: bool = false
 	var buildable: bool = false
 	var trains: Array = []
+	var tier: int = 1
+	var requires: Array = []
+	var requires_any: Array = []
+	var tech_req: String = ""
+	var supply_provided: int = 0
+	var drop_gold: bool = false
+	var drop_timber: bool = false
+	var drop_stone: bool = false
+	var upgrade_of: String = ""
+	var sight: int = 7
+	var attack_damage: int = 0
+	var attack_type: String = "pierce"
+	var attack_range: int = 0
+	var min_range: int = 0
+	var splash: int = 0
+	var line_attack: bool = false
+	var attack_cooldown: int = 24
 
 
 class FactionDef:
@@ -58,6 +82,11 @@ class FactionDef:
 	var color_r: int = 255
 	var color_g: int = 255
 	var color_b: int = 255
+	var trade_return: int = 70
+	var fury: bool = false
+	var haul_all: bool = false
+	var units_by_role: Dictionary = {}
+	var buildings_by_role: Dictionary = {}
 
 
 class ResourceDef:
@@ -83,6 +112,10 @@ var bands: Array = []
 var supply_cap: int = 160
 var armor_k: int = 10
 var damage_table: Dictionary = {}
+var abilities: Array = []
+var upgrades: Dictionary = {}
+var techs: Dictionary = {}
+var ai_profiles: Dictionary = {}
 
 
 static func load_default() -> DataLibrary:
@@ -93,6 +126,10 @@ static func load_default() -> DataLibrary:
 	lib._load_resources("res://data/resources.json")
 	lib._load_upkeep("res://data/upkeep.json")
 	lib._load_combat("res://data/combat.json")
+	lib._load_abilities("res://data/abilities.json")
+	lib._load_upgrades("res://data/upgrades.json")
+	lib._load_techs("res://data/techs.json")
+	lib._load_ai("res://data/ai.json")
 	return lib
 
 
@@ -171,6 +208,13 @@ func _load_units(path: String) -> void:
 		u.carry_gold = int(row["carry_gold"])
 		u.carry_timber = int(row["carry_timber"])
 		u.carry_stone = int(row["carry_stone"])
+		u.tier = int(row.get("tier", 1))
+		u.sight = int(row.get("sight", 7))
+		u.min_range = int(row.get("min_range", 0))
+		u.splash = int(row.get("splash", 0))
+		u.line_attack = bool(row.get("line", false))
+		u.ability = str(row.get("ability", ""))
+		u.ability_implemented = bool(row.get("ability_implemented", false))
 		units[u.id] = u
 
 
@@ -195,6 +239,25 @@ func _load_buildings(path: String) -> void:
 		b.buildable = bool(row["buildable"])
 		for t in row["trains"]:
 			b.trains.append(str(t))
+		b.tier = int(row.get("tier", 1))
+		for req in row.get("requires", []):
+			b.requires.append(str(req))
+		for req in row.get("requires_any", []):
+			b.requires_any.append(str(req))
+		b.tech_req = str(row.get("tech_req", ""))
+		b.supply_provided = int(row.get("supply", 0))
+		b.drop_gold = bool(row.get("drop_gold", false))
+		b.drop_timber = bool(row.get("drop_timber", false))
+		b.drop_stone = bool(row.get("drop_stone", false))
+		b.upgrade_of = str(row.get("upgrade_of", ""))
+		b.sight = int(row.get("sight", 7))
+		b.attack_damage = int(row.get("attack_damage", 0))
+		b.attack_type = str(row.get("attack_type", "pierce"))
+		b.attack_range = int(row.get("attack_range", 0))
+		b.min_range = int(row.get("min_range", 0))
+		b.splash = int(row.get("splash", 0))
+		b.line_attack = bool(row.get("line", false))
+		b.attack_cooldown = int(row.get("attack_cooldown", 24))
 		buildings[b.id] = b
 
 
@@ -206,10 +269,19 @@ func _load_factions(path: String) -> void:
 		f.id = str(key)
 		f.display_name = str(row["name"])
 		f.worker = str(row["worker"])
-		f.melee = str(row["melee"])
-		f.ranged = str(row["ranged"])
 		f.town_hall = str(row["town_hall"])
 		f.barracks = str(row["barracks"])
+		f.trade_return = int(row.get("trade_return", 70))
+		f.fury = bool(row.get("fury", false))
+		f.haul_all = bool(row.get("haul_all", false))
+		var umap = row.get("units", {})
+		for rk in umap.keys():
+			f.units_by_role[str(rk)] = str(umap[rk])
+		var bmap = row.get("buildings", {})
+		for rk in bmap.keys():
+			f.buildings_by_role[str(rk)] = str(bmap[rk])
+		f.melee = str(f.units_by_role.get("infantry", ""))
+		f.ranged = str(f.units_by_role.get("ranged", ""))
 		var c = row["color"]
 		f.color_r = int(c[0])
 		f.color_g = int(c[1])
@@ -254,6 +326,60 @@ func _load_combat(path: String) -> void:
 		for arm in attacks[atk].keys():
 			row[str(arm)] = int(attacks[atk][arm])
 		damage_table[str(atk)] = row
+
+
+func _load_abilities(path: String) -> void:
+	for row in _read_array(path):
+		abilities.append(row)
+
+
+func _load_upgrades(path: String) -> void:
+	for row in _read_array(path):
+		upgrades[str(row["id"])] = row
+
+
+func _load_techs(path: String) -> void:
+	for row in _read_array(path):
+		techs[str(row["id"])] = row
+
+
+func _load_ai(path: String) -> void:
+	var raw = _read_any(path)
+	for key in raw.keys():
+		ai_profiles[str(key)] = raw[key]
+
+
+func tech_level(known: Array, id: String) -> int:
+	var prefix = id + "="
+	for entry in known:
+		var s = str(entry)
+		if s.begins_with(prefix):
+			return int(s.substr(prefix.length()))
+	return 0
+
+
+func has_tech(known: Array, id: String) -> bool:
+	for entry in known:
+		if str(entry) == id or str(entry).begins_with(id + "="):
+			return true
+	return false
+
+
+func damage_bonus(known: Array, role: String, attack_type: String) -> int:
+	var bonus = 0
+	if role in ["infantry", "pike", "cavalry", "elite", "worker", "support"] and attack_type in ["normal", "spear"]:
+		bonus += tech_level(known, "melee_weapons") * 2
+	if role in ["ranged", "siege"] and attack_type == "pierce":
+		bonus += tech_level(known, "ranged_weapons") * 2
+	return bonus
+
+
+func armor_bonus(known: Array, role: String) -> int:
+	if role in ["infantry", "pike", "cavalry", "elite"]:
+		return tech_level(known, "melee_armor")
+	if role in ["ranged", "siege"]:
+		return tech_level(known, "ranged_armor")
+	return 0
 
 
 func _read_array(path: String) -> Array:

@@ -7,6 +7,8 @@ signal stop_pressed
 signal attack_pressed
 signal build_pressed(type_id: String)
 signal train_pressed(unit_id: String)
+signal upgrade_pressed(type_id: String)
+signal research_pressed(tech_id: String)
 
 var gold_label: Label
 var timber_label: Label
@@ -289,6 +291,10 @@ func _sync_buttons(session) -> void:
 				btn.pressed.connect(func(): build_pressed.emit(id))
 			elif kind == "train":
 				btn.pressed.connect(func(): train_pressed.emit(id))
+			elif kind == "upgrade":
+				btn.pressed.connect(func(): upgrade_pressed.emit(id))
+			elif kind == "research":
+				btn.pressed.connect(func(): research_pressed.emit(id))
 			button_row.add_child(btn)
 			_buttons.append({"button": btn, "spec": spec})
 	for entry in _buttons:
@@ -316,13 +322,22 @@ func _button_specs(session) -> Array:
 	if not workers.is_empty():
 		var faction = sim.lib.faction(sim.players[0].faction)
 		if faction != null:
-			var b = sim.lib.building(faction.barracks)
-			if b != null:
+			var roles = faction.buildings_by_role.keys()
+			roles.sort()
+			for role in roles:
+				var bid = str(faction.buildings_by_role[role])
+				var b = sim.lib.building(bid)
+				if b == null or not b.buildable:
+					continue
+				if not sim._requirements_met(0, b):
+					continue
+				if b.role == "town_hall" and sim._hall_count(0) > 0:
+					continue
 				var afford = sim.can_afford_building(0, b.id)
 				specs.append({
 					"kind": "build",
 					"id": b.id,
-					"text": "%s  %dg %dt" % [b.display_name, b.gold, b.timber],
+					"text": "%s %dg" % [b.display_name, b.gold],
 					"enabled": afford,
 				})
 	var only = _single_owned_building(session)
@@ -342,6 +357,41 @@ func _button_specs(session) -> Array:
 					"id": u.id,
 					"text": "Train %s  %s" % [u.display_name, cost],
 					"enabled": reason == "",
+				})
+			var faction = sim.lib.faction(sim.players[0].faction)
+			if faction != null:
+				for role in faction.buildings_by_role.keys():
+					var nid = str(faction.buildings_by_role[role])
+					var nxt = sim.lib.building(nid)
+					if nxt != null and nxt.upgrade_of == b.role:
+						specs.append({
+							"kind": "upgrade",
+							"id": nxt.id,
+							"text": "Upgrade %s" % nxt.display_name,
+							"enabled": sim.can_afford_building(0, nxt.id) and sim._requirements_met(0, nxt),
+						})
+			for tid in sim.lib.techs.keys():
+				var tech = sim.lib.techs[tid]
+				var hallish = b.role == "town_hall" or b.role == "keep" or b.role == "citadel"
+				if str(tech.get("building_role", "")) != b.role and not (hallish and str(tech.get("building_role", "")) == "town_hall"):
+					continue
+				if str(tech.get("faction", "")) != sim.players[0].faction:
+					continue
+				specs.append({
+					"kind": "research",
+					"id": str(tid),
+					"text": str(tech.get("name", tid)),
+					"enabled": bool(tech.get("implemented", false)),
+				})
+			for uid in sim.lib.upgrades.keys():
+				var up = sim.lib.upgrades[uid]
+				if str(up.get("building_role", "")) != b.role:
+					continue
+				specs.append({
+					"kind": "research",
+					"id": str(uid),
+					"text": str(up.get("name", uid)),
+					"enabled": true,
 				})
 	return specs
 
@@ -508,6 +558,8 @@ class Minimap extends Control:
 					col = Color("1b4a28")
 				elif tile == SimConst.TILE_GOLD:
 					col = Color("e2c15a")
+				elif tile == SimConst.TILE_STONE:
+					col = Color("9a9a9a")
 				img.set_pixel(x, y, col)
 		if _bg == null:
 			_bg = ImageTexture.create_from_image(img)
@@ -522,8 +574,29 @@ class Minimap extends Control:
 		_ensure_bg()
 		if _bg != null:
 			draw_texture_rect(_bg, Rect2(Vector2.ZERO, size), false)
+		var sx = size.x / float(sim.map_w)
+		var sy = size.y / float(sim.map_h)
+		for y in sim.map_h:
+			for x in sim.map_w:
+				var seen = sim.fog_at(0, x, y)
+				if seen == 2:
+					continue
+				var shade = Color(0, 0, 0, 0.45)
+				if seen == 0:
+					shade = Color(0.02, 0.02, 0.03, 0.92)
+				draw_rect(Rect2(x * sx, y * sy, sx + 0.5, sy + 0.5), shade)
 		for e in sim.entities:
-			if not e.alive or e.kind == SimEntity.Kind.RESOURCE:
+			if not e.alive or e.kind == SimEntity.Kind.RESOURCE or e.kind == SimEntity.Kind.PROJECTILE:
+				continue
+			var etx = e.tile_x
+			var ety = e.tile_y
+			if e.kind == SimEntity.Kind.UNIT:
+				etx = e.x / SimConst.FP
+				ety = e.y / SimConst.FP
+			var seen_e = sim.fog_at(0, etx, ety)
+			if e.owner != 0 and e.kind == SimEntity.Kind.UNIT and seen_e != 2:
+				continue
+			if e.owner != 0 and e.kind == SimEntity.Kind.BUILDING and seen_e < 1:
 				continue
 			var col = Color("4076c4")
 			if e.owner == 1:

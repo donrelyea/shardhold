@@ -1,0 +1,134 @@
+[
+  {
+    "id": "militia_call",
+    "unit": "human_peasant",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "shield_wall",
+    "unit": "human_shieldman",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "brace",
+    "unit": "human_halberdier",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "fire_arrows",
+    "unit": "human_longbowman",
+    "implemented": false,
+    "note": "Fire Arrows (T2) and Longbow +1 range (T3)"
+  },
+  {
+    "id": "lance_charge",
+    "unit": "human_knight",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "flame_burst",
+    "unit": "human_battlemage",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "mend",
+    "unit": "human_cleric",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "covered_roof",
+    "unit": "human_battering_ram",
+    "implemented": false,
+    "note": "Covered Roof: \u221250% pierce taken"
+  },
+  {
+    "id": "attack_ground",
+    "unit": "human_mangonel",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "skewer",
+    "unit": "human_ballista",
+    "implemented": false,
+    "note": "Skewer is represented by the line attack; the +100% vs siege bonus is stubbed"
+  },
+  {
+    "id": "banner_aura",
+    "unit": "human_bannerguard",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "fight_back",
+    "unit": "orc_drudge",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "berserk",
+    "unit": "orc_ravager",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "hurl_spear",
+    "unit": "orc_spearbiter",
+    "implemented": true,
+    "note": ""
+  },
+  {
+    "id": "twin_axes",
+    "unit": "orc_axe_thrower",
+    "implemented": false,
+    "note": "Twin Axes (T2): every 3rd throw hits twice"
+  },
+  {
+    "id": "trample",
+    "unit": "orc_boar_rider",
+    "implemented": false,
+    "note": "Trample: knocks back small units"
+  },
+  {
+    "id": "lightning_hex",
+    "unit": "orc_bone_shaman",
+    "implemented": false,
+    "note": "Lightning Hex and Bloodlust"
+  },
+  {
+    "id": "drums",
+    "unit": "orc_war_drummer",
+    "implemented": false,
+    "note": "Drums: +10% attack speed aura; Patch Up"
+  },
+  {
+    "id": "momentum",
+    "unit": "orc_skullram",
+    "implemented": false,
+    "note": "Momentum: +25% damage after 5 tiles"
+  },
+  {
+    "id": "flaming_rock",
+    "unit": "orc_rock_hurler",
+    "implemented": false,
+    "note": "Flaming Rock (T3)"
+  },
+  {
+    "id": "barbed_bolt",
+    "unit": "orc_spike_launcher",
+    "implemented": false,
+    "note": "Barbed Bolt: slows the target 30%"
+  },
+  {
+    "id": "hurl_boulder",
+    "unit": "orc_ogre_brute",
+    "implemented": false,
+    "note": "Hurl Boulder and Thick Hide"
+  }
+]

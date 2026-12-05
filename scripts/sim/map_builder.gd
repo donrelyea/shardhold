@@ -42,6 +42,7 @@ static func build(def: Dictionary) -> Dictionary:
 	for forest in def.get("forests", []):
 		_fill_if(terrain, w, h, int(forest[0]), int(forest[1]), int(forest[2]), int(forest[3]), SimConst.TILE_TREE, SimConst.TILE_GRASS)
 	var mines: Array = []
+	var stones: Array = []
 	for mine in def.get("gold_mines", []):
 		var mx = int(mine["x"])
 		var my = int(mine["y"])
@@ -55,6 +56,13 @@ static func build(def: Dictionary) -> Dictionary:
 			"h": mh,
 			"amount": int(mine["amount"]),
 		})
+	for mine in def.get("stone_mines", []):
+		var sx = int(mine["x"])
+		var sy = int(mine["y"])
+		var sw = int(mine["w"])
+		var sh = int(mine["h"])
+		_fill_rect(terrain, w, h, sx, sy, sw, sh, SimConst.TILE_STONE, true)
+		stones.append({"x": sx, "y": sy, "w": sw, "h": sh, "amount": int(mine["amount"])})
 	for start in def.get("starts", []):
 		var hx = int(start["hall_x"])
 		var hy = int(start["hall_y"])
@@ -67,6 +75,7 @@ static func build(def: Dictionary) -> Dictionary:
 		"height": h,
 		"terrain": terrain,
 		"mines": mines,
+		"stones": stones,
 		"timber_per_tree": int(def.get("timber_per_tree", 50)),
 		"starts": def.get("starts", []),
 		"id": str(def.get("id", "map")),
@@ -100,6 +109,6 @@ static func _clear_pad(terrain: PackedByteArray, w: int, h: int, hx: int, hy: in
 			if x < 0 or y < 0 or x >= w or y >= h:
 				continue
 			var i = y * w + x
-			if terrain[i] == SimConst.TILE_WATER or terrain[i] == SimConst.TILE_GOLD:
+			if terrain[i] == SimConst.TILE_WATER or terrain[i] == SimConst.TILE_GOLD or terrain[i] == SimConst.TILE_STONE:
 				continue
 			terrain[i] = SimConst.TILE_GRASS
