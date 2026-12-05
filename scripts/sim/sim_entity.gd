@@ -39,6 +39,11 @@ var dest_ty: int = 0
 var path: Array = []
 var path_i: int = 0
 var repath_cd: int = 0
+var arrive_r: int = 0
+var repath_tries: int = 0
+var block_wait: int = 0
+var stuck_for: int = 0
+var best_dist: int = 0
 
 var cargo_type: int = 0
 var cargo: int = 0

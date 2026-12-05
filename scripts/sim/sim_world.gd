@@ -74,6 +74,7 @@ var sandbox: bool = false
 var ai_hold: bool = false
 var faction_override: Dictionary = {}
 var easy_ai: EasyAI = EasyAI.new()
+var _repath_budget: int = 0
 
 
 func _init(library: DataLibrary, seed_value: int) -> void:
@@ -186,7 +187,7 @@ func install_replay(log: ReplayLog) -> void:
 
 func hash_state() -> int:
 	var h = StateHash.OFFSET
-	h = StateHash.mix(h, 4)
+	h = StateHash.mix(h, 5)
 	h = StateHash.mix(h, tick)
 	h = StateHash.mix(h, 1 if sandbox else 0)
 	h = StateHash.mix(h, 1 if ai_hold else 0)
@@ -745,6 +746,8 @@ func _apply_command(cmd: SimCommand) -> void:
 			_cmd_gate(cmd)
 		SimCommand.Type.DEBUG:
 			_cmd_debug(cmd)
+		SimCommand.Type.WALK:
+			_cmd_walk(cmd)
 
 
 func _owned_units(cmd: SimCommand) -> Array:
@@ -759,6 +762,12 @@ func _owned_units(cmd: SimCommand) -> Array:
 
 func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 	var units = _owned_units(cmd)
+	units.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	var radius = 0
+	if units.size() > 6:
+		radius = 1 + units.size() / 16
 	var index = 0
 	for e in units:
 		var goal = _formation_goal(index, cmd.x, cmd.y)
@@ -770,7 +779,12 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 		e.resume_attack_move = false
 		e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
 		e.path_i = 0
-		e.repath_cd = 20
+		e.repath_cd = 0
+		e.arrive_r = 0 if attack_move else radius
+		e.repath_tries = 0
+		e.block_wait = 0
+		e.stuck_for = 0
+		e.best_dist = 1 << 20
 
 
 func _cmd_attack(cmd: SimCommand) -> void:
@@ -881,6 +895,7 @@ func _update_buildings() -> void:
 			_advance_upgrade(e)
 			_advance_research(e)
 			_regen_building(e)
+			_step_walking_building(e)
 			if e.attack_range > 0:
 				_tower_attack(e)
 		if not e.complete:
@@ -918,10 +933,20 @@ func _spawn_unit_near(b: SimEntity, unit_id: String) -> bool:
 		spawned.dest_ty = b.rally_ty
 		spawned.path = _path(Vector2i(s.x, s.y), Vector2i(b.rally_tx, b.rally_ty), b.owner)
 		spawned.path_i = 0
+	if spawned.ability == "gang" and slots.size() > 1:
+		var s2: Vector2i = slots[1]
+		var twin = _spawn_unit(b.owner, unit_id, s2.x, s2.y)
+		if twin != null and b.rally_set:
+			twin.order = SimEntity.Order.MOVE
+			twin.dest_tx = b.rally_tx
+			twin.dest_ty = b.rally_ty
+			twin.path = _path(Vector2i(s2.x, s2.y), Vector2i(b.rally_tx, b.rally_ty), b.owner)
+			twin.path_i = 0
 	return true
 
 
 func _update_units() -> void:
+	_repath_budget = 8
 	_begin_claims()
 	for e in entities:
 		if e.kind != SimEntity.Kind.UNIT or not e.alive or e.hp <= 0:
@@ -949,7 +974,10 @@ func _update_units() -> void:
 func _update_idle(e: SimEntity) -> void:
 	if not e.auto_acquire:
 		return
-	var foe = _nearest_enemy(e, e.attack_range)
+	var reach = e.attack_range
+	if e.acquire_range > reach:
+		reach = e.acquire_range
+	var foe = _nearest_enemy(e, reach)
 	if foe == null:
 		return
 	e.order = SimEntity.Order.ATTACK
@@ -969,50 +997,47 @@ func _update_move_order(e: SimEntity) -> void:
 			e.path_i = 0
 			_update_attack(e)
 			return
-	var arrived = false
+	if _close_enough(e):
+		_arrive(e)
+		return
+	_note_stuck(e)
 	if e.path_i >= e.path.size():
-		if _near_tile(e, e.dest_tx, e.dest_ty):
-			arrived = true
-		else:
-			e.repath_cd -= 1
-			if e.repath_cd <= 0:
-				var here = tile_of_pos(e.x, e.y)
-				var dest = Vector2i(e.dest_tx, e.dest_ty)
-				if here != dest:
-					e.path = _path(here, dest, e.owner)
-					e.path_i = 0
-				e.repath_cd = 25
+		_try_repath(e, Vector2i(e.dest_tx, e.dest_ty))
 	else:
 		_follow_path(e)
-		if e.path_i >= e.path.size() and _near_tile(e, e.dest_tx, e.dest_ty):
-			arrived = true
-	if arrived:
-		e.order = SimEntity.Order.IDLE
-		e.path = []
-		e.path_i = 0
+	if _close_enough(e):
+		_arrive(e)
 
 
 func _update_attack(e: SimEntity) -> void:
 	var tgt = entity_by_id(e.target_id)
 	if tgt == null or not tgt.alive or tgt.kind == SimEntity.Kind.RESOURCE or tgt.owner < 0 or tgt.owner == e.owner:
-		_finish_attack(e)
-		return
+		var alt = _nearest_enemy(e, e.acquire_range)
+		if alt != null:
+			e.target_id = alt.id
+			tgt = alt
+		else:
+			_finish_attack(e)
+			return
+	if not _in_range(e, tgt):
+		var nearer = _nearest_enemy(e, e.acquire_range)
+		if nearer != null and _in_range(e, nearer):
+			e.target_id = nearer.id
+			tgt = nearer
 	if _in_range(e, tgt):
 		e.path = []
 		e.path_i = 0
+		e.stuck_for = 0
 		_try_strike(e, tgt)
 		return
-	e.repath_cd -= 1
+	_note_stuck(e)
 	var approach = _approach_tile(e, tgt)
 	if approach.x < 0:
 		return
-	var here = tile_of_pos(e.x, e.y)
-	if e.path_i >= e.path.size() or e.repath_cd <= 0:
-		if here != approach:
-			e.path = _path(here, approach, e.owner)
-			e.path_i = 0
-		e.repath_cd = 12
-	_follow_path(e)
+	if e.path_i >= e.path.size():
+		_try_repath(e, approach)
+	else:
+		_follow_path(e)
 	if _in_range(e, tgt):
 		_try_strike(e, tgt)
 
@@ -1163,6 +1188,10 @@ func _try_strike(e: SimEntity, tgt: SimEntity) -> void:
 	e.attack_cd = _strike_cooldown(e)
 	if e.ability == "twin_axes" and _owner_tier(e) >= 2:
 		e.gather_timer += 1
+	if e.ability == "boom" and tgt.kind == SimEntity.Kind.BUILDING:
+		_add_damage(tgt.id, 250, e.id)
+		e.hp = 0
+		return
 	if _attack_reach(e) > 2000:
 		_spawn_projectile(e, tgt.x, tgt.y, tgt.id)
 		if e.ability == "twin_axes" and _owner_tier(e) >= 2 and e.gather_timer % 3 == 0:
@@ -1351,6 +1380,137 @@ func _check_expected() -> void:
 		desync_reason = "tick %d expected %s got %s" % [tick, StateHash.hex(want), StateHash.hex(last_hash)]
 
 
+func _close_enough(e: SimEntity) -> bool:
+	var here = tile_of_pos(e.x, e.y)
+	var dx = absi(here.x - e.dest_tx)
+	var dy = absi(here.y - e.dest_ty)
+	return maxi(dx, dy) <= e.arrive_r
+
+
+func _arrive(e: SimEntity) -> void:
+	e.order = SimEntity.Order.IDLE
+	e.path = []
+	e.path_i = 0
+	e.block_wait = 0
+	e.stuck_for = 0
+	e.resume_attack_move = false
+
+
+func _is_flowing(u: SimEntity) -> bool:
+	if u.order == SimEntity.Order.ATTACK and u.path.is_empty():
+		return false
+	return u.order == SimEntity.Order.MOVE or u.order == SimEntity.Order.ATTACK_MOVE or u.order == SimEntity.Order.ATTACK or u.order == SimEntity.Order.RETURN
+
+
+func _note_stuck(e: SimEntity) -> void:
+	var here = tile_of_pos(e.x, e.y)
+	var dist = MathU.octile(here.x, here.y, e.dest_tx, e.dest_ty)
+	if e.order == SimEntity.Order.ATTACK:
+		var tgt = entity_by_id(e.target_id)
+		if tgt != null:
+			dist = MathU.octile(here.x, here.y, tgt.x / SimConst.FP, tgt.y / SimConst.FP)
+	if dist < e.best_dist:
+		e.best_dist = dist
+		e.stuck_for = 0
+		return
+	e.stuck_for += 1
+	if e.stuck_for < 90:
+		return
+	e.stuck_for = 0
+	e.path = []
+	e.path_i = 0
+	e.repath_tries += 1
+	if e.repath_tries > 24:
+		_fallback_move(e)
+
+
+func _try_repath(e: SimEntity, goal: Vector2i) -> void:
+	if _close_enough(e) and e.order != SimEntity.Order.ATTACK:
+		_arrive(e)
+		return
+	var here = tile_of_pos(e.x, e.y)
+	if here == goal:
+		return
+	if (tick + e.id) % 3 != 0:
+		return
+	if _repath_budget <= 0:
+		return
+	_repath_budget -= 1
+	e.repath_tries += 1
+	if e.repath_tries > 24:
+		_fallback_move(e)
+		return
+	e.path = _path(here, goal, e.owner)
+	e.path_i = 0
+	if e.path.is_empty():
+		_fallback_move(e)
+
+
+func _fallback_move(e: SimEntity) -> void:
+	if e.order == SimEntity.Order.ATTACK:
+		var alt = _nearest_enemy(e, e.acquire_range)
+		if alt != null:
+			e.target_id = alt.id
+			e.repath_tries = 0
+			e.best_dist = 1 << 20
+			e.path = []
+			e.path_i = 0
+			return
+	if _close_enough(e) or maxi(absi(tile_of_pos(e.x, e.y).x - e.dest_tx), absi(tile_of_pos(e.x, e.y).y - e.dest_ty)) <= e.arrive_r + 1:
+		_arrive(e)
+		return
+	var spot = _nearest_walkable(e.dest_tx, e.dest_ty)
+	var here = tile_of_pos(e.x, e.y)
+	var path = _path(here, spot, e.owner)
+	if path.is_empty():
+		_arrive(e)
+		return
+	e.dest_tx = spot.x
+	e.dest_ty = spot.y
+	e.arrive_r = 0
+	e.path = path
+	e.path_i = 0
+	e.repath_tries = 0
+	e.best_dist = 1 << 20
+	e.stuck_for = 0
+
+
+func _claim_holder(node: Vector2i):
+	if not _tile_inside(node.x, node.y):
+		return null
+	var i = node.y * map_w + node.x
+	if i < 0 or i >= _claim.size():
+		return null
+	return entity_by_id(int(_claim[i]))
+
+
+func _shove_worker(w: SimEntity, pusher: SimEntity) -> void:
+	if w == null or not w.alive or w.role != "worker":
+		return
+	var here = tile_of_pos(w.x, w.y)
+	var from = tile_of_pos(pusher.x, pusher.y)
+	var ax = here.x - from.x
+	var ay = here.y - from.y
+	if ax == 0 and ay == 0:
+		ax = 1
+	var dirs = [Vector2i(ax, ay), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+	for d in dirs:
+		var nx = here.x + d.x
+		var ny = here.y + d.y
+		if not _tile_inside(nx, ny) or not is_walkable_for(nx, ny, w.owner):
+			continue
+		if _unit_on_tile(nx, ny) != 0:
+			continue
+		var ci = ny * map_w + nx
+		if ci >= 0 and ci < _claim.size() and int(_claim[ci]) != 0 and int(_claim[ci]) != w.id:
+			continue
+		w.x = nx * SimConst.FP + SimConst.FP / 2
+		w.y = ny * SimConst.FP + SimConst.FP / 2
+		if ci >= 0 and ci < _claim.size():
+			_claim[ci] = w.id
+		return
+
+
 func _follow_path(e: SimEntity) -> void:
 	if e.path_i >= e.path.size():
 		return
@@ -1360,13 +1520,32 @@ func _follow_path(e: SimEntity) -> void:
 			return
 		e.path = []
 		e.path_i = 0
-		e.repath_cd = 0
 		return
 	if not _claim_next(e, node):
-		var side = _sidestep(e, node)
-		if side.x < 0:
+		var other = _claim_holder(node)
+		if other != null and other.owner == e.owner and other.role != "worker" and _is_flowing(other):
+			e.block_wait += 1
+			var need = 3 + (e.id % 5)
+			if e.block_wait < need + 8:
+				return
+			e.block_wait = 0
+			e.path = []
+			e.path_i = 0
 			return
-		node = side
+		var side = _sidestep(e, node)
+		if side.x >= 0:
+			node = side
+			e.block_wait = 0
+		else:
+			e.block_wait += 1
+			if e.block_wait < 4 + (e.id % 4):
+				return
+			e.block_wait = 0
+			e.path = []
+			e.path_i = 0
+			return
+	else:
+		e.block_wait = 0
 	var cx = node.x * SimConst.FP + SimConst.FP / 2
 	var cy = node.y * SimConst.FP + SimConst.FP / 2
 	if _step_toward(e, cx, cy):
@@ -1462,11 +1641,28 @@ func _rebuild_walk(owner: int = -1) -> void:
 
 
 func _formation_goal(index: int, tx: int, ty: int) -> Vector2i:
-	var off = MathU.formation_offset(index)
-	var x = tx + off.x
-	var y = ty + off.y
-	if is_walkable(x, y):
-		return Vector2i(x, y)
+	var seen = 0
+	for ring in range(0, 14):
+		var cells: Array = []
+		if ring == 0:
+			cells.append(Vector2i(tx, ty))
+		else:
+			for y in range(ty - ring, ty + ring + 1):
+				for x in range(tx - ring, tx + ring + 1):
+					if absi(x - tx) != ring and absi(y - ty) != ring:
+						continue
+					cells.append(Vector2i(x, y))
+		cells.sort_custom(func(a, b):
+			if a.y != b.y:
+				return a.y < b.y
+			return a.x < b.x
+		)
+		for c in cells:
+			if not is_walkable(c.x, c.y):
+				continue
+			if seen == index:
+				return c
+			seen += 1
 	return _nearest_walkable(tx, ty)
 
 
@@ -1676,7 +1872,12 @@ func _carry_cap(e: SimEntity, res_type: int) -> int:
 	if res_type == SimConst.RES_TIMBER:
 		return e.carry_timber
 	if res_type == SimConst.RES_STONE:
-		return e.carry_stone
+		var bonus = 0
+		if e.owner >= 0 and e.owner < players.size():
+			var fac = lib.faction(players[e.owner].faction)
+			if fac != null:
+				bonus = fac.stone_bonus
+		return e.carry_stone * (100 + bonus) / 100
 	return 0
 
 
@@ -1733,6 +1934,10 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, 1 if e.gate_open else 0)
 	h = StateHash.mix(h, e.proj_life)
 	h = StateHash.mix(h, e.tiles_moved)
+	h = StateHash.mix(h, e.arrive_r)
+	h = StateHash.mix(h, e.repath_tries)
+	h = StateHash.mix(h, e.block_wait)
+	h = StateHash.mix(h, e.stuck_for)
 	h = StateHash.mix(h, 1 if e.complete else 0)
 	h = StateHash.mix(h, e.train_progress)
 	h = StateHash.mix(h, e.queue.size())
@@ -1893,6 +2098,11 @@ func _claim_next(e: SimEntity, node: Vector2i) -> bool:
 	var i = node.y * map_w + node.x
 	var holder = int(_claim[i])
 	if holder != 0 and holder != e.id:
+		var other = entity_by_id(holder)
+		if other != null and other.role == "worker":
+			_shove_worker(other, e)
+			_claim[i] = e.id
+			return true
 		return false
 	_claim[i] = e.id
 	return true
@@ -1988,6 +2198,10 @@ func _outgoing_damage(att: SimEntity, tgt: SimEntity) -> int:
 	if tgt.owner >= 0 and tgt.owner < players.size():
 		armor += lib.armor_bonus(players[tgt.owner].techs, tgt.role)
 	armor += _banner_bonus(tgt)
+	if tgt.ability == "phalanx":
+		armor += _phalanx_bonus(tgt)
+	if tgt.ability == "flying" and (att.attack_type == "normal" or att.attack_type == "spear"):
+		return 0
 	var dmg = lib.compute_damage(maxi(0, base), att.attack_type, tgt.armor_type, maxi(0, armor))
 	if tgt.ability == "covered_roof" and att.attack_type == "pierce":
 		dmg = dmg / 2
@@ -1998,6 +2212,17 @@ func _outgoing_damage(att: SimEntity, tgt: SimEntity) -> int:
 	if dmg < 1 and base > 0:
 		dmg = 1
 	return dmg
+
+
+func _phalanx_bonus(tgt: SimEntity) -> int:
+	for o in entities:
+		if not o.alive or o.id == tgt.id or o.owner != tgt.owner or o.role != "infantry":
+			continue
+		var dx = o.x - tgt.x
+		var dy = o.y - tgt.y
+		if dx * dx + dy * dy <= 2 * 1024 * 2 * 1024:
+			return 1
+	return 0
 
 
 func _banner_bonus(tgt: SimEntity) -> int:
@@ -2380,6 +2605,64 @@ func _regen_building(b: SimEntity) -> void:
 	var f = lib.faction(players[b.owner].faction)
 	if f != null and f.building_regen > 0:
 		b.hp = mini(b.hp_max, b.hp + f.building_regen)
+
+
+func _cmd_walk(cmd: SimCommand) -> void:
+	if cmd.entity_ids.is_empty():
+		return
+	var b = entity_by_id(int(cmd.entity_ids[0]))
+	if b == null or not b.alive or b.kind != SimEntity.Kind.BUILDING or b.owner != cmd.player or not b.complete:
+		return
+	var fac = lib.faction(players[cmd.player].faction)
+	if fac == null or not fac.mobile_buildings:
+		return
+	b.dest_tx = cmd.x
+	b.dest_ty = cmd.y
+	b.order = SimEntity.Order.MOVE
+	b.repath_cd = 0
+
+
+func _step_walking_building(b: SimEntity) -> void:
+	if b.order != SimEntity.Order.MOVE:
+		return
+	if b.tile_x == b.dest_tx and b.tile_y == b.dest_ty:
+		b.order = SimEntity.Order.IDLE
+		return
+	b.repath_cd += 1
+	if b.repath_cd < 20:
+		return
+	b.repath_cd = 0
+	var sx = 0
+	var sy = 0
+	if absi(b.dest_tx - b.tile_x) >= absi(b.dest_ty - b.tile_y):
+		sx = 1 if b.dest_tx > b.tile_x else -1
+	else:
+		sy = 1 if b.dest_ty > b.tile_y else -1
+	if not _footprint_clear(b, b.tile_x + sx, b.tile_y + sy):
+		return
+	_clear_occupancy(b)
+	b.tile_x += sx
+	b.tile_y += sy
+	b.x = b.tile_x * SimConst.FP + b.fw * SimConst.FP / 2
+	b.y = b.tile_y * SimConst.FP + b.fh * SimConst.FP / 2
+	_occupy(b)
+
+
+func _footprint_clear(b: SimEntity, tx: int, ty: int) -> bool:
+	if tx < 1 or ty < 1 or tx + b.fw >= map_w - 1 or ty + b.fh >= map_h - 1:
+		return false
+	for y in b.fh:
+		for x in b.fw:
+			var cx = tx + x
+			var cy = ty + y
+			if not is_walkable(cx, cy):
+				return false
+			var occ = int(occupancy[cy * map_w + cx])
+			if occ != 0 and occ != b.id:
+				return false
+			if _unit_on_tile(cx, cy) != 0:
+				return false
+	return true
 
 
 func _cmd_debug(cmd: SimCommand) -> void:

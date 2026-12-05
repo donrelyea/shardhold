@@ -305,11 +305,19 @@ func _siege_choice(faction, enemy: Dictionary) -> String:
 		race = "orc"
 	elif hall.begins_with("elf"):
 		race = "elf"
+	elif hall.begins_with("dwarf"):
+		race = "dwarf"
+	elif hall.begins_with("goblin"):
+		race = "goblin"
 	var bomb = int(enemy.get("building", 0)) > 3
 	if race == "orc":
 		return "orc_rock_hurler" if bomb else "orc_spike_launcher"
 	if race == "elf":
 		return "elf_thornspitter" if bomb else "elf_glaive_thrower"
+	if race == "dwarf":
+		return "dwarf_trebuchet" if bomb else "dwarf_battery"
+	if race == "goblin":
+		return "goblin_junk_lobber" if bomb else "goblin_repeater"
 	return "human_mangonel" if bomb else "human_ballista"
 
 

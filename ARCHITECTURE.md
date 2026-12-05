@@ -96,6 +96,10 @@ scenes/main.tscn    empty root; main.gd either runs a test or adds a GameSession
 - `LockstepHost` owns two `SimWorld`s. The authority runs the AI. Each new command is copied onto the peer before the peer steps. A hash mismatch sets `desync`. Replacing `deliver` with a socket is the networking step. The game does not open a port.
 - Replay version is 2. The hash mixes fog bytes and the tech list, so a fog bug fails the test the same way a damage bug does.
 
+## Phase 3 movement
+
+A unit whose next step is held by a friendly that is still moving keeps its path. It waits a few ticks, staggered by `tick + id`, and spends from a per-tick repath budget before it searches again. A planted fighter or a wall is a hard block and may be sidestepped. Each unit in a group order gets its own destination tile. Move orders accept a radius that grows with the group. After too many failed searches the unit takes the nearest reachable tile and stops, so it does not jitter. Attack-move still acquires an enemy in range while a path is pending. Soldiers push workers off their tile; workers do not reserve tiles against them.
+
 ## Still outside the tick
 
 Audio. Dwarves, Goblins, and Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.

@@ -361,6 +361,10 @@ func _button_specs(session) -> Array:
 					"enabled": afford,
 				})
 	var only = _single_owned_building(session)
+	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
+		var walk_fac = sim.lib.faction(sim.players[0].faction)
+		if walk_fac != null and walk_fac.mobile_buildings:
+			specs.append({"kind": "sandbox", "id": "uproot", "text": "Uproot (walk)", "enabled": true})
 	if only != null and only.complete and units.is_empty():
 		var b = sim.lib.building(only.type_id)
 		if b != null:

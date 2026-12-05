@@ -2,7 +2,7 @@
 
 Shardhold is an original 1990s-style fantasy RTS, the Warcraft II / StarCraft era, built in Godot 4. The simulation is deterministic and lockstep-ready: every order is a command, replays are the command stream, and the picture on screen is only interpolation. It was built with Grok Build and Grok Bot.
 
-Humans, Orcs, and Elves are playable against an AI. The art is original placeholder sprites, one silhouette per class.
+Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is original placeholder sprites, one silhouette per class.
 
 ![Skirmish menu](docs/screenshots/skirmish-menu.png)
 
@@ -34,7 +34,7 @@ If Godot opens an older copy of the project, close it and import this folder. Tw
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase2.zip`. You should see a `Shardhold` folder with `project.godot` inside it.
+1. Unzip `Shardhold-phase3.zip`. You should see a `Shardhold-phase3` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
@@ -119,11 +119,11 @@ The match is a 20-tick-per-second simulation. `SimWorld.step()` is the only way 
 
 ## Roadmap
 
-Dwarves, Goblins, and Saurians. Elf buildings that pull up their roots and walk. Formation movement that stays smooth through a choke. A socket transport beside the loopback host. Painted art and audio after that.
+Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Large groups wait on a moving friend instead of re-pathing every tick.
 
 ## What works
 
-- Humans, Orcs, and Elves. Humans and Orcs keep the v1 roster. Elves are the Sylvaran Courts: fragile buildings that regenerate, Moonwells with 10 supply, and timber gathered without felling trees. Costs and the damage matrix in `data/` are the design-doc starting numbers.
+- Humans, Orcs, Elves, Dwarves, and Goblins. Humans and Orcs keep the v1 roster. Elves regenerate and can uproot a building. Dwarves are slower, tougher, and mine extra stone. Goblin cutters arrive in pairs, and the gas-bag is only hit by ranged fire. Costs and the damage matrix in `data/` are the design-doc starting numbers.
 - Units and buildings are drawn as small original sprites, one silhouette per class, tinted with the faction color. Selection rings and health bars stay on top.
 - Gold, timber, and stone on both maps. Workers haul each load to a building that accepts it. An Orc Haul Yard takes all three.
 - Farms and halls provide supply. The upkeep bands are unchanged.
@@ -137,7 +137,7 @@ Dwarves, Goblins, and Saurians. Elf buildings that pull up their roots and walk.
 
 ## What is stubbed
 
-- Dwarves, Goblins, and Saurians are names in `data/future_races.json` and are not playable. Elf buildings regenerate and Moonwells give supply, but a grove does not pull up its roots and walk.
+- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button). Dwarf tunnels and a real network socket are not in yet.
 - No audio. The unit pictures are generated in the view from the class and the faction color.
 - The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
 - The lockstep host is still two local worlds. It does not open a socket.
@@ -147,4 +147,4 @@ Workers may overlap while they walk, so a builder is not frozen behind a claim. 
 
 ## Next
 
-Dwarves, then Goblins, then Saurians, each with their own twist. A socket transport can replace `LockstepHost.deliver` once a second machine is in the test. Grovehearts that pull up their roots and walk are the rest of the elf mechanic. Audio comes after a painted sprite pass.
+Saurians, then a socket transport next to the loopback host. Audio comes after a painted sprite pass.

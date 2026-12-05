@@ -19,6 +19,7 @@ func run() -> int:
 	_check_supply_cap()
 	_check_edge_spawns()
 	_check_sandbox_wave()
+	_check_formations()
 	_check_lockstep()
 	if not failures.is_empty():
 		_report(0)
@@ -387,6 +388,170 @@ func _sandbox_once() -> int:
 	while sim.tick < 40:
 		sim.step()
 	return sim.last_hash
+
+
+func _check_formations() -> void:
+	var move_a = _bridge_cross()
+	var move_b = _bridge_cross()
+	_check(move_a == move_b and move_a != 0, "bridge crossing diverged")
+	var fight_a = _melee_blob()
+	var fight_b = _melee_blob()
+	_check(fight_a == fight_b and fight_a != 0, "formation attack diverged")
+	_check_workers_yield()
+
+
+func _bridge_cross() -> int:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var ids: Array = []
+	var n = 0
+	for y in range(24, 36):
+		for x in range(18, 26):
+			if n >= 40:
+				break
+			if not sim.is_walkable(x, y):
+				continue
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+		if n >= 40:
+			break
+	if ids.size() < 40:
+		failures.append("could not place 40 soldiers west of the bridge")
+		return 0
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 40, 30, "", 1)
+	var limit = 2600
+	while sim.tick < limit:
+		sim.step()
+		var east = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e != null and e.x / SimConst.FP >= 32:
+				east += 1
+		if east == ids.size():
+			break
+	var oscillating = 0
+	var arrived = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e == null:
+			continue
+		if e.x / SimConst.FP >= 32:
+			arrived += 1
+		if e.order == SimEntity.Order.MOVE and e.path.is_empty() and e.repath_tries > 24 and e.x / SimConst.FP < 32:
+			oscillating += 1
+	_check(arrived == ids.size(), "bridge group crossed %d/%d by tick %d" % [arrived, ids.size(), sim.tick])
+	_check(oscillating == 0, "bridge group oscillating %d" % oscillating)
+	return sim.last_hash
+
+
+func _melee_blob() -> int:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var spot = _open_block(sim, 18, 10)
+	if spot.x < 0:
+		failures.append("no open field for the attack group")
+		return 0
+	var ids: Array = []
+	var n = 0
+	for y in range(spot.y, spot.y + 8):
+		for x in range(spot.x, spot.x + 6):
+			if n >= 40:
+				break
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+		if n >= 40:
+			break
+	var foes: Array = []
+	for i in 8:
+		var foe = sim.debug_spawn(1, "orc_ravager", spot.x + 12 + (i % 3), spot.y + 2 + i / 3)
+		if foe != null:
+			foe.hp = 50000
+			foe.hp_max = 50000
+			foe.auto_acquire = false
+			foe.damage = 0
+			foes.append(foe.id)
+	if ids.size() < 40 or foes.size() < 8:
+		failures.append("could not place the attack group")
+		return 0
+	sim.issue(0, SimCommand.Type.ATTACK_MOVE, ids, 0, spot.x + 13, spot.y + 4, "", 1)
+	while sim.tick < 2000:
+		sim.step()
+	var engaged = 0
+	var oscillating = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e == null:
+			continue
+		var near = false
+		for fid in foes:
+			var foe = sim.entity_by_id(int(fid))
+			if foe == null or not foe.alive:
+				continue
+			var dx = absi(e.x / SimConst.FP - foe.x / SimConst.FP)
+			var dy = absi(e.y / SimConst.FP - foe.y / SimConst.FP)
+			if maxi(dx, dy) <= 5 or sim._in_range(e, foe):
+				near = true
+		if e.order == SimEntity.Order.ATTACK and near:
+			engaged += 1
+		if e.path.is_empty() and e.repath_tries > 24 and e.order == SimEntity.Order.MOVE:
+			oscillating += 1
+	_check(engaged == ids.size(), "attack group engaged %d/%d" % [engaged, ids.size()])
+	_check(oscillating == 0, "attack group oscillating %d" % oscillating)
+	return sim.last_hash
+
+
+func _open_block(sim, w: int, h: int) -> Vector2i:
+	for y in range(8, sim.map_h - h - 8):
+		for x in range(8, sim.map_w - w - 8):
+			var ok = true
+			for yy in h:
+				if not ok:
+					break
+				for xx in w:
+					if not sim.is_walkable(x + xx, y + yy):
+						ok = false
+						break
+			if ok:
+				return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _check_workers_yield() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var workers: Array = []
+	for i in 8:
+		var w = sim.debug_spawn(0, "human_peasant", 22, 16 + i)
+		if w != null:
+			workers.append(w.id)
+	var soldiers: Array = []
+	for i in 8:
+		var s = sim.debug_spawn(0, "human_shieldman", 18, 16 + i)
+		if s != null:
+			soldiers.append(s.id)
+	_check(workers.size() == 8 and soldiers.size() == 8, "worker line placed")
+	sim.issue(0, SimCommand.Type.MOVE, soldiers, 0, 28, 19, "", 1)
+	while sim.tick < 400:
+		sim.step()
+	var passed = 0
+	var alive = 0
+	for id in soldiers:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.x / SimConst.FP > 22:
+			passed += 1
+	for id in workers:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.alive:
+			alive += 1
+	_check(passed == soldiers.size(), "soldiers passed the workers %d/%d" % [passed, soldiers.size()])
+	_check(alive == workers.size(), "workers survived the push")
 
 
 func _check_lockstep() -> void:

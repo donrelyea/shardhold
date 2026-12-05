@@ -20,6 +20,7 @@ enum Type {
 	TRADE = 14,
 	GATE = 15,
 	DEBUG = 16,
+	WALK = 17,
 }
 
 var tick: int = 0

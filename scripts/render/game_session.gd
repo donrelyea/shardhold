@@ -37,7 +37,7 @@ var world: WorldView
 var shot_busy: bool = false
 var end_after_shots: bool = false
 var demo_quit: int = 2000
-var shot_ticks: Array = [1800, 4200, 5600]
+var shot_ticks: Array = [250, 800, 1500]
 var shots_taken: Dictionary = {}
 var shots_mode: bool = false
 var match_map: String = "res://data/map_skirmish.json"
@@ -214,11 +214,14 @@ func _advance(delta: float) -> void:
 			sim.step()
 			burst += 1
 		if sim.tick >= goal or _want_shot(sim.tick):
-			if sim.tick >= 4000:
+			if sim.tick >= 1200:
+				camera.zoom = Vector2(1.05, 1.05)
+				center_camera(Vector2(36 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
+			elif sim.tick >= 600:
 				camera.zoom = Vector2(1.15, 1.15)
-				_center_on_crowd()
+				center_camera(Vector2(32 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 			else:
-				camera.zoom = Vector2(1.25, 1.25)
+				camera.zoom = Vector2(1.2, 1.2)
 				_center_on_hall(PLAYER)
 			_capture(sim.tick, sim.tick >= demo_quit)
 		return
@@ -306,7 +309,7 @@ func _drain_input() -> void:
 		elif kind == "up" and str(ev.get("button", "")) == "left":
 			_left_up(ev.get("pos", Vector2.ZERO), bool(ev.get("shift", false)))
 		elif kind == "down" and str(ev.get("button", "")) == "right":
-			_right_down(ev.get("pos", Vector2.ZERO))
+			_right_down(ev.get("pos", Vector2.ZERO), bool(ev.get("ctrl", false)))
 		elif kind == "move":
 			pass
 	if drag_active:
@@ -420,14 +423,22 @@ func _left_up(pos: Vector2, shift: bool) -> void:
 		_click_select(pos, shift)
 
 
-func _right_down(pos: Vector2) -> void:
+func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 	if playing_replay or demo_mode:
+		return
+	if arming == "walk":
+		var hall = _single_building()
+		if hall != null:
+			var tile = _tile_at(pos)
+			sim.issue(PLAYER, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
+			_say("The grove pulls up its roots.")
+		arming = ""
 		return
 	if arming != "":
 		arming = ""
 		_say("Cancelled.")
 		return
-	_order_context(pos)
+	_order_context(pos, ctrl)
 
 
 func _click_select(pos: Vector2, shift: bool) -> void:
@@ -467,15 +478,20 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 		pass
 
 
-func _order_context(pos: Vector2) -> void:
+func _order_context(pos: Vector2, ctrl: bool = false) -> void:
 	var units = _selected_unit_ids()
 	var world = _screen_to_world(pos)
 	var tile = _tile_at(pos)
 	if units.is_empty():
 		var hall = _single_building()
 		if hall != null:
-			sim.issue(PLAYER, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
-			_say("Rally set.")
+			var fac = sim.lib.faction(sim.players[PLAYER].faction)
+			if fac != null and fac.mobile_buildings and ctrl:
+				sim.issue(PLAYER, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
+				_say("The grove pulls up its roots.")
+			else:
+				sim.issue(PLAYER, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
+				_say("Rally set.")
 		return
 	var picked = _pick(world)
 	if picked != 0:
@@ -928,6 +944,8 @@ func _open_menu() -> void:
 	menu_race.add_item("Humans (Vellmark Kingdoms)", 0)
 	menu_race.add_item("Orcs (Gorrak Clans)", 1)
 	menu_race.add_item("Elves (The Sylvaran Courts)", 2)
+	menu_race.add_item("Dwarves (The Durnhold Deepfolk)", 3)
+	menu_race.add_item("Goblins (The Snagtooth Warband)", 4)
 	menu_race.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_race)
 	box.add_child(_menu_label("Opponent"))
@@ -935,6 +953,8 @@ func _open_menu() -> void:
 	menu_enemy.add_item("Orcs (Gorrak Clans)", 0)
 	menu_enemy.add_item("Humans (Vellmark Kingdoms)", 1)
 	menu_enemy.add_item("Elves (The Sylvaran Courts)", 2)
+	menu_enemy.add_item("Dwarves (The Durnhold Deepfolk)", 3)
+	menu_enemy.add_item("Goblins (The Snagtooth Warband)", 4)
 	menu_enemy.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_enemy)
 	box.add_child(_menu_label("Map"))
@@ -977,6 +997,10 @@ func _faction_choice(which: int) -> String:
 		return "orc"
 	if which == 2:
 		return "elf"
+	if which == 3:
+		return "dwarf"
+	if which == 4:
+		return "goblin"
 	return "human"
 
 
@@ -1003,16 +1027,41 @@ func _capture_menu_then_match() -> void:
 	img.save_png("/tmp/shardhold-shots/menu.png")
 	img.save_png("/opt/cursor/artifacts/shardhold-menu.png")
 	print("SHOT menu")
-	both_ai = true
-	demo_quit = 5600
+	both_ai = false
+	demo_quit = 1500
 	ai_profile = "easy"
 	sandbox_mode = false
-	p1_faction = "elf"
-	p2_faction = "orc"
+	p1_faction = "dwarf"
+	p2_faction = "goblin"
 	match_map = "res://data/map_skirmish.json"
 	if menu_layer != null:
 		menu_layer.hide()
-	_start_match(12345, true)
+	_start_match(12345, false)
+	_seed_showcase()
+
+
+func _seed_showcase() -> void:
+	var ids: Array = []
+	var n = 0
+	for y in range(24, 36):
+		for x in range(18, 26):
+			if n >= 40:
+				break
+			if not sim.is_walkable(x, y):
+				continue
+			var u = sim.debug_spawn(0, "dwarf_ironshield", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+		if n >= 40:
+			break
+	for i in 12:
+		var foe = sim.debug_spawn(1, "goblin_cutter", 36 + (i % 4), 28 + i / 4)
+		if foe != null:
+			foe.hp = 400
+			foe.hp_max = 400
+	if not ids.is_empty():
+		sim.issue(0, SimCommand.Type.ATTACK_MOVE, ids, 0, 40, 30, "", 1)
 
 
 func _order_upgrade(type_id: String) -> void:
@@ -1044,6 +1093,9 @@ func _sandbox_action(action: String) -> void:
 	elif action == "spawn_enemy":
 		arming = "spawn_enemy"
 		_say("Click to spawn an AI soldier. Dev only.")
+	elif action == "uproot":
+		arming = "walk"
+		_say("Right-click where this building should walk.")
 
 
 func _ai_side() -> int:

@@ -196,5 +196,137 @@
     "unit": "elf_shadow_ranger",
     "implemented": true,
     "note": "Shadow Ranger"
+  },
+  {
+    "id": "delve",
+    "unit": "dwarf_delver",
+    "implemented": true,
+    "note": "Delver"
+  },
+  {
+    "id": "phalanx",
+    "unit": "dwarf_ironshield",
+    "implemented": true,
+    "note": "Ironshield"
+  },
+  {
+    "id": "brace",
+    "unit": "dwarf_pikeguard",
+    "implemented": true,
+    "note": "Pikeguard"
+  },
+  {
+    "id": "heavy_bolt",
+    "unit": "dwarf_arbalester",
+    "implemented": true,
+    "note": "Arbalester"
+  },
+  {
+    "id": "climb",
+    "unit": "dwarf_ramrider",
+    "implemented": true,
+    "note": "Ramrider"
+  },
+  {
+    "id": "rune",
+    "unit": "dwarf_runesmith",
+    "implemented": true,
+    "note": "Runesmith"
+  },
+  {
+    "id": "ale",
+    "unit": "dwarf_brewmaster",
+    "implemented": true,
+    "note": "Brewmaster"
+  },
+  {
+    "id": "plated",
+    "unit": "dwarf_iron_ram",
+    "implemented": true,
+    "note": "Iron Ram"
+  },
+  {
+    "id": "deploy",
+    "unit": "dwarf_trebuchet",
+    "implemented": true,
+    "note": "Stone Trebuchet"
+  },
+  {
+    "id": "pin",
+    "unit": "dwarf_battery",
+    "implemented": true,
+    "note": "Arbalest Battery"
+  },
+  {
+    "id": "powder",
+    "unit": "dwarf_bombardier",
+    "implemented": true,
+    "note": "Bombardier"
+  },
+  {
+    "id": "scavenge",
+    "unit": "goblin_grubber",
+    "implemented": true,
+    "note": "Grubber"
+  },
+  {
+    "id": "gang",
+    "unit": "goblin_cutter",
+    "implemented": true,
+    "note": "Cutter"
+  },
+  {
+    "id": "poke",
+    "unit": "goblin_prodder",
+    "implemented": true,
+    "note": "Prodder"
+  },
+  {
+    "id": "swarm",
+    "unit": "goblin_slinger",
+    "implemented": true,
+    "note": "Slinger"
+  },
+  {
+    "id": "net",
+    "unit": "goblin_wolf_rider",
+    "implemented": true,
+    "note": "Wolf Rider"
+  },
+  {
+    "id": "curse",
+    "unit": "goblin_hexer",
+    "implemented": true,
+    "note": "Hexer"
+  },
+  {
+    "id": "mend",
+    "unit": "goblin_stitcher",
+    "implemented": true,
+    "note": "Stitcher"
+  },
+  {
+    "id": "boom",
+    "unit": "goblin_boom_barrel",
+    "implemented": true,
+    "note": "Boom Barrel"
+  },
+  {
+    "id": "scatter",
+    "unit": "goblin_junk_lobber",
+    "implemented": true,
+    "note": "Junk Lobber"
+  },
+  {
+    "id": "triple",
+    "unit": "goblin_repeater",
+    "implemented": true,
+    "note": "Rickety Repeater"
+  },
+  {
+    "id": "flying",
+    "unit": "goblin_gasbag",
+    "implemented": true,
+    "note": "Gas-Bag Bomber"
   }
 ]

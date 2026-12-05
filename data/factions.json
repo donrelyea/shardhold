@@ -158,6 +158,112 @@
       "Fragile and expensive. Buildings have 20% less HP and regenerate.",
       "Moonwells provide 10 supply.",
       "Grovetenders take timber without felling the tree."
+    ],
+    "mobile_buildings": true
+  },
+  "dwarf": {
+    "name": "Dwarves (The Durnhold Deepfolk)",
+    "worker": "dwarf_delver",
+    "town_hall": "dwarf_town_hall",
+    "barracks": "dwarf_barracks",
+    "color": [
+      168,
+      122,
+      70
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "stone_bonus": 25,
+    "units": {
+      "worker": "dwarf_delver",
+      "infantry": "dwarf_ironshield",
+      "pike": "dwarf_pikeguard",
+      "ranged": "dwarf_arbalester",
+      "cavalry": "dwarf_ramrider",
+      "caster": "dwarf_runesmith",
+      "healer": "dwarf_brewmaster",
+      "siege": "dwarf_trebuchet",
+      "elite": "dwarf_bombardier"
+    },
+    "buildings": {
+      "town_hall": "dwarf_town_hall",
+      "keep": "dwarf_keep",
+      "citadel": "dwarf_citadel",
+      "farm": "dwarf_farm",
+      "storehouse": "dwarf_storehouse",
+      "market": "dwarf_market",
+      "barracks": "dwarf_barracks",
+      "archery": "dwarf_archery",
+      "stable": "dwarf_stable",
+      "blacksmith": "dwarf_blacksmith",
+      "mage_tower": "dwarf_mage_tower",
+      "temple": "dwarf_temple",
+      "siege": "dwarf_siege",
+      "elite_hall": "dwarf_elite_hall",
+      "palisade": "dwarf_palisade",
+      "stone_wall": "dwarf_stone_wall",
+      "gate": "dwarf_gate",
+      "watchtower": "dwarf_watchtower",
+      "arrow_tower": "dwarf_arrow_tower",
+      "bombard_tower": "dwarf_bombard_tower",
+      "arcane_tower": "dwarf_arcane_tower"
+    },
+    "twists": [
+      "Slow and armored. Buildings have 25% more HP and cost 10% more.",
+      "Delvers carry 25% more stone. Stone walls are available at tier 1."
+    ]
+  },
+  "goblin": {
+    "name": "Goblins (The Snagtooth Warband)",
+    "worker": "goblin_grubber",
+    "town_hall": "goblin_town_hall",
+    "barracks": "goblin_barracks",
+    "color": [
+      120,
+      168,
+      64
+    ],
+    "trade_return": 70,
+    "fury": false,
+    "haul_all": false,
+    "units": {
+      "worker": "goblin_grubber",
+      "infantry": "goblin_cutter",
+      "pike": "goblin_prodder",
+      "ranged": "goblin_slinger",
+      "cavalry": "goblin_wolf_rider",
+      "caster": "goblin_hexer",
+      "healer": "goblin_stitcher",
+      "siege": "goblin_junk_lobber",
+      "elite": "goblin_gasbag"
+    },
+    "buildings": {
+      "town_hall": "goblin_town_hall",
+      "keep": "goblin_keep",
+      "citadel": "goblin_citadel",
+      "farm": "goblin_farm",
+      "storehouse": "goblin_storehouse",
+      "market": "goblin_market",
+      "barracks": "goblin_barracks",
+      "archery": "goblin_archery",
+      "stable": "goblin_stable",
+      "blacksmith": "goblin_blacksmith",
+      "mage_tower": "goblin_mage_tower",
+      "temple": "goblin_temple",
+      "siege": "goblin_siege",
+      "elite_hall": "goblin_elite_hall",
+      "palisade": "goblin_palisade",
+      "stone_wall": "goblin_stone_wall",
+      "gate": "goblin_gate",
+      "watchtower": "goblin_watchtower",
+      "arrow_tower": "goblin_arrow_tower",
+      "bombard_tower": "goblin_bombard_tower",
+      "arcane_tower": "goblin_arcane_tower"
+    },
+    "twists": [
+      "Cheap swarms. Buildings have 25% less HP and cost 10% less.",
+      "Cutters are trained in pairs. The gas-bag can only be hit by ranged attacks."
     ]
   }
 }
