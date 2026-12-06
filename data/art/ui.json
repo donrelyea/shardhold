@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "kind": "ui",
+  "file": "res://art/sheets/ui.png",
+  "hotspots": {
+    "cursor_pointer": [
+      1,
+      1
+    ],
+    "cursor_move": [
+      16,
+      16
+    ],
+    "cursor_attack": [
+      8,
+      8
+    ],
+    "cursor_gather": [
+      8,
+      22
+    ]
+  },
+  "panel_margin": 8,
+  "items": [
+    {
+      "name": "icon_gold",
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "name": "icon_timber",
+      "x": 16,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "name": "icon_stone",
+      "x": 32,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "name": "icon_supply",
+      "x": 48,
+      "y": 0,
+      "w": 16,
+      "h": 16
+    },
+    {
+      "name": "cursor_pointer",
+      "x": 0,
+      "y": 16,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "name": "cursor_move",
+      "x": 32,
+      "y": 16,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "name": "cursor_attack",
+      "x": 64,
+      "y": 16,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "name": "cursor_gather",
+      "x": 96,
+      "y": 16,
+      "w": 32,
+      "h": 32
+    },
+    {
+      "name": "panel",
+      "x": 0,
+      "y": 48,
+      "w": 48,
+      "h": 48
+    }
+  ]
+}

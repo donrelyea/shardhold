@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "building",
+  "id": "orc_town_hall",
+  "role": "town_hall",
+  "faction": "orc",
+  "footprint": [
+    4,
+    4
+  ],
+  "frame_size": [
+    144,
+    156
+  ],
+  "pivot": [
+    72,
+    150
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "construct": {
+      "frames": 3,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/orc_town_hall_construct.png",
+      "mask": "res://art/sheets/buildings/orc_town_hall_construct_mask.png"
+    },
+    "idle": {
+      "frames": 1,
+      "fps": 1,
+      "file": "res://art/sheets/buildings/orc_town_hall_idle.png",
+      "mask": "res://art/sheets/buildings/orc_town_hall_idle_mask.png"
+    },
+    "damaged": {
+      "frames": 2,
+      "fps": 6,
+      "file": "res://art/sheets/buildings/orc_town_hall_damaged.png",
+      "mask": "res://art/sheets/buildings/orc_town_hall_damaged_mask.png"
+    }
+  }
+}

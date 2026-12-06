@@ -5,8 +5,8 @@ config_version=5
 
 [application]
 
-config/name="Shardhold (Phase 3)"
-config/description="Shardhold phase 3, a deterministic top-down fantasy RTS."
+config/name="Shardhold (Phase 4)"
+config/description="Shardhold phase 4, a deterministic top-down fantasy RTS with LAN play."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"

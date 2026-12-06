@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "building",
+  "id": "dwarf_watchtower",
+  "role": "watchtower",
+  "faction": "dwarf",
+  "footprint": [
+    1,
+    1
+  ],
+  "frame_size": [
+    48,
+    60
+  ],
+  "pivot": [
+    24,
+    54
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "construct": {
+      "frames": 3,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/dwarf_watchtower_construct.png",
+      "mask": "res://art/sheets/buildings/dwarf_watchtower_construct_mask.png"
+    },
+    "idle": {
+      "frames": 1,
+      "fps": 1,
+      "file": "res://art/sheets/buildings/dwarf_watchtower_idle.png",
+      "mask": "res://art/sheets/buildings/dwarf_watchtower_idle_mask.png"
+    },
+    "damaged": {
+      "frames": 2,
+      "fps": 6,
+      "file": "res://art/sheets/buildings/dwarf_watchtower_damaged.png",
+      "mask": "res://art/sheets/buildings/dwarf_watchtower_damaged_mask.png"
+    }
+  }
+}

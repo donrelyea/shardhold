@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "building",
+  "id": "orc_mage_tower",
+  "role": "mage_tower",
+  "faction": "orc",
+  "footprint": [
+    2,
+    2
+  ],
+  "frame_size": [
+    80,
+    92
+  ],
+  "pivot": [
+    40,
+    86
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "construct": {
+      "frames": 3,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/orc_mage_tower_construct.png",
+      "mask": "res://art/sheets/buildings/orc_mage_tower_construct_mask.png"
+    },
+    "idle": {
+      "frames": 1,
+      "fps": 1,
+      "file": "res://art/sheets/buildings/orc_mage_tower_idle.png",
+      "mask": "res://art/sheets/buildings/orc_mage_tower_idle_mask.png"
+    },
+    "damaged": {
+      "frames": 2,
+      "fps": 6,
+      "file": "res://art/sheets/buildings/orc_mage_tower_damaged.png",
+      "mask": "res://art/sheets/buildings/orc_mage_tower_damaged_mask.png"
+    }
+  }
+}

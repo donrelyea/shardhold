@@ -1,0 +1,272 @@
+class_name SpriteLib
+extends RefCounted
+
+## Loads art manifests and sheets. Pixel data comes from a PNG if that file
+## exists, otherwise from ProcArt in the same rectangle layout.
+## Nothing in here is faction-specific drawing. Team color is a mask mix.
+
+static var shared: SpriteLib
+
+var units: Dictionary = {}
+var buildings: Dictionary = {}
+var fx: Dictionary = {}
+var terrain: Dictionary = {}
+var ui: Dictionary = {}
+var _sheets: Dictionary = {}
+var _tinted: Dictionary = {}
+var _terrain_tex: Texture2D
+var _ui_tex: Texture2D
+var _painter: ProcArt = ProcArt.new()
+
+
+static func get_shared() -> SpriteLib:
+	if shared == null:
+		shared = SpriteLib.new()
+		shared.load_all()
+	return shared
+
+
+func load_all() -> void:
+	units = _load_dir("res://data/art/units")
+	buildings = _load_dir("res://data/art/buildings")
+	fx = _load_dir("res://data/art/fx")
+	terrain = _read_json("res://data/art/terrain.json")
+	ui = _read_json("res://data/art/ui.json")
+
+
+func unit_spec(type_id: String) -> Dictionary:
+	return units.get(type_id, {})
+
+
+func building_spec(type_id: String) -> Dictionary:
+	return buildings.get(type_id, {})
+
+
+func fx_spec(fx_id: String) -> Dictionary:
+	return fx.get(fx_id, {})
+
+
+func direction_name(dx: int, dy: int, fallback: String) -> String:
+	if dx == 0 and dy == 0:
+		return fallback
+	var ang = atan2(float(dy), float(dx))
+	var bin = int(round(ang / (PI / 4.0)))
+	bin = posmod(bin, 8)
+	var names = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
+	return names[bin]
+
+
+func direction_index(spec: Dictionary, dir_name: String) -> int:
+	var dirs: Array = spec.get("directions", ["s"])
+	var found = dirs.find(dir_name)
+	if found < 0:
+		return 0
+	return int(found)
+
+
+func frame_count(spec: Dictionary, anim: String) -> int:
+	var anims: Dictionary = spec.get("animations", {})
+	if not anims.has(anim):
+		return 1
+	return int(anims[anim].get("frames", 1))
+
+
+func anim_fps(spec: Dictionary, anim: String) -> int:
+	var anims: Dictionary = spec.get("animations", {})
+	if not anims.has(anim):
+		return 8
+	return int(anims[anim].get("fps", 8))
+
+
+func frame_region(spec: Dictionary, anim: String, dir_index: int, frame: int) -> Rect2:
+	var fw = int(spec["frame_size"][0])
+	var fh = int(spec["frame_size"][1])
+	var count = frame_count(spec, anim)
+	var f = frame % maxi(1, count)
+	if f < 0:
+		f = 0
+	return Rect2(f * fw, dir_index * fh, fw, fh)
+
+
+func pivot_of(spec: Dictionary) -> Vector2:
+	var p = spec.get("pivot", [0, 0])
+	return Vector2(float(p[0]), float(p[1]))
+
+
+func frame_size_of(spec: Dictionary) -> Vector2:
+	var s = spec.get("frame_size", [32, 32])
+	return Vector2(float(s[0]), float(s[1]))
+
+
+func sheet_texture(spec: Dictionary, anim: String, team: Color) -> Texture2D:
+	if spec.is_empty():
+		return null
+	var use = anim
+	if not spec.get("animations", {}).has(use):
+		use = "idle"
+	var key = "%s|%s|%02x%02x%02x" % [str(spec.get("id", "")), use, int(team.r * 255), int(team.g * 255), int(team.b * 255)]
+	if _tinted.has(key):
+		return _tinted[key]
+	var pair = _anim_images(spec, use)
+	var tinted = _apply_team(pair["image"], pair["mask"], team, str(spec.get("team_color", {}).get("channel", "r")))
+	var tex = ImageTexture.create_from_image(tinted)
+	_tinted[key] = tex
+	return tex
+
+
+func terrain_texture() -> Texture2D:
+	if _terrain_tex != null:
+		return _terrain_tex
+	var loaded = _load_png(str(terrain.get("file", "")))
+	var img = loaded
+	if img == null:
+		img = _painter.paint_terrain(terrain)
+	_terrain_tex = ImageTexture.create_from_image(img)
+	return _terrain_tex
+
+
+func terrain_rect(tile_name: String) -> Rect2:
+	for tile in terrain.get("tiles", []):
+		if str(tile.get("name", "")) == tile_name:
+			return Rect2(float(tile["x"]), float(tile["y"]), float(tile["w"]), float(tile["h"]))
+	return Rect2()
+
+
+func terrain_anchor(tile_name: String) -> String:
+	for tile in terrain.get("tiles", []):
+		if str(tile.get("name", "")) == tile_name:
+			return str(tile.get("anchor", "top"))
+	return "top"
+
+
+func ui_texture() -> Texture2D:
+	if _ui_tex != null:
+		return _ui_tex
+	var loaded = _load_png(str(ui.get("file", "")))
+	var img = loaded
+	if img == null:
+		img = _painter.paint_ui(ui)
+	_ui_tex = ImageTexture.create_from_image(img)
+	return _ui_tex
+
+
+func ui_rect(item_name: String) -> Rect2:
+	for item in ui.get("items", []):
+		if str(item.get("name", "")) == item_name:
+			return Rect2(float(item["x"]), float(item["y"]), float(item["w"]), float(item["h"]))
+	return Rect2()
+
+
+func ui_atlas(item_name: String) -> AtlasTexture:
+	var atlas = AtlasTexture.new()
+	atlas.atlas = ui_texture()
+	atlas.region = ui_rect(item_name)
+	return atlas
+
+
+func cursor_image(item_name: String) -> Image:
+	var tex = ui_texture()
+	var src: Image = tex.get_image()
+	var rect = ui_rect(item_name)
+	return src.get_region(Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y)))
+
+
+func cursor_hotspot(item_name: String) -> Vector2:
+	var spots: Dictionary = ui.get("hotspots", {})
+	if not spots.has(item_name):
+		return Vector2.ZERO
+	var pair = spots[item_name]
+	return Vector2(float(pair[0]), float(pair[1]))
+
+
+func panel_margin() -> int:
+	return int(ui.get("panel_margin", 8))
+
+
+func _anim_images(spec: Dictionary, anim: String) -> Dictionary:
+	var key = "%s|%s" % [str(spec.get("id", "")), anim]
+	if _sheets.has(key):
+		return _sheets[key]
+	var info: Dictionary = spec["animations"][anim]
+	var color_img = _load_png(str(info.get("file", "")))
+	var mask_img = _load_png(str(info.get("mask", "")))
+	if color_img == null or mask_img == null:
+		var painted = _painter.paint_anims(spec)
+		for anim_name in painted.keys():
+			_sheets["%s|%s" % [str(spec.get("id", "")), str(anim_name)]] = painted[anim_name]
+		if _sheets.has(key):
+			return _sheets[key]
+		color_img = _blank_fallback(spec, anim)
+		mask_img = _blank_fallback(spec, anim)
+	var pair = {"image": color_img, "mask": mask_img}
+	_sheets[key] = pair
+	return pair
+
+
+func _blank_fallback(spec: Dictionary, anim: String) -> Image:
+	var fw = int(spec["frame_size"][0])
+	var fh = int(spec["frame_size"][1])
+	var frames = frame_count(spec, anim)
+	var rows = spec.get("directions", ["s"]).size()
+	var img = Image.create(fw * frames, fh * rows, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.4, 0.3, 0.2, 1))
+	return img
+
+
+func _apply_team(img: Image, mask: Image, team: Color, channel: String) -> Image:
+	var out = img.duplicate()
+	if mask == null:
+		return out
+	var w = mini(out.get_width(), mask.get_width())
+	var h = mini(out.get_height(), mask.get_height())
+	for y in h:
+		for x in w:
+			var sample = mask.get_pixel(x, y)
+			var amount = sample.r
+			if channel == "g":
+				amount = sample.g
+			elif channel == "b":
+				amount = sample.b
+			elif channel == "a":
+				amount = sample.a
+			if amount <= 0.004:
+				continue
+			var base = out.get_pixel(x, y)
+			var mixed = base.lerp(Color(team.r, team.g, team.b, base.a), amount)
+			mixed.a = base.a
+			out.set_pixel(x, y, mixed)
+	return out
+
+
+func _load_dir(path: String) -> Dictionary:
+	var out = {}
+	var dir = DirAccess.open(path)
+	if dir == null:
+		return out
+	for name in dir.get_files():
+		if not str(name).ends_with(".json"):
+			continue
+		var spec = _read_json(path + "/" + str(name))
+		if typeof(spec) != TYPE_DICTIONARY:
+			continue
+		out[str(spec.get("id", name))] = spec
+	return out
+
+
+func _read_json(path: String):
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed
+
+
+func _load_png(path: String) -> Image:
+	if path == "" or not FileAccess.file_exists(path):
+		return null
+	var img = Image.new()
+	var err = img.load(path)
+	if err != OK:
+		return null
+	return img

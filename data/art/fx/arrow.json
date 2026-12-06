@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "projectile",
+  "id": "arrow",
+  "frame_size": [
+    24,
+    24
+  ],
+  "pivot": [
+    12,
+    12
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "idle": {
+      "frames": 2,
+      "fps": 12,
+      "file": "res://art/sheets/fx/arrow.png",
+      "mask": "res://art/sheets/fx/arrow_mask.png"
+    }
+  }
+}

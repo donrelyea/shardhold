@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "kind": "unit",
+  "id": "elf_starweaver",
+  "role": "caster",
+  "faction": "elf",
+  "frame_size": [
+    48,
+    48
+  ],
+  "pivot": [
+    24,
+    44
+  ],
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "fps": 8,
+      "file": "res://art/sheets/units/elf_starweaver_idle.png",
+      "mask": "res://art/sheets/units/elf_starweaver_idle_mask.png"
+    },
+    "walk": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/elf_starweaver_walk.png",
+      "mask": "res://art/sheets/units/elf_starweaver_walk_mask.png"
+    },
+    "attack": {
+      "frames": 4,
+      "fps": 12,
+      "file": "res://art/sheets/units/elf_starweaver_attack.png",
+      "mask": "res://art/sheets/units/elf_starweaver_attack_mask.png"
+    },
+    "death": {
+      "frames": 5,
+      "fps": 8,
+      "file": "res://art/sheets/units/elf_starweaver_death.png",
+      "mask": "res://art/sheets/units/elf_starweaver_death_mask.png"
+    }
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "kind": "building",
+  "id": "human_barracks",
+  "role": "barracks",
+  "faction": "human",
+  "footprint": [
+    3,
+    3
+  ],
+  "frame_size": [
+    112,
+    124
+  ],
+  "pivot": [
+    56,
+    118
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "construct": {
+      "frames": 3,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/human_barracks_construct.png",
+      "mask": "res://art/sheets/buildings/human_barracks_construct_mask.png"
+    },
+    "idle": {
+      "frames": 1,
+      "fps": 1,
+      "file": "res://art/sheets/buildings/human_barracks_idle.png",
+      "mask": "res://art/sheets/buildings/human_barracks_idle_mask.png"
+    },
+    "damaged": {
+      "frames": 2,
+      "fps": 6,
+      "file": "res://art/sheets/buildings/human_barracks_damaged.png",
+      "mask": "res://art/sheets/buildings/human_barracks_damaged_mask.png"
+    }
+  }
+}

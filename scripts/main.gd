@@ -12,6 +12,15 @@ func _ready() -> void:
 		var code = DeterminismTest.new().smoke()
 		get_tree().quit(code)
 		return
+	if args.has("--lan-test"):
+		var code = LanTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--lan-peer"):
+		var peer = LanPeer.new()
+		peer.name = "LanPeer"
+		add_child(peer)
+		return
 	var session = GameSession.new()
 	session.demo_mode = args.has("--demo")
 	session.shots_mode = args.has("--shots")

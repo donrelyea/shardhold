@@ -102,6 +102,14 @@ A unit whose next step is held by a friendly that is still moving keeps its path
 
 The command card is a grid inside a vertical scroll. Column count and button size follow the viewport, the panel stays between the top bar and the bottom edge, and buttons that still do not fit scroll. A build button stays visible when its requirement is unmet. It is disabled, and the tooltip is the requirement text.
 
+## Phase 4 presentation and LAN
+
+Art, audio, and the network session sit outside the tick. `SpriteLib` loads `data/art/**/*.json` and a PNG if one is present, otherwise `ProcArt` fills that same grid. Team color is a mask mix at draw time. `team_r/g/b` on a player is not hashed.
+
+`AudioDirector` owns the Master, Music, SFX, Voice, and UI buses. It watches the world after the tick and never writes back.
+
+`LanSession` is an ENet peer plus a UDP beacon. Local `issue` still enqueues the command, then the session broadcasts that record. A remote command is enqueued as-is, with the sender's tick and sequence. A peer steps only when every other peer has acknowledged far enough that no further command can still arrive for the next tick. The delay starts at 4 and rises with ping. Hashes ride along with those acknowledgements.
+
 ## Still outside the tick
 
 Audio. Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.

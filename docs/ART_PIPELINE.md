@@ -1,0 +1,88 @@
+# Art pipeline
+
+Phase 4 drawing goes through `scripts/render/sprite_lib.gd`. That loader reads a JSON manifest and a PNG sheet. It does not know whether the pixels were painted by `scripts/render/proc_art.gd` or exported from Blender. If the PNG path in the manifest exists, that file is used. If it does not, the procedural painter fills the same rectangle layout in memory so the game still runs.
+
+A later phase can replace every sheet with pre-rendered 3D (Blender or anything else) without changing the renderer. Drop the PNGs at the paths below, or point the manifest at new files.
+
+## Unit sheets
+
+One manifest per unit: `data/art/units/<id>.json`.
+
+Each animation is its own PNG:
+
+- width = frame width × frame count
+- height = frame height × direction count
+- columns are frames, left to right, starting at 0
+- rows are directions, top to bottom
+
+Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character.
+
+Directions, in this order:
+
+| Row | Name | Facing |
+| --- | --- | --- |
+| 0 | s | toward the camera |
+| 1 | sw | |
+| 2 | w | |
+| 3 | nw | |
+| 4 | n | away from the camera |
+| 5 | ne | |
+| 6 | e | |
+| 7 | se | |
+
+Default animations:
+
+| Name | Frames | FPS |
+| --- | --- | --- |
+| idle | 4 | 8 |
+| walk | 6 | 10 |
+| attack | 4 | 12 |
+| death | 5 | 8 |
+
+The background is transparent. Playback uses the `fps` in the manifest, not a number in code.
+
+## Camera for pre-renders
+
+Match the game's top-down 3/4 view, the Warcraft II / StarCraft pitch: about 50 to 60 degrees down from horizontal, looking toward north, so south faces the camera. Use an orthographic camera, or a very long lens, so a unit does not change size as it crosses the frame.
+
+One tile is 32 pixels on the ground. Frame the character so the foot pivot lands on that grid. Keep the same frame size and pivot for every direction and every frame of a unit, including death.
+
+Render all 8 directions as real views. The procedural stand-in mirrors three of them. A pre-render should not. The renderer indexes the row by direction name and does not mirror.
+
+## Team color
+
+Each animation has a sibling mask PNG, same width, height, and grid. `team_color.channel` is `r`. The red channel is the mix: 0 leaves the color pixel unchanged, 255 replaces it with the player color. Green, blue, and alpha on the mask are ignored.
+
+Paint the mask on tabards, shields, banners, pennants, and trim that should follow the player. Do not put it on skin, weapons, or roofs unless that surface is meant to change with the team.
+
+## Buildings
+
+One manifest per building: `data/art/buildings/<id>.json`.
+
+Buildings have a single direction, `s`, the same 3/4 camera. Frame size covers the footprint plus the roof overhang:
+
+- width = footprint width × 32 + 16
+- height = footprint height × 32 + 28
+- pivot is the bottom center of the footprint, near the bottom of the frame (`pivot` in the manifest)
+
+| Animation | Frames | How it is played |
+| --- | --- | --- |
+| construct | 3 | foundation, framed walls, roof going on. The frame comes from build progress, not from fps. |
+| idle | 1 | finished building |
+| damaged | 2 | scorched, then burning, looped while hit points are under 45% |
+
+The team-color mask uses the same red-channel rule, usually on the banner.
+
+## Terrain, projectiles, UI
+
+`data/art/terrain.json` names every cell in `res://art/sheets/terrain.png`: grass variants, dirt, water, shore edges (`shore_n`, `shore_e`, `shore_s`, `shore_w`, and the four corners), trees (anchor `bottom`), gold, stone, rock, and bridge. Trees may be taller than a tile. The anchor says which edge sits on the tile.
+
+`data/art/fx/*.json` is the same sheet layout for projectiles and hit effects (`arrow`, `bolt`, `boulder`, `orb`, `spark`, `blast`).
+
+`data/art/ui.json` names icons, cursors (with a hotspot), and the command-card frame. The frame is a 48×48 image with an 8 pixel border used as a 9-slice.
+
+Replace the PNG and keep the cell names. The view chooses a cell by those names.
+
+## What not to ship
+
+Do not drop in Blizzard art, or any other copyrighted render. Pre-rendered replacements have to be original models. The simulation never reads these files. Swapping a sheet cannot change a hash.
