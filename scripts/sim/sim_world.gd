@@ -34,6 +34,9 @@ class Player:
 	var is_ai: bool = false
 	var omniscient: bool = false
 	var fog = PackedByteArray()
+	var team_r: int = -1
+	var team_g: int = -1
+	var team_b: int = -1
 
 
 var lib: DataLibrary
@@ -73,6 +76,8 @@ var ai_profile: String = "easy"
 var sandbox: bool = false
 var ai_hold: bool = false
 var faction_override: Dictionary = {}
+var open_starts: int = 0
+var net_sink = null
 var easy_ai: EasyAI = EasyAI.new()
 var _repath_budget: int = 0
 var _form_tick: int = -1
@@ -112,7 +117,11 @@ func setup(map_path: String) -> void:
 		return int(a["player"]) < int(b["player"])
 	)
 	for start in starts:
-		if not bool(start.get("enabled", true)):
+		var start_pid = int(start["player"])
+		var enabled = bool(start.get("enabled", true))
+		if open_starts > 0:
+			enabled = start_pid < open_starts
+		if not enabled:
 			continue
 		_spawn_player(start)
 	_init_fog()
@@ -158,6 +167,8 @@ func step() -> void:
 func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y: int, type_name: String, delay: int = -1) -> void:
 	var cmd = SimCommand.new()
 	var d = SimConst.INPUT_DELAY if delay < 0 else delay
+	if delay < 0 and net_sink != null:
+		d = int(net_sink.input_delay)
 	if d < 1:
 		d = 1
 	cmd.tick = tick + d
@@ -175,6 +186,8 @@ func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y:
 	_enqueue(cmd)
 	if recorder != null:
 		recorder.add_command(cmd)
+	if net_sink != null:
+		net_sink.on_local_command(cmd)
 
 
 func install_replay(log: ReplayLog) -> void:
@@ -227,6 +240,14 @@ func hash_state() -> int:
 
 func entity_by_id(id: int):
 	return _by_id.get(id, null)
+
+
+func state_digest() -> String:
+	var lines = PackedStringArray()
+	lines.append("tick=%d hash=%s" % [tick, StateHash.hex(last_hash)])
+	for e in entities:
+		lines.append("%d %s hp=%d x=%d y=%d order=%d alive=%d" % [e.id, e.type_id, e.hp, e.x, e.y, e.order, 1 if e.alive else 0])
+	return "\n".join(lines)
 
 
 func is_walkable(tx: int, ty: int) -> bool:

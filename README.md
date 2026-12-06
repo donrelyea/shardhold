@@ -16,6 +16,10 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 
 ![Forty soldiers opening into lanes after the river bridge](docs/screenshots/formation-choke.png)
 
+![A human base with the painted terrain and buildings](docs/screenshots/phase4-base.png)
+
+![Shieldmen meeting orc infantry](docs/screenshots/phase4-battle.png)
+
 ## Features
 
 - Three races, eleven units each, and the full tier-1 through tier-3 building list. Stats, costs, and the damage matrix are JSON.
@@ -38,14 +42,14 @@ If Godot opens an older copy of the project, close it and import this folder. Tw
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase3b.zip`. You should see a `Shardhold-phase3b` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
+1. Unzip `Shardhold-phase4.zip`. You should see a `Shardhold-phase4` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
 
 macOS may ask you to allow Godot the first time you open it (System Settings → Privacy & Security, or the "Open Anyway" button on the Gatekeeper dialog). After that, the editor and the game window start normally.
 
-This build is a five-faction skirmish. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation. A group move shares one path and spreads across as many lanes as the corridor allows, then closes up only on the narrow tiles. The command card wraps its buttons to the window, and a building you cannot build yet stays on the card, disabled, with a tooltip that names what it needs.
+This build is a five-faction skirmish, with painted sprites, sound, and LAN play on top of the same lockstep. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation. A group move shares one path and spreads across as many lanes as the corridor allows, then closes up only on the narrow tiles. The command card wraps its buttons to the window, and a building you cannot build yet stays on the card, disabled, with a tooltip that names what it needs.
 
 The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
 
@@ -54,6 +58,26 @@ Very Easy gathers with one worker on gold and one on timber, pauses gathering on
 F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. In Sandbox, F6 orders the AI army to attack your base, F7 then a click aims that attack, and F5 tells it to retreat and hold. F10 and F11 place a soldier for you or for the AI. All of these go through the command queue, so a replay that contains them plays them back. They are not match rules.
 
 Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
+
+## LAN
+
+From the front menu, one Mac hosts and the others join. The host picks the map, the seed, and 2 or 4 players (4 only on Crossroads, which has four starts). Each player picks a faction and a color, readies, and the host starts.
+
+Games on the same Wi-Fi show up in the join list. The host broadcasts a UDP beacon on port 24765. The match itself is ENet on UDP port 24766. If the list stays empty, type the host's address. The manual field is the fallback.
+
+macOS may ask to allow incoming connections the first time you host. That prompt is the firewall. Allow Godot, or the other Mac will not see the game.
+
+The match is the same command queue as a skirmish, with a 4-tick delay that grows with the lobby ping (up to 12). The debug panel shows ping and delay. If a packet is late the game pauses on "Waiting for player". If someone leaves, it waits about 15 seconds and then ends. A hash mismatch stops on "Desync detected" and writes both digests under `user://desync/` (`local.txt` and `remote.txt`).
+
+Skirmish against the AI, Sandbox, and replays are unchanged.
+
+## Options and sound
+
+Options has sliders for Master, Music, SFX, Voice, and UI. The effects and the faction barks are synthesized. Put real music in `audio/music/` as `menu.ogg` and `match.ogg`. That folder's README is the drop-in note.
+
+## Art
+
+Sprites are sheets described by JSON manifests. The current pixels are painted in code. A later Blender pass can replace the PNGs without changing the renderer. The camera, directions, frame counts, and the team-color mask are in `docs/ART_PIPELINE.md`. Sources and the license are in `ASSETS.md`.
 
 ## Controls
 

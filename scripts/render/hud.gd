@@ -28,6 +28,7 @@ var bottom_panel: Panel
 var minimap: Control
 var button_key: String = ""
 var _buttons: Array = []
+var portrait: TextureRect
 
 
 func _notification(what: int) -> void:
@@ -59,8 +60,15 @@ func _build() -> void:
 	stone_label = _res_label("Stone 0", Color("b7b1a6"))
 	supply_label = _res_label("Supply 0/160", Color("f3e6c8"))
 	upkeep_label = _res_label("Untaxed", Color("f3e6c8"))
-	for lab in [gold_label, timber_label, stone_label, supply_label, upkeep_label]:
-		row.add_child(lab)
+	row.add_child(_icon("icon_gold"))
+	row.add_child(gold_label)
+	row.add_child(_icon("icon_timber"))
+	row.add_child(timber_label)
+	row.add_child(_icon("icon_stone"))
+	row.add_child(stone_label)
+	row.add_child(_icon("icon_supply"))
+	row.add_child(supply_label)
+	row.add_child(upkeep_label)
 	var spacer = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -84,6 +92,12 @@ func _build() -> void:
 	box.offset_bottom = -6
 	box.add_theme_constant_override("separation", 4)
 	bottom.add_child(box)
+	portrait = TextureRect.new()
+	portrait.custom_minimum_size = Vector2(48, 48)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	box.add_child(portrait)
 	select_label = Label.new()
 	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(select_label)
@@ -168,15 +182,23 @@ func _build() -> void:
 func sync(session) -> void:
 	var sim = session.sim
 	if sim == null or sim.players.is_empty():
+		visible = false
 		return
-	var p = sim.players[0]
+	visible = true
+	var slot = int(session.local_slot)
+	if slot < 0 or slot >= sim.players.size():
+		slot = 0
+	var p = sim.players[slot]
 	gold_label.text = "Gold  %d" % p.gold
 	timber_label.text = "Timber  %d" % p.timber
 	stone_label.text = "Stone  %d" % p.stone
 	supply_label.text = "Supply  %d/%d" % [p.supply, sim.lib.supply_cap]
 	upkeep_label.text = sim.lib.upkeep_label(p.supply)
 	var fps = int(Engine.get_frames_per_second())
-	debug_label.text = "tick  %d\nhash  %s\nfps  %d\nseed  %d\nsupply  %d/%d\n%s" % [
+	var ping = ""
+	if session.lan != null and session.lan.state == "playing":
+		ping = "\nping  %d ms\ndelay  %d" % [session.lan.ping_ms, session.lan.input_delay]
+	debug_label.text = "tick  %d\nhash  %s\nfps  %d\nseed  %d\nsupply  %d/%d\n%s%s" % [
 		sim.tick,
 		StateHash.hex(sim.last_hash),
 		fps,
@@ -184,6 +206,7 @@ func sync(session) -> void:
 		p.supply,
 		sim.lib.supply_cap,
 		sim.lib.upkeep_label(p.supply),
+		ping,
 	]
 	select_label.text = _selection_text(session)
 	status_label.text = _status_text(session)
@@ -198,17 +221,82 @@ func sync(session) -> void:
 	elif session.paused:
 		banner.visible = true
 		banner.text = "PAUSED"
+	elif session.lan != null and session.lan.state == "desync":
+		banner.visible = true
+		banner.text = "DESYNC DETECTED"
+	elif session.lan != null and session.lan.opponent_left:
+		banner.visible = true
+		banner.text = "WAITING FOR PLAYER"
 	elif p.defeated:
 		banner.visible = true
 		banner.text = "DEFEAT"
-	elif sim.players.size() > 1 and sim.players[1].defeated:
+	elif _enemies_defeated(sim, slot):
 		banner.visible = true
 		banner.text = "VICTORY"
 	if session.status_text != "":
 		status_label.text = session.status_text
+	_sync_portrait(session, slot)
 	minimap.sim = sim
 	minimap.session = session
 	minimap.queue_redraw()
+
+
+func _enemies_defeated(sim, slot: int) -> bool:
+	var any = false
+	for other in sim.players:
+		if other.id == slot:
+			continue
+		any = true
+		if not other.defeated:
+			return false
+	return any
+
+
+func _sync_portrait(session, slot: int) -> void:
+	if portrait == null:
+		return
+	var shown = null
+	for id in session.selected:
+		var e = session.sim.entity_by_id(int(id))
+		if e != null and e.alive and e.owner == slot and e.kind == SimEntity.Kind.UNIT:
+			shown = e
+			break
+	if shown == null:
+		portrait.texture = null
+		return
+	var lib = SpriteLib.get_shared()
+	var spec = lib.unit_spec(shown.type_id)
+	if spec.is_empty():
+		return
+	var tex = lib.sheet_texture(spec, "idle", _team_color(session.sim, slot))
+	var atlas = AtlasTexture.new()
+	atlas.atlas = tex
+	var south = lib.direction_index(spec, "s")
+	atlas.region = lib.frame_region(spec, "idle", south, 0)
+	portrait.texture = atlas
+
+
+func _team_color(sim, owner: int) -> Color:
+	if owner < 0 or owner >= sim.players.size():
+		return Color.WHITE
+	var p = sim.players[owner]
+	if int(p.team_r) >= 0:
+		return Color(float(p.team_r) / 255.0, float(p.team_g) / 255.0, float(p.team_b) / 255.0)
+	var faction = sim.lib.faction(p.faction)
+	if faction == null:
+		return Color.WHITE
+	return Color(faction.color_r / 255.0, faction.color_g / 255.0, faction.color_b / 255.0)
+
+
+func _icon(item_name: String) -> TextureRect:
+	var icon = TextureRect.new()
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.texture = SpriteLib.get_shared().ui_atlas(item_name)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 
 func _selection_text(session) -> String:
@@ -369,7 +457,7 @@ func _button_specs(session) -> Array:
 			seen_ability[u.ability] = true
 			specs.append({"kind": "ability", "id": u.ability, "text": str(labels[u.ability]), "enabled": true})
 	if not workers.is_empty():
-		var faction = sim.lib.faction(sim.players[0].faction)
+		var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 		if faction != null:
 			var roles = faction.buildings_by_role.keys()
 			roles.sort()
@@ -397,7 +485,7 @@ func _button_specs(session) -> Array:
 				})
 	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
-		var walk_fac = sim.lib.faction(sim.players[0].faction)
+		var walk_fac = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 		if walk_fac != null and walk_fac.mobile_buildings:
 			specs.append({"kind": "sandbox", "id": "uproot", "text": "Uproot (walk)", "enabled": true})
 	if only != null and only.complete and units.is_empty():
@@ -417,7 +505,7 @@ func _button_specs(session) -> Array:
 					"text": "Train %s  %s" % [u.display_name, cost],
 					"enabled": reason == "",
 				})
-			var faction = sim.lib.faction(sim.players[0].faction)
+			var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 			if faction != null:
 				for role in faction.buildings_by_role.keys():
 					var nid = str(faction.buildings_by_role[role])
@@ -434,7 +522,7 @@ func _button_specs(session) -> Array:
 				var hallish = b.role == "town_hall" or b.role == "keep" or b.role == "citadel"
 				if str(tech.get("building_role", "")) != b.role and not (hallish and str(tech.get("building_role", "")) == "town_hall"):
 					continue
-				if str(tech.get("faction", "")) != sim.players[0].faction:
+				if str(tech.get("faction", "")) != sim.players[int(session.local_slot)].faction:
 					continue
 				specs.append({
 					"kind": "research",
@@ -459,7 +547,7 @@ func _selected_units(session) -> Array:
 	var out: Array = []
 	for id in session.selected:
 		var e = session.sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == 0 and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == int(session.local_slot) and e.kind == SimEntity.Kind.UNIT:
 			out.append(e)
 	return out
 
@@ -481,7 +569,7 @@ func _single_owned_building(session):
 			continue
 		if e.kind == SimEntity.Kind.UNIT:
 			return null
-		if e.kind == SimEntity.Kind.BUILDING and e.owner == 0:
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == int(session.local_slot):
 			found = e
 			count += 1
 	if count == 1:
@@ -585,15 +673,18 @@ func _res_label(text: String, color: Color) -> Label:
 
 func _make_theme() -> Theme:
 	var theme_res = Theme.new()
-	var panel = StyleBoxFlat.new()
-	panel.bg_color = Color("16130f")
-	panel.border_color = Color("8d7344")
-	panel.set_border_width_all(1)
-	panel.content_margin_left = 8
-	panel.content_margin_right = 8
-	panel.content_margin_top = 4
-	panel.content_margin_bottom = 4
-	theme_res.set_stylebox("panel", "Panel", panel)
+	var framed = StyleBoxTexture.new()
+	framed.texture = SpriteLib.get_shared().ui_atlas("panel")
+	var margin = SpriteLib.get_shared().panel_margin()
+	framed.texture_margin_left = margin
+	framed.texture_margin_right = margin
+	framed.texture_margin_top = margin
+	framed.texture_margin_bottom = margin
+	framed.content_margin_left = 8
+	framed.content_margin_right = 8
+	framed.content_margin_top = 4
+	framed.content_margin_bottom = 4
+	theme_res.set_stylebox("panel", "Panel", framed)
 	var normal = _button_box(Color("2a241c"), Color("8d7344"))
 	var hover = _button_box(Color("3a3226"), Color("d4b06a"))
 	var pressed = _button_box(Color("4a3c22"), Color("f0d56a"))
@@ -681,7 +772,7 @@ class Minimap extends Control:
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("10140f"))
-		if sim == null:
+		if sim == null or session == null:
 			return
 		_ensure_bg()
 		if _bg != null:
@@ -690,7 +781,7 @@ class Minimap extends Control:
 		var sy = size.y / float(sim.map_h)
 		for y in sim.map_h:
 			for x in sim.map_w:
-				var seen = sim.fog_at(0, x, y)
+				var seen = sim.fog_at(int(session.local_slot), x, y)
 				if seen == 2:
 					continue
 				var shade = Color(0, 0, 0, 0.45)
@@ -705,16 +796,15 @@ class Minimap extends Control:
 			if e.kind == SimEntity.Kind.UNIT:
 				etx = e.x / SimConst.FP
 				ety = e.y / SimConst.FP
-			var seen_e = sim.fog_at(0, etx, ety)
-			if e.owner != 0 and e.kind == SimEntity.Kind.UNIT and seen_e != 2:
+			var seen_e = sim.fog_at(int(session.local_slot), etx, ety)
+			if e.owner != int(session.local_slot) and e.kind == SimEntity.Kind.UNIT and seen_e != 2:
 				continue
-			if e.owner != 0 and e.kind == SimEntity.Kind.BUILDING and seen_e < 1:
+			if e.owner != int(session.local_slot) and e.kind == SimEntity.Kind.BUILDING and seen_e < 1:
 				continue
-			var col = Color("4076c4")
-			if e.owner == 1:
-				col = Color("b24a2e")
-			elif e.owner < 0:
-				col = Color("e2c15a")
+			var palette = [Color("4076c4"), Color("b24a2e"), Color("2e8c46"), Color("d4b030"), Color("7840a8"), Color("c4702a"), Color("2a96a0"), Color("dcdcdc")]
+			var col = Color("e2c15a")
+			if e.owner >= 0:
+				col = palette[e.owner % palette.size()]
 			var px = float(e.x) / float(SimConst.FP) / float(sim.map_w) * size.x
 			var py = float(e.y) / float(SimConst.FP) / float(sim.map_h) * size.y
 			var s = 3.0

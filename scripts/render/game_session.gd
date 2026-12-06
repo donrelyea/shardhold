@@ -4,8 +4,17 @@ extends Node
 ## Owns one match: fixed-tick sim, view interpolation, and the input router.
 
 const STEP := 1.0 / 20.0
-const PLAYER := 0
 const MAP := "res://data/map_skirmish.json"
+const TEAM_COLORS := [
+	[64, 118, 196],
+	[176, 48, 42],
+	[46, 140, 70],
+	[212, 176, 48],
+	[120, 64, 168],
+	[196, 112, 42],
+	[42, 150, 160],
+	[220, 220, 220],
+]
 
 var demo_mode: bool = false
 var replay_path: String = ""
@@ -53,6 +62,17 @@ var menu_map: OptionButton
 var menu_diff: OptionButton
 var menu_sandbox: CheckBox
 var menu_seed: LineEdit
+var local_slot: int = 0
+var audio: AudioDirector
+var lan: LanSession
+var lan_name: LineEdit
+var lan_ip: LineEdit
+var lan_port: LineEdit
+var lan_map: OptionButton
+var lan_slots: OptionButton
+var lan_seed: LineEdit
+var opt_sliders: Dictionary = {}
+var cursor_mode: String = ""
 
 
 func _ready() -> void:
@@ -113,6 +133,10 @@ func _build_view() -> void:
 	box.draw.connect(_draw_drag.bind(box))
 	layer.add_child(box)
 	box.set_process(true)
+	audio = AudioDirector.new()
+	audio.name = "Audio"
+	audio.session = self
+	add_child(audio)
 
 
 func _draw_drag(c: Control) -> void:
@@ -150,7 +174,7 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 		sim.set_ai_player(0, true)
 	world.sim = sim
 	world.seen_rev = -1
-	_center_on_hall(PLAYER)
+	_center_on_hall(local_slot)
 	_say("Match seed %d." % seed_value)
 
 
@@ -174,14 +198,27 @@ func _start_replay(path: String) -> void:
 	sim.install_replay(log)
 	world.sim = sim
 	world.seen_rev = -1
-	_center_on_hall(PLAYER)
+	_center_on_hall(local_slot)
 	_say("Playing replay (%d ticks)." % log.ticks)
 
 
 func _process(delta: float) -> void:
+	if lan != null:
+		var was = lan.state
+		lan.poll(delta)
+		if was != "playing" and lan.state == "playing" and sim == null:
+			_start_lan_match()
+		if menu_layer != null and (lan.state == "lobby" or lan.state == "joining"):
+			_refresh_lobby_labels()
+	if audio != null:
+		audio.observe(sim)
 	if sim == null:
+		if hud != null:
+			hud.visible = false
+		_update_cursor()
 		return
 	hover_tile = _tile_at(_mouse())
+	_update_cursor()
 	if left_held:
 		drag_to = _mouse()
 		if drag_from.distance_to(drag_to) > 6.0:
@@ -219,20 +256,40 @@ func _advance(delta: float) -> void:
 				center_camera(Vector2(30 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 			else:
 				camera.zoom = Vector2(1.15, 1.15)
-				_center_on_hall(PLAYER)
+				_center_on_hall(local_slot)
 			_capture(sim.tick, sim.tick >= demo_quit)
 		return
 	if playing_replay and sim.tick >= replay_until:
 		replay_done = true
 		paused = true
 		return
+	if lan != null and lan.state == "desync":
+		paused = true
+		_say(lan.status)
+		return
+	if lan != null and lan.state == "ended":
+		paused = true
+		_say(lan.status)
+		return
+	if lan != null and lan.state == "playing" and not lan.ready_to_step():
+		lan.note_wait(delta)
+		var wait = "Waiting for player…"
+		if lan.opponent_left:
+			wait = lan.status
+		_say(wait)
+		return
 	acc += delta
 	var steps = 0
 	while acc >= STEP and steps < 5:
+		if lan != null and lan.state == "playing" and not lan.ready_to_step():
+			lan.note_wait(0.0)
+			break
 		acc -= STEP
 		if demo_mode and not playing_replay:
 			scenario.before(sim)
 		sim.step()
+		if lan != null and lan.state == "playing":
+			lan.after_step()
 		steps += 1
 		if (demo_mode or shots_mode) and _want_shot(sim.tick):
 			if shots_mode and sim.tick >= 5000:
@@ -240,10 +297,10 @@ func _advance(delta: float) -> void:
 				_center_on_action()
 			elif shots_mode and sim.tick >= 4000:
 				camera.zoom = Vector2(0.9, 0.9)
-				_center_on_hall(PLAYER)
+				_center_on_hall(local_slot)
 			elif shots_mode:
 				camera.zoom = Vector2(1.15, 1.15)
-				_center_on_hall(PLAYER)
+				_center_on_hall(local_slot)
 			_capture(sim.tick, sim.tick >= demo_quit)
 			return
 		if playing_replay and sim.tick >= replay_until:
@@ -330,7 +387,7 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 		_start_match(seed_value + 1, true)
 		return
 	if key == KEY_F4 and sim != null and not playing_replay:
-		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, 0, 0, "reveal")
+		sim.issue(local_slot, SimCommand.Type.DEBUG, [], 0, 0, 0, "reveal")
 		_say("Dev: granted 5000 of each resource and revealed the map.")
 		return
 	if key == KEY_F5 and sim != null and not playing_replay and sim.sandbox:
@@ -363,7 +420,7 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 		_order_stop()
 		return
 	if key == KEY_B:
-		var faction = sim.lib.faction(sim.players[PLAYER].faction)
+		var faction = sim.lib.faction(sim.players[local_slot].faction)
 		if faction != null:
 			_arm_build(faction.barracks)
 		return
@@ -406,7 +463,7 @@ func _left_up(pos: Vector2, shift: bool) -> void:
 		return
 	if arming == "ai_attack" and not moved:
 		var atk = _tile_at(pos)
-		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, atk.x, atk.y, "ai_attack")
+		sim.issue(local_slot, SimCommand.Type.DEBUG, [], 0, atk.x, atk.y, "ai_attack")
 		arming = ""
 		_say("AI attack wave ordered.")
 		return
@@ -427,7 +484,7 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 		var hall = _single_building()
 		if hall != null:
 			var tile = _tile_at(pos)
-			sim.issue(PLAYER, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
+			sim.issue(local_slot, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
 			_say("The grove pulls up its roots.")
 		arming = ""
 		return
@@ -459,7 +516,7 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 	var rect = Rect2(wa, wb - wa).abs()
 	var ids: Array = []
 	for e in sim.entities:
-		if not e.alive or e.owner != PLAYER or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.owner != local_slot or e.kind != SimEntity.Kind.UNIT:
 			continue
 		var px = float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
 		var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
@@ -482,12 +539,12 @@ func _order_context(pos: Vector2, ctrl: bool = false) -> void:
 	if units.is_empty():
 		var hall = _single_building()
 		if hall != null:
-			var fac = sim.lib.faction(sim.players[PLAYER].faction)
+			var fac = sim.lib.faction(sim.players[local_slot].faction)
 			if fac != null and fac.mobile_buildings and ctrl:
-				sim.issue(PLAYER, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
+				sim.issue(local_slot, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
 				_say("The grove pulls up its roots.")
 			else:
-				sim.issue(PLAYER, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
+				sim.issue(local_slot, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
 				_say("Rally set.")
 		return
 	var picked = _pick(world)
@@ -498,24 +555,24 @@ func _order_context(pos: Vector2, ctrl: bool = false) -> void:
 			var others = _selected_not_role("worker")
 			if not workers.is_empty():
 				var res = sim.lib.resource(e.resource_type)
-				sim.issue(PLAYER, SimCommand.Type.GATHER, workers, e.id, 0, 0, "")
+				sim.issue(local_slot, SimCommand.Type.GATHER, workers, e.id, 0, 0, "")
 			if not others.is_empty():
-				sim.issue(PLAYER, SimCommand.Type.MOVE, others, 0, tile.x, tile.y, "")
+				sim.issue(local_slot, SimCommand.Type.MOVE, others, 0, tile.x, tile.y, "")
 			return
-		if e.kind == SimEntity.Kind.BUILDING and e.owner == PLAYER and e.complete and e.hp < e.hp_max:
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and e.complete and e.hp < e.hp_max:
 			var fixers = _selected_role("worker")
 			if not fixers.is_empty():
-				sim.issue(PLAYER, SimCommand.Type.REPAIR, fixers, e.id, 0, 0, "")
+				sim.issue(local_slot, SimCommand.Type.REPAIR, fixers, e.id, 0, 0, "")
 				return
-		if e.kind == SimEntity.Kind.BUILDING and e.owner == PLAYER and not e.complete:
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and not e.complete:
 			var builders = _selected_role("worker")
 			if not builders.is_empty():
-				sim.issue(PLAYER, SimCommand.Type.BUILD, builders, e.id, 0, 0, "")
+				sim.issue(local_slot, SimCommand.Type.BUILD, builders, e.id, 0, 0, "")
 				return
-		if e.owner >= 0 and e.owner != PLAYER and e.kind != SimEntity.Kind.RESOURCE:
-			sim.issue(PLAYER, SimCommand.Type.ATTACK, units, e.id, 0, 0, "")
+		if e.owner >= 0 and e.owner != local_slot and e.kind != SimEntity.Kind.RESOURCE:
+			sim.issue(local_slot, SimCommand.Type.ATTACK, units, e.id, 0, 0, "")
 			return
-	sim.issue(PLAYER, SimCommand.Type.MOVE, units, 0, tile.x, tile.y, "")
+	sim.issue(local_slot, SimCommand.Type.MOVE, units, 0, tile.x, tile.y, "")
 
 
 func _order_attack_move(pos: Vector2) -> void:
@@ -525,7 +582,7 @@ func _order_attack_move(pos: Vector2) -> void:
 		arming = ""
 		return
 	var tile = _tile_at(pos)
-	sim.issue(PLAYER, SimCommand.Type.ATTACK_MOVE, units, 0, tile.x, tile.y, "")
+	sim.issue(local_slot, SimCommand.Type.ATTACK_MOVE, units, 0, tile.x, tile.y, "")
 	arming = ""
 
 
@@ -535,14 +592,14 @@ func _order_build(pos: Vector2) -> void:
 		_say("Select a worker to build.")
 		return
 	var tile = _tile_at(pos)
-	if not sim.can_place(PLAYER, build_type, tile.x, tile.y):
+	if not sim.can_place(local_slot, build_type, tile.x, tile.y):
 		_say("Can't build there.")
 		return
-	if not sim.can_afford_building(PLAYER, build_type):
+	if not sim.can_afford_building(local_slot, build_type):
 		_say("Not enough resources.")
 		return
 	workers.sort()
-	sim.issue(PLAYER, SimCommand.Type.BUILD, [workers[0]], 0, tile.x, tile.y, build_type)
+	sim.issue(local_slot, SimCommand.Type.BUILD, [workers[0]], 0, tile.x, tile.y, build_type)
 	arming = ""
 	_say("Building.")
 
@@ -553,7 +610,7 @@ func _order_stop() -> void:
 	var units = _selected_unit_ids()
 	if units.is_empty():
 		return
-	sim.issue(PLAYER, SimCommand.Type.STOP, units, 0, 0, 0, "")
+	sim.issue(local_slot, SimCommand.Type.STOP, units, 0, 0, 0, "")
 
 
 func _order_train(unit_id: String) -> void:
@@ -566,7 +623,7 @@ func _order_train(unit_id: String) -> void:
 	if reason != "":
 		_say(reason)
 		return
-	sim.issue(PLAYER, SimCommand.Type.TRAIN, [building.id], 0, 0, 0, unit_id)
+	sim.issue(local_slot, SimCommand.Type.TRAIN, [building.id], 0, 0, 0, unit_id)
 
 
 func _hotkey_train(index: int) -> void:
@@ -602,7 +659,7 @@ func _recall_group(slot: int, additive: bool) -> void:
 	var kept: Array = []
 	for id in groups[slot]:
 		var e = sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == PLAYER:
+		if e != null and e.alive and e.owner == local_slot:
 			kept.append(int(id))
 	groups[slot] = kept
 	if kept.is_empty():
@@ -716,7 +773,7 @@ func _center_on_crowd() -> void:
 			best_x = ax / n
 			best_y = ay / n
 	if best_n == 0:
-		_center_on_hall(PLAYER)
+		_center_on_hall(local_slot)
 		return
 	center_camera(Vector2(best_x, best_y))
 
@@ -728,7 +785,7 @@ func _center_on_siege() -> void:
 			var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
 			center_camera(Vector2(px, py))
 			return
-	_center_on_base(PLAYER)
+	_center_on_base(local_slot)
 
 
 func _center_on_base(player: int) -> void:
@@ -778,7 +835,7 @@ func _center_on_action() -> void:
 	var accy = 0.0
 	var n = 0
 	for e in sim.entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != PLAYER:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != local_slot:
 			continue
 		if e.role == "worker":
 			continue
@@ -786,7 +843,7 @@ func _center_on_action() -> void:
 		accy += float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
 		n += 1
 	if n == 0:
-		_center_on_hall(PLAYER)
+		_center_on_hall(local_slot)
 		return
 	center_camera(Vector2(accx / n, accy / n))
 
@@ -856,7 +913,7 @@ func _selected_unit_ids() -> Array:
 	var ids: Array = []
 	for id in selected:
 		var e = sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == PLAYER and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT:
 			ids.append(e.id)
 	return ids
 
@@ -884,7 +941,7 @@ func _single_building():
 	var n = 0
 	for id in selected:
 		var e = sim.entity_by_id(int(id))
-		if e == null or not e.alive or e.owner != PLAYER:
+		if e == null or not e.alive or e.owner != local_slot:
 			continue
 		if e.kind == SimEntity.Kind.UNIT:
 			return null
@@ -911,6 +968,26 @@ func _prune_selection() -> void:
 
 
 func _open_menu() -> void:
+	_close_menu()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "Front"
+	add_child(menu_layer)
+	var panel = _menu_panel(240)
+	var box = _menu_box(panel)
+	var title = Label.new()
+	title.text = "Shardhold"
+	title.add_theme_font_size_override("font_size", 28)
+	box.add_child(title)
+	box.add_child(_menu_label("A skirmish against the AI, or a game on this network."))
+	_menu_button(box, "Skirmish", _open_skirmish)
+	_menu_button(box, "Host LAN game", _open_lan_host)
+	_menu_button(box, "Join LAN game", _open_lan_join)
+	_menu_button(box, "Options", _open_options)
+
+
+func _open_skirmish() -> void:
+	_close_menu()
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	add_child(menu_layer)
@@ -984,12 +1061,429 @@ func _open_menu() -> void:
 	start.focus_mode = Control.FOCUS_NONE
 	start.pressed.connect(_begin_from_menu)
 	box.add_child(start)
+	_menu_button(box, "Back", _open_menu)
 
 
 func _menu_label(text: String) -> Label:
 	var lab = Label.new()
 	lab.text = text
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return lab
+
+
+func _close_menu() -> void:
+	if menu_layer != null:
+		menu_layer.queue_free()
+		menu_layer = null
+
+
+func _menu_panel(half_h: float) -> Panel:
+	var panel = Panel.new()
+	panel.name = "Panel"
+	panel.set_anchor(SIDE_LEFT, 0.5, false)
+	panel.set_anchor(SIDE_RIGHT, 0.5, false)
+	panel.set_anchor(SIDE_TOP, 0.5, false)
+	panel.set_anchor(SIDE_BOTTOM, 0.5, false)
+	panel.offset_left = -300
+	panel.offset_right = 300
+	panel.offset_top = -half_h
+	panel.offset_bottom = half_h
+	var frame = StyleBoxFlat.new()
+	frame.bg_color = Color("16130f")
+	frame.border_color = Color("8d7344")
+	frame.set_border_width_all(2)
+	frame.content_margin_left = 8
+	frame.content_margin_right = 8
+	frame.content_margin_top = 6
+	frame.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", frame)
+	menu_layer.add_child(panel)
+	return panel
+
+
+func _menu_box(panel: Panel) -> VBoxContainer:
+	var box = VBoxContainer.new()
+	box.name = "Box"
+	box.set_anchor(SIDE_LEFT, 0.0, false)
+	box.set_anchor(SIDE_RIGHT, 1.0, false)
+	box.set_anchor(SIDE_TOP, 0.0, false)
+	box.set_anchor(SIDE_BOTTOM, 1.0, false)
+	box.offset_left = 18
+	box.offset_right = -18
+	box.offset_top = 16
+	box.offset_bottom = -16
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+	return box
+
+
+func _menu_button(box: VBoxContainer, text: String, callback: Callable) -> Button:
+	var button = Button.new()
+	button.text = text
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(callback)
+	box.add_child(button)
+	return button
+
+
+func _faction_button() -> OptionButton:
+	var pick = OptionButton.new()
+	pick.add_item("Humans", 0)
+	pick.add_item("Orcs", 1)
+	pick.add_item("Elves", 2)
+	pick.add_item("Dwarves", 3)
+	pick.add_item("Goblins", 4)
+	pick.focus_mode = Control.FOCUS_NONE
+	return pick
+
+
+func _color_button() -> OptionButton:
+	var pick = OptionButton.new()
+	var names = ["Blue", "Red", "Green", "Gold", "Purple", "Orange", "Teal", "White"]
+	for i in names.size():
+		pick.add_item(names[i], i)
+	pick.focus_mode = Control.FOCUS_NONE
+	return pick
+
+
+func _open_options() -> void:
+	_close_menu()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "Options"
+	add_child(menu_layer)
+	var box = _menu_box(_menu_panel(260))
+	var title = Label.new()
+	title.text = "Options"
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	box.add_child(_menu_label("Volumes. Music in audio/music/ replaces the placeholder beds."))
+	opt_sliders.clear()
+	for bus_name in ["Master", "Music", "SFX", "Voice", "UI"]:
+		box.add_child(_menu_label(bus_name))
+		var slider = HSlider.new()
+		slider.min_value = 0
+		slider.max_value = 100
+		slider.step = 1
+		var current = 80.0
+		if audio != null:
+			current = audio.bus_linear(bus_name) * 100.0
+		slider.value = current
+		slider.focus_mode = Control.FOCUS_NONE
+		var captured = bus_name
+		slider.value_changed.connect(func(v):
+			if audio != null:
+				audio.set_bus_linear(captured, float(v) / 100.0)
+		)
+		box.add_child(slider)
+		opt_sliders[bus_name] = slider
+	_menu_button(box, "Back", _open_menu)
+
+
+func _open_lan_host() -> void:
+	_close_menu()
+	if lan != null:
+		lan.close()
+	lan = LanSession.new()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "LanHost"
+	add_child(menu_layer)
+	var box = _menu_box(_menu_panel(280))
+	var title = Label.new()
+	title.text = "Host a LAN game"
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	box.add_child(_menu_label("Name"))
+	lan_name = LineEdit.new()
+	lan_name.text = "Gatehouse"
+	lan_name.focus_mode = Control.FOCUS_ALL
+	box.add_child(lan_name)
+	box.add_child(_menu_label("Map"))
+	lan_map = OptionButton.new()
+	lan_map.add_item("River skirmish", 0)
+	lan_map.add_item("Crossroads", 1)
+	lan_map.focus_mode = Control.FOCUS_NONE
+	box.add_child(lan_map)
+	box.add_child(_menu_label("Players"))
+	lan_slots = OptionButton.new()
+	lan_slots.add_item("2 players", 2)
+	lan_slots.add_item("4 players (Crossroads)", 4)
+	lan_slots.focus_mode = Control.FOCUS_NONE
+	box.add_child(lan_slots)
+	box.add_child(_menu_label("Your faction"))
+	menu_race = _faction_button()
+	box.add_child(menu_race)
+	box.add_child(_menu_label("Seed"))
+	lan_seed = LineEdit.new()
+	lan_seed.text = "12345"
+	lan_seed.focus_mode = Control.FOCUS_ALL
+	box.add_child(lan_seed)
+	_menu_button(box, "Host", _confirm_host)
+	_menu_button(box, "Back", _open_menu)
+
+
+func _confirm_host() -> void:
+	var players = 2
+	if lan_slots != null and lan_slots.selected == 1:
+		players = 4
+	var path = MAP
+	var label = "River skirmish"
+	if lan_map != null and lan_map.selected == 1:
+		path = "res://data/map_crossroads.json"
+		label = "Crossroads"
+	if players > 2 and lan_map.selected == 0:
+		_say("Four players need the Crossroads map.")
+		return
+	var parsed = int(lan_seed.text) if lan_seed != null else 12345
+	if parsed == 0 and (lan_seed == null or lan_seed.text != "0"):
+		parsed = 12345
+	var who = lan_name.text if lan_name != null else "Host"
+	if not lan.host_lobby(who, label, path, parsed, players):
+		_say(lan.status)
+		return
+	lan.pick_faction = _faction_choice(menu_race.selected if menu_race != null else 0)
+	lan.set_pick(lan.pick_faction, 0, true)
+	_show_lobby()
+
+
+func _open_lan_join() -> void:
+	_close_menu()
+	if lan != null and lan.state == "idle":
+		lan.close()
+		lan = null
+	if lan == null:
+		lan = LanSession.new()
+	lan.listen_for_games()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "LanJoin"
+	add_child(menu_layer)
+	var box = _menu_box(_menu_panel(300))
+	var title = Label.new()
+	title.text = "Join a LAN game"
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	var found = Label.new()
+	found.name = "Found"
+	found.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	found.text = "Looking for games on this network…"
+	box.add_child(found)
+	var list = VBoxContainer.new()
+	list.name = "Games"
+	box.add_child(list)
+	box.add_child(_menu_label("Or enter an address"))
+	lan_ip = LineEdit.new()
+	lan_ip.placeholder_text = "192.168.1.20"
+	lan_ip.focus_mode = Control.FOCUS_ALL
+	box.add_child(lan_ip)
+	lan_port = LineEdit.new()
+	lan_port.text = "24766"
+	lan_port.focus_mode = Control.FOCUS_ALL
+	box.add_child(lan_port)
+	_menu_button(box, "Join address", _confirm_join_manual)
+	_menu_button(box, "Back", _open_menu)
+
+
+func _confirm_join_manual() -> void:
+	var ip = lan_ip.text.strip_edges() if lan_ip != null else ""
+	var port = int(lan_port.text) if lan_port != null else LanSession.DEFAULT_PORT
+	if ip == "":
+		_say("Enter an IP address.")
+		return
+	if not lan.join_game(ip, port):
+		_say(lan.status)
+		return
+	_show_lobby()
+
+
+func _join_found(ip: String, port: int) -> void:
+	if not lan.join_game(ip, port):
+		_say(lan.status)
+		return
+	_show_lobby()
+
+
+func _refresh_lobby_labels() -> void:
+	if lan == null or menu_layer == null:
+		return
+	if menu_layer.name == "LanJoin":
+		var found = menu_layer.find_child("Found", true, false)
+		var list = menu_layer.find_child("Games", true, false)
+		if found != null:
+			found.text = "No games yet. You can still type an IP." if lan.games.is_empty() else "Games on this network:"
+		if list != null:
+			for child in list.get_children():
+				child.queue_free()
+			for ip in lan.games.keys():
+				var info = lan.games[ip]
+				var label = "%s  %s  %d/%d" % [info["name"], info["map"], info["players"], info["max"]]
+				var button = Button.new()
+				button.text = label
+				button.focus_mode = Control.FOCUS_NONE
+				var addr = str(info["ip"])
+				var port = int(info["port"])
+				button.pressed.connect(func():
+					_join_found(addr, port)
+				)
+				list.add_child(button)
+		return
+	if menu_layer.name != "Lobby":
+		return
+	var status = menu_layer.find_child("Status", true, false)
+	if status != null:
+		var ping = ""
+		if lan.ping_ms > 0:
+			ping = "  Ping %d ms." % lan.ping_ms
+		status.text = lan.status + ping
+
+
+func _show_lobby() -> void:
+	_close_menu()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "Lobby"
+	add_child(menu_layer)
+	var box = _menu_box(_menu_panel(300))
+	var title = Label.new()
+	title.text = "LAN lobby"
+	title.add_theme_font_size_override("font_size", 22)
+	box.add_child(title)
+	var status = Label.new()
+	status.name = "Status"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.text = lan.status if lan != null else ""
+	box.add_child(status)
+	box.add_child(_menu_label("Map %s. Seed %d. Delay is chosen from ping when the host starts." % [lan.map_label, lan.seed_value]))
+	for row in lan.slots:
+		var line = "Player %d  %s" % [int(row.get("slot", 0)) + 1, str(row.get("name", ""))]
+		box.add_child(_menu_label(line))
+	box.add_child(_menu_label("Your faction and color"))
+	menu_race = _faction_button()
+	if lan != null:
+		menu_race.select(_faction_index(lan.pick_faction))
+	box.add_child(menu_race)
+	var colors = _color_button()
+	colors.select(lan.pick_color if lan != null else 0)
+	box.add_child(colors)
+	var ready = CheckBox.new()
+	ready.text = "Ready"
+	ready.button_pressed = lan.pick_ready if lan != null else false
+	ready.focus_mode = Control.FOCUS_NONE
+	box.add_child(ready)
+	var push = func():
+		if lan == null:
+			return
+		lan.set_pick(_faction_choice(menu_race.selected), colors.selected, ready.button_pressed)
+	menu_race.item_selected.connect(func(_i): push.call())
+	colors.item_selected.connect(func(_i): push.call())
+	ready.toggled.connect(func(_v): push.call())
+	if lan != null and lan.is_host:
+		_menu_button(box, "Start match", _host_press_start)
+	_menu_button(box, "Leave", _leave_lan)
+
+
+func _host_press_start() -> void:
+	if lan == null:
+		return
+	lan.host_start()
+	if lan.state == "playing":
+		_start_lan_match()
+
+
+func _leave_lan() -> void:
+	if lan != null:
+		lan._send({"k": "bye"})
+		lan.close()
+		lan = null
+	local_slot = 0
+	_open_menu()
+
+
+func _start_lan_match() -> void:
+	if lan == null or sim != null:
+		return
+	_close_menu()
+	local_slot = lan.slot
+	seed_value = lan.seed_value
+	match_map = lan.map_path
+	playing_replay = false
+	paused = false
+	acc = 0.0
+	selected.clear()
+	var lib = DataLibrary.load_default()
+	sim = SimWorld.new(lib, seed_value)
+	sim.ai_enabled = false
+	sim.open_starts = lan.max_players
+	var factions = lan.config_factions()
+	for key in factions.keys():
+		sim.faction_override[int(key)] = str(factions[key])
+	sim.recorder = ReplayLog.new(seed_value, match_map.get_file().get_basename())
+	sim.setup(match_map)
+	var colors = lan.config_colors()
+	for key in colors.keys():
+		var idx = int(colors[key]) % TEAM_COLORS.size()
+		var rgb = TEAM_COLORS[idx]
+		var pid = int(key)
+		if pid >= 0 and pid < sim.players.size():
+			sim.players[pid].team_r = int(rgb[0])
+			sim.players[pid].team_g = int(rgb[1])
+			sim.players[pid].team_b = int(rgb[2])
+	lan.attach(sim)
+	world.sim = sim
+	world.seen_rev = -1
+	_center_on_hall(local_slot)
+	_say("LAN match. Input delay %d. Ping %d ms." % [lan.input_delay, lan.ping_ms])
+
+
+func _faction_index(faction_id: String) -> int:
+	if faction_id == "orc":
+		return 1
+	if faction_id == "elf":
+		return 2
+	if faction_id == "dwarf":
+		return 3
+	if faction_id == "goblin":
+		return 4
+	return 0
+
+
+func _update_cursor() -> void:
+	if sprites_ready() == false:
+		return
+	var mode = "cursor_pointer"
+	if sim != null and not selected.is_empty() and arming == "":
+		var hit = _entity_at(hover_tile) if hover_tile != Vector2i(-99999, -99999) else null
+		if hit != null and hit.kind == SimEntity.Kind.RESOURCE:
+			mode = "cursor_gather"
+		elif hit != null and hit.owner >= 0 and hit.owner != local_slot:
+			mode = "cursor_attack"
+		else:
+			mode = "cursor_move"
+	if mode == cursor_mode:
+		return
+	cursor_mode = mode
+	var lib = SpriteLib.get_shared()
+	var tex = ImageTexture.create_from_image(lib.cursor_image(mode))
+	Input.set_custom_mouse_cursor(tex, Input.CURSOR_ARROW, lib.cursor_hotspot(mode))
+
+
+func sprites_ready() -> bool:
+	return SpriteLib.shared != null or true
+
+
+func _entity_at(tile: Vector2i):
+	if sim == null:
+		return null
+	for e in sim.entities:
+		if not e.alive:
+			continue
+		if e.kind == SimEntity.Kind.UNIT:
+			if e.x / SimConst.FP == tile.x and e.y / SimConst.FP == tile.y:
+				return e
+		elif tile.x >= e.tile_x and tile.y >= e.tile_y and tile.x < e.tile_x + e.fw and tile.y < e.tile_y + e.fh:
+			return e
+	return null
 
 
 func _faction_choice(which: int) -> String:
@@ -1020,24 +1514,87 @@ func _begin_from_menu() -> void:
 
 
 func _capture_menu_then_match() -> void:
+	shots_mode = false
 	await RenderingServer.frame_post_draw
 	await get_tree().process_frame
-	var img = get_viewport().get_texture().get_image()
-	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-shots")
-	img.save_png("/tmp/shardhold-shots/menu.png")
-	img.save_png("/opt/cursor/artifacts/shardhold-menu.png")
-	print("SHOT menu")
+	_open_options()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-options")
+	if lan != null:
+		lan.close()
+	lan = LanSession.new()
+	lan.player_name = "Don"
+	lan.host_lobby("Don's gate", "River skirmish", MAP, 12345, 2)
+	lan.pick_faction = "human"
+	lan.set_pick("human", 0, true)
+	_show_lobby()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-lan-lobby")
+	lan.close()
+	lan = null
+	_close_menu()
 	both_ai = false
-	demo_quit = 420
 	ai_profile = "easy"
 	sandbox_mode = false
 	p1_faction = "human"
 	p2_faction = "orc"
-	match_map = "res://data/map_skirmish.json"
-	if menu_layer != null:
-		menu_layer.hide()
+	match_map = MAP
 	_start_match(12345, false)
-	_seed_showcase()
+	_seed_base_shot()
+	for i in 8:
+		sim.step()
+	camera.zoom = Vector2(1.15, 1.15)
+	_center_on_hall(0)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-base")
+	_seed_battle_shot()
+	for i in 90:
+		sim.step()
+	camera.zoom = Vector2(1.35, 1.35)
+	center_camera(Vector2(24 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-battle")
+	get_tree().quit(0)
+
+
+func _save_named(stem: String) -> void:
+	var img = get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-shots")
+	var path = "/tmp/shardhold-shots/%s.png" % stem
+	img.save_png(path)
+	if DirAccess.dir_exists_absolute("/opt/cursor/artifacts"):
+		img.save_png("/opt/cursor/artifacts/%s.png" % stem)
+	print("SHOT ", path)
+
+
+func _seed_base_shot() -> void:
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	sim.debug_spawn_building(0, "human_farm", 12, 46)
+	sim.debug_spawn_building(0, "human_barracks", 12, 50)
+	sim.debug_spawn_building(0, "human_blacksmith", 16, 46)
+	sim.debug_spawn_building(0, "human_watchtower", 11, 44)
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			selected = [e.id]
+			break
+
+
+func _seed_battle_shot() -> void:
+	var ours: Array = []
+	for i in 8:
+		var u = sim.debug_spawn(0, "human_shieldman", 20 + (i % 4), 28 + i / 4)
+		if u != null:
+			ours.append(u.id)
+		var foe = sim.debug_spawn(1, "orc_ravager", 26 + (i % 4), 28 + i / 4)
+		if foe != null:
+			foe.hp = 80
+	if not ours.is_empty():
+		sim.issue(0, SimCommand.Type.ATTACK_MOVE, ours, 0, 27, 30, "", 1)
 
 
 func _seed_showcase() -> void:
@@ -1069,24 +1626,24 @@ func _order_upgrade(type_id: String) -> void:
 	var building = _single_building()
 	if building == null:
 		return
-	sim.issue(PLAYER, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
+	sim.issue(local_slot, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
 
 
 func _sandbox_action(action: String) -> void:
 	if sim == null or playing_replay:
 		return
 	if action == "attack":
-		var hall = sim.town_hall(PLAYER)
+		var hall = sim.town_hall(local_slot)
 		if hall == null:
 			_say("No hall to attack.")
 			return
-		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, hall.tile_x + 1, hall.tile_y + 1, "ai_attack")
+		sim.issue(local_slot, SimCommand.Type.DEBUG, [], 0, hall.tile_x + 1, hall.tile_y + 1, "ai_attack")
 		_say("AI attack wave ordered on your base.")
 	elif action == "attack_point":
 		arming = "ai_attack"
 		_say("Click the map. The AI army will attack that point.")
 	elif action == "hold":
-		sim.issue(PLAYER, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_hold")
+		sim.issue(local_slot, SimCommand.Type.DEBUG, [], 0, 0, 0, "ai_hold")
 		_say("AI released." if sim.ai_hold else "AI retreating to its hall.")
 	elif action == "spawn_ally":
 		arming = "spawn_ally"
@@ -1112,7 +1669,7 @@ func _spawn_at(tile: Vector2i, owner: int) -> void:
 	var faction = sim.lib.faction(sim.players[owner].faction)
 	if faction == null or faction.melee == "":
 		return
-	sim.issue(PLAYER, SimCommand.Type.DEBUG, [], owner, tile.x, tile.y, "spawn:" + faction.melee)
+	sim.issue(local_slot, SimCommand.Type.DEBUG, [], owner, tile.x, tile.y, "spawn:" + faction.melee)
 	_say("Spawn ordered.")
 
 
@@ -1120,11 +1677,11 @@ func _order_ability(ability_id: String) -> void:
 	if sim == null or selected.is_empty():
 		return
 	var tile = hover_tile
-	sim.issue(PLAYER, SimCommand.Type.ABILITY, selected, 0, tile.x, tile.y, ability_id)
+	sim.issue(local_slot, SimCommand.Type.ABILITY, selected, 0, tile.x, tile.y, ability_id)
 
 
 func _order_research(tech_id: String) -> void:
 	var building = _single_building()
 	if building == null:
 		return
-	sim.issue(PLAYER, SimCommand.Type.RESEARCH, [building.id], 0, 0, 0, tech_id)
+	sim.issue(local_slot, SimCommand.Type.RESEARCH, [building.id], 0, 0, 0, tech_id)

@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "kind": "unit",
+  "id": "human_cleric",
+  "role": "healer",
+  "faction": "human",
+  "frame_size": [
+    48,
+    48
+  ],
+  "pivot": [
+    24,
+    44
+  ],
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "fps": 8,
+      "file": "res://art/sheets/units/human_cleric_idle.png",
+      "mask": "res://art/sheets/units/human_cleric_idle_mask.png"
+    },
+    "walk": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/human_cleric_walk.png",
+      "mask": "res://art/sheets/units/human_cleric_walk_mask.png"
+    },
+    "attack": {
+      "frames": 4,
+      "fps": 12,
+      "file": "res://art/sheets/units/human_cleric_attack.png",
+      "mask": "res://art/sheets/units/human_cleric_attack_mask.png"
+    },
+    "death": {
+      "frames": 5,
+      "fps": 8,
+      "file": "res://art/sheets/units/human_cleric_death.png",
+      "mask": "res://art/sheets/units/human_cleric_death_mask.png"
+    }
+  }
+}

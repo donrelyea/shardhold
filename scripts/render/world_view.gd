@@ -1,21 +1,33 @@
 class_name WorldView
 extends Node2D
 
-## Draws the map and entities. Positions are interpolated; nothing here is simulated.
+## Draws the map and entities from SpriteLib. Positions are interpolated.
+## Nothing here is simulated, and no pixel path is special-cased by faction.
 
 var sim: SimWorld
 var session = null
 var terrain_tex: ImageTexture
 var seen_rev: int = -1
-var _sprites: Dictionary = {}
+var sprites: SpriteLib
+var _facing: Dictionary = {}
+var _known: Dictionary = {}
+var _fx: Array = []
+
+
+func _ready() -> void:
+	sprites = SpriteLib.get_shared()
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _process(_delta: float) -> void:
 	if sim == null:
 		return
+	if sprites == null:
+		sprites = SpriteLib.get_shared()
 	if seen_rev != sim.terrain_rev:
 		_rebuild_terrain()
 		seen_rev = sim.terrain_rev
+	_track_fx(_delta)
 	queue_redraw()
 
 
@@ -23,42 +35,123 @@ func _rebuild_terrain() -> void:
 	var w = sim.map_w * SimConst.TILE_PX
 	var h = sim.map_h * SimConst.TILE_PX
 	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var sheet = sprites.terrain_texture().get_image()
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var tile: int = sim.terrain[y * sim.map_w + x]
-			var col = _terrain_color(tile, x, y)
-			img.fill_rect(Rect2i(x * SimConst.TILE_PX, y * SimConst.TILE_PX, SimConst.TILE_PX, SimConst.TILE_PX), col)
+			var name = _ground_name(tile, x, y)
+			_blit_tile(img, sheet, name, x, y)
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var tile: int = sim.terrain[y * sim.map_w + x]
+			if tile == SimConst.TILE_WATER or tile == SimConst.TILE_ROCK:
+				continue
+			_blit_shores(img, sheet, x, y)
+			if _is_bridge(x, y):
+				_blit_tile(img, sheet, "bridge", x, y)
 			if tile == SimConst.TILE_TREE:
-				img.fill_rect(Rect2i(x * SimConst.TILE_PX + 13, y * SimConst.TILE_PX + 18, 6, 8), Color("3a2814"))
-			elif tile == SimConst.TILE_GOLD:
-				img.fill_rect(Rect2i(x * SimConst.TILE_PX + 7, y * SimConst.TILE_PX + 7, 18, 18), Color("f2d56a"))
-			var edge = col.darkened(0.18)
-			img.fill_rect(Rect2i(x * SimConst.TILE_PX, y * SimConst.TILE_PX, SimConst.TILE_PX, 1), edge)
-			img.fill_rect(Rect2i(x * SimConst.TILE_PX, y * SimConst.TILE_PX, 1, SimConst.TILE_PX), edge)
+				var which = "tree_1" if (x + y) % 2 == 0 else "tree_0"
+				_blit_tile(img, sheet, which, x, y)
 	if terrain_tex == null:
 		terrain_tex = ImageTexture.create_from_image(img)
 	else:
 		terrain_tex.update(img)
 
 
+func _ground_name(tile: int, x: int, y: int) -> String:
+	var n = (x * 17 + y * 31) % 7
+	match tile:
+		SimConst.TILE_WATER:
+			return "water_1" if (x + y) % 2 == 0 else "water_0"
+		SimConst.TILE_ROCK:
+			return "rock"
+		SimConst.TILE_GOLD:
+			return "gold"
+		SimConst.TILE_STONE:
+			return "stone"
+		SimConst.TILE_TREE:
+			return "grass_0" if n != 0 else "dirt"
+		_:
+			if n == 0:
+				return "dirt"
+			return "grass_%d" % (n % 3)
+
+
+func _is_bridge(x: int, y: int) -> bool:
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+		return false
+	var left = _water(x - 1, y) and _water(x + 1, y)
+	var up = _water(x, y - 1) and _water(x, y + 1)
+	return left or up
+
+
+func _water(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return false
+	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_WATER
+
+
+func _blit_tile(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int) -> void:
+	var rect = sprites.terrain_rect(tile_name)
+	if rect.size.x < 1.0:
+		return
+	var src = Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y))
+	var dx = tx * SimConst.TILE_PX
+	var dy = ty * SimConst.TILE_PX
+	if sprites.terrain_anchor(tile_name) == "bottom":
+		dy = (ty + 1) * SimConst.TILE_PX - src.size.y
+	dest.blit_rect(sheet, src, Vector2i(dx, dy))
+
+
+func _blit_shores(dest: Image, sheet: Image, x: int, y: int) -> void:
+	var n = _water(x, y - 1)
+	var e = _water(x + 1, y)
+	var s = _water(x, y + 1)
+	var w = _water(x - 1, y)
+	if not n and not e and not s and not w:
+		return
+	var name = "shore_"
+	if n:
+		name += "n"
+	if s:
+		name += "s"
+	if w:
+		name += "w"
+	if e:
+		name += "e"
+	if sprites.terrain_rect(name).size.x < 1.0:
+		if n:
+			_blit_tile(dest, sheet, "shore_n", x, y)
+		if s:
+			_blit_tile(dest, sheet, "shore_s", x, y)
+		if w:
+			_blit_tile(dest, sheet, "shore_w", x, y)
+		if e:
+			_blit_tile(dest, sheet, "shore_e", x, y)
+		return
+	_blit_tile(dest, sheet, name, x, y)
+
+
 func _draw() -> void:
-	if sim == null:
+	if sim == null or sprites == null:
 		return
 	if terrain_tex != null:
 		draw_texture(terrain_tex, Vector2.ZERO)
+	_draw_fog()
 	var list: Array = sim.entities.duplicate()
 	list.sort_custom(func(a, b):
 		if a.y == b.y:
 			return a.id < b.id
 		return a.y < b.y
 	)
-	_draw_fog()
 	for e in list:
 		if not e.alive:
 			continue
 		if not _visible_to_local(e):
 			continue
 		_draw_entity(e)
+	for fx in _fx:
+		_draw_fx(fx)
 	_draw_paths()
 	_draw_ghost()
 
@@ -66,13 +159,12 @@ func _draw() -> void:
 func _draw_entity(e: SimEntity) -> void:
 	if e.kind == SimEntity.Kind.RESOURCE:
 		return
-	if e.kind == SimEntity.Kind.PROJECTILE:
-		var pp = _unit_px(e)
-		draw_circle(pp, 3.5, Color("f2d56a"))
-		return
 	var selected = false
 	if session != null:
 		selected = session.selected.has(e.id)
+	if e.kind == SimEntity.Kind.PROJECTILE:
+		_draw_projectile(e)
+		return
 	if e.kind == SimEntity.Kind.BUILDING:
 		_draw_building(e, selected)
 	else:
@@ -80,40 +172,168 @@ func _draw_entity(e: SimEntity) -> void:
 
 
 func _draw_building(e: SimEntity, selected: bool) -> void:
-	var px = float(e.tile_x * SimConst.TILE_PX)
-	var py = float(e.tile_y * SimConst.TILE_PX)
-	var w = float(e.fw * SimConst.TILE_PX)
-	var h = float(e.fh * SimConst.TILE_PX)
-	var col = _owner_color(e.owner).darkened(0.15)
+	var spec = sprites.building_spec(e.type_id)
+	if spec.is_empty():
+		return
+	var anim = "idle"
+	var frame = 0
 	if not e.complete and e.build_time > 0:
-		var f = clampf(float(e.progress) / float(e.build_time), 0.05, 1.0)
-		col = col.lerp(Color("6b5a32"), 1.0 - f)
-	draw_rect(Rect2(px + 2, py + 4, w - 4, h - 4), Color(0, 0, 0, 0.35))
-	draw_rect(Rect2(px, py, w, h - 4), col)
-	draw_rect(Rect2(px, py, w, 6), col.lightened(0.22))
-	draw_rect(Rect2(px, py + h - 10, w, 6), col.darkened(0.28))
-	draw_rect(Rect2(px, py, w, h - 4), Color(0, 0, 0, 0.85), false, 2.0)
-	_draw_building_face(e, px, py, w, h, col)
+		anim = "construct"
+		var ratio = float(e.progress) / float(maxi(1, e.build_time))
+		frame = mini(sprites.frame_count(spec, anim) - 1, int(ratio * float(sprites.frame_count(spec, anim))))
+	elif e.hp * 100 < e.hp_max * 45:
+		anim = "damaged"
+		var fps = maxi(1, sprites.anim_fps(spec, anim))
+		frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, anim)
+	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
+	if tex == null:
+		return
+	var size = sprites.frame_size_of(spec)
+	var pivot = sprites.pivot_of(spec)
+	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
+	var top = foot - pivot
+	var region = sprites.frame_region(spec, anim, 0, frame)
+	draw_texture_rect_region(tex, Rect2(top, size), region)
 	if selected:
-		draw_rect(Rect2(px - 2, py - 2, w + 4, h), Color("f0d56a"), false, 2.0)
-	_draw_bar(px + 4, py - 8, w - 8, e.hp, e.hp_max)
+		draw_rect(Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX), Color("f0d56a"), false, 2.0)
+	_draw_bar(foot.x - 16, top.y - 6, 32, e.hp, e.hp_max)
 
 
 func _draw_unit(e: SimEntity, selected: bool) -> void:
-	var p = _unit_px(e)
-	var frame = 0
-	if e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN:
-		frame = int((sim.tick / 6 + e.id) % 2)
-	var tex = _unit_sprite(e.role, e.owner, frame)
-	var bob = 1.0 if frame == 1 else 0.0
-	draw_set_transform(p + Vector2(0, 10), 0.0, Vector2(1.0, 0.4))
-	draw_circle(Vector2.ZERO, 11.0, Color(0, 0, 0, 0.35))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if tex != null:
-		draw_texture(tex, p - Vector2(16, 28 + bob))
+	var spec = sprites.unit_spec(e.type_id)
+	if spec.is_empty():
+		return
+	var dir_name = sprites.direction_name(e.x - e.prev_x, e.y - e.prev_y, str(_facing.get(e.id, "s")))
+	_facing[e.id] = dir_name
+	var anim = "idle"
+	if e.order == SimEntity.Order.ATTACK:
+		anim = "attack"
+	elif e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN or e.order == SimEntity.Order.BUILD:
+		if e.x != e.prev_x or e.y != e.prev_y:
+			anim = "walk"
+	var fps = maxi(1, sprites.anim_fps(spec, anim))
+	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
+	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
+	if tex == null:
+		return
+	var size = sprites.frame_size_of(spec)
+	var pivot = sprites.pivot_of(spec)
+	var foot = _unit_px(e) + Vector2(0, 10)
+	var top = foot - pivot
+	var region = sprites.frame_region(spec, anim, sprites.direction_index(spec, dir_name), frame)
+	draw_texture_rect_region(tex, Rect2(top, size), region)
+	if e.was_hit:
+		_draw_hit(_unit_px(e))
 	if selected:
-		draw_arc(p, 14.0, 0.0, TAU, 24, Color("f0d56a"), 2.0)
-	_draw_bar(p.x - 12, p.y - 30, 24, e.hp, e.hp_max)
+		draw_arc(foot + Vector2(0, -6), 14.0, 0.0, TAU, 24, Color("f0d56a"), 2.0)
+	_draw_bar(foot.x - 12, top.y - 4, 24, e.hp, e.hp_max)
+
+
+func _draw_projectile(e: SimEntity) -> void:
+	var fx_id = "arrow"
+	if e.attack_type == "siege":
+		fx_id = "boulder"
+	elif e.attack_type == "magic":
+		fx_id = "orb"
+	elif e.attack_type == "pierce" or e.line_attack:
+		fx_id = "bolt"
+	var spec = sprites.fx_spec(fx_id)
+	if spec.is_empty():
+		draw_circle(_unit_px(e), 3.0, Color("f2d56a"))
+		return
+	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
+	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
+	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
+	var size = sprites.frame_size_of(spec)
+	var pivot = sprites.pivot_of(spec)
+	var top = _unit_px(e) - pivot
+	draw_texture_rect_region(tex, Rect2(top, size), sprites.frame_region(spec, "idle", 0, frame))
+
+
+func _draw_hit(at: Vector2) -> void:
+	var spec = sprites.fx_spec("spark")
+	if spec.is_empty():
+		return
+	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
+	var size = sprites.frame_size_of(spec)
+	var pivot = sprites.pivot_of(spec)
+	draw_texture_rect_region(tex, Rect2(at - pivot, size), sprites.frame_region(spec, "idle", 0, 0))
+
+
+func _draw_fx(fx: Dictionary) -> void:
+	var spec = sprites.unit_spec(str(fx.get("type_id", "")))
+	var anim = "death"
+	if str(fx.get("kind", "")) == "blast":
+		spec = sprites.fx_spec("blast")
+		anim = "idle"
+	if spec.is_empty():
+		return
+	var age = float(fx.get("age", 0.0))
+	var fps = maxi(1, sprites.anim_fps(spec, anim))
+	var count = sprites.frame_count(spec, anim)
+	var frame = mini(count - 1, int(age * float(fps)))
+	var tex = sprites.sheet_texture(spec, anim, fx.get("color", Color.WHITE))
+	if tex == null:
+		return
+	var size = sprites.frame_size_of(spec)
+	var pivot = sprites.pivot_of(spec)
+	var top = fx["pos"] - pivot
+	var alpha = 1.0
+	if age > 0.8:
+		alpha = clampf(1.0 - (age - 0.8) / 0.9, 0.0, 1.0)
+	draw_texture_rect_region(tex, Rect2(top, size), sprites.frame_region(spec, anim, int(fx.get("dir", 0)), frame), Color(1, 1, 1, alpha))
+
+
+func _track_fx(delta: float) -> void:
+	var now = {}
+	for e in sim.entities:
+		if not e.alive:
+			continue
+		now[e.id] = true
+		if _known.has(e.id):
+			_known[e.id]["pos"] = _unit_px(e) if e.kind != SimEntity.Kind.BUILDING else Vector2((e.tile_x + e.fw) * SimConst.TILE_PX, (e.tile_y + e.fh) * SimConst.TILE_PX)
+		else:
+			_known[e.id] = {
+				"pos": _unit_px(e),
+				"type_id": e.type_id,
+				"kind": e.kind,
+				"owner": e.owner,
+				"dir": sprites.direction_index(sprites.unit_spec(e.type_id), str(_facing.get(e.id, "s"))),
+				"attack": e.attack_type,
+			}
+	var gone: Array = []
+	for id in _known.keys():
+		if now.has(id):
+			continue
+		var snap = _known[id]
+		if int(snap["kind"]) == SimEntity.Kind.UNIT:
+			_fx.append({
+				"kind": "death",
+				"type_id": snap["type_id"],
+				"pos": snap["pos"],
+				"dir": snap["dir"],
+				"age": 0.0,
+				"color": _owner_color(int(snap["owner"])),
+			})
+		elif int(snap["kind"]) == SimEntity.Kind.PROJECTILE:
+			_fx.append({
+				"kind": "blast",
+				"type_id": "",
+				"pos": snap["pos"],
+				"dir": 0,
+				"age": 0.0,
+				"color": Color.WHITE,
+			})
+		gone.append(id)
+	for id in gone:
+		_known.erase(id)
+		_facing.erase(id)
+	var kept: Array = []
+	for fx in _fx:
+		fx["age"] = float(fx["age"]) + delta
+		if float(fx["age"]) < 1.7:
+			kept.append(fx)
+	_fx = kept
 
 
 func _draw_paths() -> void:
@@ -140,12 +360,22 @@ func _draw_ghost() -> void:
 		if b == null:
 			return
 		var tile: Vector2i = session.hover_tile
-		var ok: bool = sim.can_place(0, session.build_type, tile.x, tile.y) and sim.can_afford_building(0, session.build_type)
-		var col = Color(0.25, 0.8, 0.3, 0.4)
+		var slot = 0
+		if session.get("local_slot") != null:
+			slot = int(session.local_slot)
+		var ok: bool = sim.can_place(slot, session.build_type, tile.x, tile.y) and sim.can_afford_building(slot, session.build_type)
+		var col = Color(0.25, 0.8, 0.3, 0.35)
 		if not ok:
-			col = Color(0.85, 0.2, 0.15, 0.45)
+			col = Color(0.85, 0.2, 0.15, 0.4)
 		var rect = Rect2(tile.x * SimConst.TILE_PX, tile.y * SimConst.TILE_PX, b.fw * SimConst.TILE_PX, b.fh * SimConst.TILE_PX)
 		draw_rect(rect, col)
+		var spec = sprites.building_spec(session.build_type)
+		if not spec.is_empty():
+			var tex = sprites.sheet_texture(spec, "idle", _owner_color(slot))
+			var size = sprites.frame_size_of(spec)
+			var pivot = sprites.pivot_of(spec)
+			var foot = Vector2((float(tile.x) + float(b.fw) * 0.5) * SimConst.TILE_PX, float(tile.y + b.fh) * SimConst.TILE_PX)
+			draw_texture_rect_region(tex, Rect2(foot - pivot, size), sprites.frame_region(spec, "idle", 0, 0), Color(1, 1, 1, 0.55))
 		draw_rect(rect, Color(1, 1, 1, 0.8), false, 2.0)
 	elif session.arming == "attack" or session.arming == "ai_attack" or session.arming.begins_with("spawn"):
 		var tile: Vector2i = session.hover_tile
@@ -180,12 +410,19 @@ func _tile_center(tx: int, ty: int) -> Vector2:
 	return Vector2((float(tx) + 0.5) * SimConst.TILE_PX, (float(ty) + 0.5) * SimConst.TILE_PX)
 
 
+func _local_slot() -> int:
+	if session != null and session.get("local_slot") != null:
+		return int(session.local_slot)
+	return 0
+
+
 func _draw_fog() -> void:
 	if sim == null or sim.players.is_empty():
 		return
+	var slot = _local_slot()
 	for y in sim.map_h:
 		for x in sim.map_w:
-			var seen = sim.fog_at(0, x, y)
+			var seen = sim.fog_at(slot, x, y)
 			if seen == 2:
 				continue
 			var shade = Color(0.05, 0.06, 0.07, 0.45)
@@ -197,26 +434,27 @@ func _draw_fog() -> void:
 func _visible_to_local(e: SimEntity) -> bool:
 	if sim == null or sim.players.is_empty():
 		return true
-	if e.owner == 0:
+	var slot = _local_slot()
+	if e.owner == slot:
 		return true
 	var tx = e.tile_x
 	var ty = e.tile_y
 	if e.kind == SimEntity.Kind.UNIT or e.kind == SimEntity.Kind.PROJECTILE:
 		tx = e.x / SimConst.FP
 		ty = e.y / SimConst.FP
-	var seen = sim.fog_at(0, tx, ty)
+	var seen = sim.fog_at(slot, tx, ty)
 	if e.kind == SimEntity.Kind.BUILDING or e.kind == SimEntity.Kind.RESOURCE:
 		return seen >= 1
 	if seen != 2:
 		return false
 	if e.ability == "stealth":
-		return _ally_near(e, 2 * 1024)
+		return _ally_near(e, 2 * 1024, slot)
 	return true
 
 
-func _ally_near(e: SimEntity, reach: int) -> bool:
+func _ally_near(e: SimEntity, reach: int, slot: int) -> bool:
 	for o in sim.entities:
-		if not o.alive or o.owner != 0 or o.kind != SimEntity.Kind.UNIT:
+		if not o.alive or o.owner != slot or o.kind != SimEntity.Kind.UNIT:
 			continue
 		var dx = o.x - e.x
 		var dy = o.y - e.y
@@ -226,132 +464,12 @@ func _ally_near(e: SimEntity, reach: int) -> bool:
 
 
 func _owner_color(owner: int) -> Color:
-	if owner < 0 or owner >= sim.players.size():
+	if sim == null or owner < 0 or owner >= sim.players.size():
 		return Color("d4b03a")
-	var faction = sim.lib.faction(sim.players[owner].faction)
+	var p = sim.players[owner]
+	if int(p.team_r) >= 0:
+		return Color(float(p.team_r) / 255.0, float(p.team_g) / 255.0, float(p.team_b) / 255.0)
+	var faction = sim.lib.faction(p.faction)
 	if faction == null:
 		return Color.WHITE
 	return Color(faction.color_r / 255.0, faction.color_g / 255.0, faction.color_b / 255.0)
-
-
-func _terrain_color(tile: int, x: int, y: int) -> Color:
-	match tile:
-		SimConst.TILE_WATER:
-			if (x + y) % 2 == 0:
-				return Color("1d4d68")
-			return Color("24587a")
-		SimConst.TILE_ROCK:
-			return Color("5c5a56")
-		SimConst.TILE_TREE:
-			if (x * 3 + y) % 2 == 0:
-				return Color("1b4a28")
-			return Color("246336")
-		SimConst.TILE_GOLD:
-			return Color("a8842a")
-		_:
-			if (x + y) % 2 == 0:
-				return Color("3f6b34")
-			return Color("46783a")
-
-
-func _draw_building_face(e: SimEntity, px: float, py: float, w: float, h: float, col: Color) -> void:
-	var wood = Color("6b4a2a")
-	var roof = col.darkened(0.25)
-	if e.role == "palisade" or e.role == "stone_wall":
-		draw_rect(Rect2(px + 3, py + 4, w - 6, h - 12), Color("cbb98a") if e.role == "palisade" else Color("8d8a84"))
-		return
-	if e.role == "gate":
-		draw_rect(Rect2(px + w * 0.35, py + h * 0.35, w * 0.3, h * 0.5), wood.darkened(0.2))
-		return
-	if e.role.ends_with("tower"):
-		draw_rect(Rect2(px + w * 0.28, py - 14, w * 0.44, 18), col.lightened(0.12))
-		draw_rect(Rect2(px + w * 0.18, py - 18, w * 0.64, 5), roof)
-		return
-	if e.role == "farm":
-		draw_rect(Rect2(px + 4, py + 6, w - 8, h - 14), Color("7a9a3a"))
-		draw_rect(Rect2(px + w * 0.4, py + 2, 4, h * 0.4), wood)
-		return
-	var roof_pts = PackedVector2Array([
-		Vector2(px - 2, py + h * 0.42),
-		Vector2(px + w * 0.5, py - 8),
-		Vector2(px + w + 2, py + h * 0.42),
-	])
-	draw_colored_polygon(roof_pts, roof)
-	draw_rect(Rect2(px + w * 0.4, py + h * 0.45, w * 0.2, h * 0.4), wood.darkened(0.15))
-	if e.role == "town_hall" or e.role == "keep" or e.role == "citadel":
-		draw_rect(Rect2(px + w * 0.42, py - 16, w * 0.16, 12), col.lightened(0.2))
-
-
-func _unit_sprite(role: String, owner: int, frame: int) -> Texture2D:
-	var key = "%s:%d:%d" % [role, owner, frame]
-	if _sprites.has(key):
-		return _sprites[key]
-	var img = Image.create(32, 40, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	var body = _owner_color(owner)
-	var skin = Color("e2b48a")
-	var ink = Color(0.08, 0.07, 0.06, 1)
-	var wood = Color("6b4124")
-	var steel = Color("d5d8df")
-	var leg = 1 if frame == 1 else 0
-	match role:
-		"worker":
-			_pix(img, 12, 16 + leg, 8, 12, body)
-			_pix(img, 13, 8, 6, 7, skin)
-			_pix(img, 20, 18, 6, 4, wood)
-			_pix(img, 11, 28, 3, 6, ink)
-			_pix(img, 18, 28, 3, 6, ink)
-		"pike":
-			_pix(img, 15, 2, 2, 22, steel)
-			_pix(img, 13, 16, 6, 12, body)
-			_pix(img, 13, 8, 6, 6, skin)
-			_pix(img, 10, 28 + leg, 3, 7, ink)
-			_pix(img, 19, 28, 3, 7, ink)
-		"cavalry":
-			_pix(img, 4, 18, 22, 8, body.darkened(0.15))
-			_pix(img, 20, 12, 6, 8, body)
-			_pix(img, 21, 8, 5, 5, skin)
-			_pix(img, 6, 26 + leg, 3, 6, ink)
-			_pix(img, 18, 26, 3, 6, ink)
-		"ranged":
-			_pix(img, 12, 14, 7, 14, body)
-			_pix(img, 13, 7, 6, 6, skin)
-			_pix(img, 20, 12, 2, 16, wood)
-			_pix(img, 18, 14, 6, 2, wood)
-			_pix(img, 11, 28 + leg, 3, 6, ink)
-		"caster":
-			_pix(img, 11, 14, 10, 16, body.darkened(0.1))
-			_pix(img, 12, 4, 8, 8, body.lightened(0.15))
-			_pix(img, 14, 12, 4, 4, skin)
-			_pix(img, 22, 10, 2, 18, Color("7ec8e3"))
-		"healer", "support":
-			_pix(img, 12, 14, 8, 14, body)
-			_pix(img, 13, 7, 6, 6, skin)
-			_pix(img, 15, 16, 2, 10, Color("f4f4f4"))
-			_pix(img, 12, 19, 8, 2, Color("f4f4f4"))
-		"siege":
-			_pix(img, 4, 16, 24, 12, wood)
-			_pix(img, 8, 10, 16, 6, wood.lightened(0.1))
-			_pix(img, 6, 28, 5, 5, ink)
-			_pix(img, 20, 28, 5, 5, ink)
-			_pix(img, 14, 8, 4, 6, body)
-		"elite":
-			_pix(img, 8, 14, 16, 14, body)
-			_pix(img, 10, 6, 12, 8, steel.darkened(0.1))
-			_pix(img, 13, 8, 6, 5, skin)
-			_pix(img, 6, 12, 4, 8, body.darkened(0.2))
-			_pix(img, 22, 12, 4, 8, body.darkened(0.2))
-			_pix(img, 14, 2, 4, 4, Color("f0d56a"))
-		_:
-			_pix(img, 11, 12, 10, 14, body)
-			_pix(img, 13, 6, 6, 6, skin)
-			_pix(img, 10, 18, 4, 8, body.lightened(0.1))
-			_pix(img, 11, 28 + leg, 3, 6, ink)
-			_pix(img, 18, 28, 3, 6, ink)
-	var tex = ImageTexture.create_from_image(img)
-	_sprites[key] = tex
-	return tex
-
-
-func _pix(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
-	img.fill_rect(Rect2i(x, y, w, h), col)

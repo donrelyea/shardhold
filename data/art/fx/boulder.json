@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "kind": "projectile",
+  "id": "boulder",
+  "frame_size": [
+    24,
+    24
+  ],
+  "pivot": [
+    12,
+    12
+  ],
+  "directions": [
+    "s"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "r"
+  },
+  "animations": {
+    "idle": {
+      "frames": 2,
+      "fps": 8,
+      "file": "res://art/sheets/fx/boulder.png",
+      "mask": "res://art/sheets/fx/boulder_mask.png"
+    }
+  }
+}
