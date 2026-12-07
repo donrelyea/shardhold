@@ -397,6 +397,8 @@ func _check_formations() -> void:
 	_check(move_a == move_b and move_a != 0, "bridge crossing diverged")
 	_check_forest_cross()
 	_check_edge_clamp()
+	_check_split_banks()
+	_check_explicit_goals()
 	var fight_a = _melee_blob()
 	var fight_b = _melee_blob()
 	_check(fight_a == fight_b and fight_a != 0, "formation attack diverged")
@@ -552,6 +554,127 @@ func _check_edge_clamp() -> void:
 	print("EDGE bad=%d stuck=%d" % [bad, end_stuck])
 	_check(bad == 0, "edge group left the map or stood on blocked ground")
 	_check(end_stuck < 40, "edge group froze, stuck_for %d" % end_stuck)
+
+
+func _check_split_banks() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var west: Array = []
+	for y in [22, 23, 24]:
+		var u = sim.debug_spawn(0, "human_shieldman", 26, y)
+		if u != null:
+			west.append(u.id)
+	var east: Array = []
+	for i in 12:
+		var u2 = sim.debug_spawn(0, "human_shieldman", 36 + (i % 3), 28 + i / 3)
+		if u2 != null:
+			east.append(u2.id)
+	var ids = west.duplicate()
+	ids.append_array(east)
+	_check(west.size() == 3 and east.size() == 12, "split group placed")
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 44, 30, "", 1)
+	var bad = 0
+	var through = {}
+	var idle_early = 0
+	var arrived = -1
+	while sim.tick < 2200:
+		sim.step()
+		var home = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e == null:
+				continue
+			if not _on_ground(sim, e):
+				bad += 1
+			var tx = e.x / SimConst.FP
+			var ty = e.y / SimConst.FP
+			if west.has(id) and tx >= 30 and tx <= 31 and ty >= 29 and ty <= 32:
+				through[id] = true
+			if sim.tick >= 2 and e.order == SimEntity.Order.IDLE and maxi(absi(tx - e.dest_tx), absi(ty - e.dest_ty)) > e.arrive_r:
+				idle_early += 1
+			if maxi(absi(tx - e.dest_tx), absi(ty - e.dest_ty)) <= e.arrive_r:
+				home += 1
+		if home == ids.size() and arrived < 0:
+			arrived = sim.tick
+			break
+	print("SPLIT tick=%d bad=%d through=%d" % [sim.tick, bad, through.size()])
+	_check(bad == 0, "split group stood on blocked ground")
+	_check(idle_early == 0, "a soldier went idle before reaching his tile")
+	_check(through.size() == west.size(), "west soldiers did not use the bridge")
+	_check(arrived > 0, "split group did not arrive by tick %d" % sim.tick)
+
+
+func _check_explicit_goals() -> void:
+	var goals = [[0, 14, 22], [0, 15, 22], [0, 16, 22]]
+	var ids: Array = []
+	var a = _explicit_world(ids, goals)
+	ids.clear()
+	var b = _explicit_world(ids, goals)
+	_check(a != 0 and a == b, "explicit goals diverged")
+	var replay_sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	replay_sim.ai_enabled = false
+	replay_sim.setup(MAPS[0])
+	var replay_ids: Array = []
+	for x in [8, 9, 10]:
+		var u = replay_sim.debug_spawn(0, "human_shieldman", x, 20)
+		if u != null:
+			replay_ids.append(u.id)
+	var pairs: Array = []
+	for i in replay_ids.size():
+		pairs.append([replay_ids[i], 14 + i, 22])
+	var host = SimWorld.new(DataLibrary.load_default(), SEED)
+	host.ai_enabled = false
+	host.recorder = ReplayLog.new(SEED, "skirmish")
+	host.setup(MAPS[0])
+	var host_ids: Array = []
+	for x in [8, 9, 10]:
+		var spawned = host.debug_spawn(0, "human_shieldman", x, 20)
+		if spawned != null:
+			host_ids.append(spawned.id)
+	var host_pairs: Array = []
+	for i in host_ids.size():
+		host_pairs.append([host_ids[i], 14 + i, 22])
+		var e = host.entity_by_id(int(host_ids[i]))
+		_check(e != null, "explicit spawn")
+	host.issue(0, SimCommand.Type.MOVE, host_ids, 0, 14, 22, "", 1, host_pairs)
+	while host.tick < 500:
+		host.step()
+	for i in host_ids.size():
+		var done = host.entity_by_id(int(host_ids[i]))
+		_check(done != null and done.dest_tx == 14 + i and done.dest_ty == 22, "explicit dest %d" % i)
+		_check(done.x / SimConst.FP == done.dest_tx and done.y / SimConst.FP == done.dest_ty, "explicit arrival %d" % i)
+	_check(host.recorder.commands.size() > 0, "explicit command recorded")
+	var row = host.recorder.commands[0]
+	var restored = SimCommand.from_dict(row)
+	_check(restored.goal_ids.size() == host_ids.size(), "replay kept the tile list")
+	var ghost = SimWorld.new(DataLibrary.load_default(), SEED)
+	ghost.ai_enabled = false
+	ghost.setup(MAPS[0])
+	for x in [8, 9, 10]:
+		ghost.debug_spawn(0, "human_shieldman", x, 20)
+	ghost._enqueue(SimCommand.from_dict(row))
+	while ghost.tick < 500:
+		ghost.step()
+	_check(ghost.last_hash == host.last_hash, "replayed explicit goals hash")
+	print("EXPLICIT hash=%s" % StateHash.hex(host.last_hash))
+
+
+func _explicit_world(ids: Array, _unused: Array) -> int:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	for x in [8, 9, 10]:
+		var u = sim.debug_spawn(0, "human_shieldman", x, 20)
+		if u != null:
+			ids.append(u.id)
+	var pairs: Array = []
+	for i in ids.size():
+		pairs.append([ids[i], 14 + i, 22])
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 14, 22, "", 1, pairs)
+	while sim.tick < 500:
+		sim.step()
+	return sim.last_hash
 
 
 func _on_ground(sim, e) -> bool:

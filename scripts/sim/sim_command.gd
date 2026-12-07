@@ -32,13 +32,16 @@ var target_id: int = 0
 var x: int = 0
 var y: int = 0
 var type_name: String = ""
+var goal_ids: Array = []
+var goal_xs: Array = []
+var goal_ys: Array = []
 
 
 func to_dict() -> Dictionary:
 	var ids: Array = []
 	for v in entity_ids:
 		ids.append(int(v))
-	return {
+	var packed = {
 		"tick": tick,
 		"seq": seq,
 		"player": player,
@@ -49,6 +52,12 @@ func to_dict() -> Dictionary:
 		"y": y,
 		"name": type_name,
 	}
+	if goal_ids.size() > 0:
+		var goals: Array = []
+		for i in goal_ids.size():
+			goals.append([int(goal_ids[i]), int(goal_xs[i]), int(goal_ys[i])])
+		packed["goals"] = goals
+	return packed
 
 
 static func from_dict(d: Dictionary) -> SimCommand:
@@ -64,4 +73,8 @@ static func from_dict(d: Dictionary) -> SimCommand:
 	var raw = d.get("entities", [])
 	for v in raw:
 		cmd.entity_ids.append(int(v))
+	for row in d.get("goals", []):
+		cmd.goal_ids.append(int(row[0]))
+		cmd.goal_xs.append(int(row[1]))
+		cmd.goal_ys.append(int(row[2]))
 	return cmd

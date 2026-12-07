@@ -123,7 +123,7 @@ func _build() -> void:
 	hint_label.add_theme_font_size_override("font_size", 12)
 	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_label.text = "LMB select  ·  drag box  ·  Shift add  ·  RMB order  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  arrows, edge, MMB, Q/E/W/D pan  ·  wheel zoom  ·  P pause  ·  F8 replay  ·  F2 restart"
+	hint_label.text = "LMB select  ·  drag box  ·  RMB move (tiles follow the cursor; one unit sends just that unit)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
 	box.add_child(hint_label)
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
