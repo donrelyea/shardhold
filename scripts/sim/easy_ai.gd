@@ -89,9 +89,9 @@ func _build(sim, pid: int, profile: Dictionary) -> void:
 		if hid != "" and sim.can_afford_building(pid, hid):
 			_try_place(sim, pid, hid, 8, 8)
 		return
-	var steps = ["farm", "barracks", "storehouse", "keep", "blacksmith", "siege", "palisade", "watchtower", "archery", "arrow_tower", "stable"]
+	var steps = ["farm", "barracks", "storehouse", "lumber_mill", "keep", "blacksmith", "siege", "palisade", "watchtower", "archery", "arrow_tower", "stable"]
 	if bool(profile.get("t1_only", false)):
-		steps = ["farm", "barracks", "palisade", "watchtower", "archery"]
+		steps = ["farm", "barracks", "lumber_mill", "palisade", "watchtower", "archery"]
 	for role in steps:
 		var bid = str(faction.buildings_by_role.get(role, ""))
 		if bid == "":

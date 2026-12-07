@@ -337,6 +337,10 @@ func _draw_walls(img: Image, mask: Image, pal: Dictionary, role: String, x: int,
 	if w > 28:
 		_part(img, null, x + 6, y + h / 4, 6, 6, Color("8ec4d8"), false)
 		_part(img, null, x + w - 12, y + h / 4, 6, 6, Color("8ec4d8"), false)
+	if role == "lumber_mill":
+		_part(img, null, x + 4, y + h / 2, w - 8, 4, pal["wood"].darkened(0.05), false)
+		_part(img, null, x + 6, y + h / 2 - 6, w / 3, 5, pal["wood"].lightened(0.12), false)
+		_part(img, null, x + w / 2, y + h / 3, 3, h / 3, Color("c8c8c4"), false)
 	if role == "blacksmith":
 		_part(img, null, x + w - 14, y - 14, 8, 16, Color("5a5a58"), false)
 		_box(img, null, x + w - 12, y + h / 3, 6, 4, Color("e07020"), false)

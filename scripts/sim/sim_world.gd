@@ -334,7 +334,7 @@ func can_afford_building(player: int, building_id: String) -> bool:
 	if b == null or player < 0 or player >= players.size():
 		return false
 	var p = players[player]
-	return p.gold >= b.gold and p.timber >= b.timber and p.stone >= b.stone
+	return p.gold >= b.gold and p.timber >= timber_price(player, b.timber) and p.stone >= b.stone
 
 
 func can_afford_unit(player: int, unit_id: String) -> bool:
@@ -342,7 +342,54 @@ func can_afford_unit(player: int, unit_id: String) -> bool:
 	if u == null or player < 0 or player >= players.size():
 		return false
 	var p = players[player]
-	return p.gold >= u.gold and p.timber >= u.timber and p.stone >= u.stone
+	return p.gold >= gold_price(player, unit_id) and p.timber >= timber_price(player, u.timber) and p.stone >= u.stone
+
+
+func has_lumber_mill(player: int) -> bool:
+	return not completed_ids_with_role(player, "lumber_mill").is_empty()
+
+
+func timber_price(player: int, base: int) -> int:
+	if base <= 0:
+		return 0
+	if not has_lumber_mill(player):
+		return base
+	var cut = base * 90 / 100
+	if cut < 1:
+		cut = 1
+	return cut
+
+
+func gold_price(player: int, unit_id: String) -> int:
+	var u = lib.unit(unit_id)
+	if u == null:
+		return 0
+	var g = u.gold
+	if _smith_foot(u) and _weapon_level(player) >= 1:
+		g = g * 90 / 100
+	return g
+
+
+func train_ticks(player: int, unit_id: String) -> int:
+	var u = lib.unit(unit_id)
+	if u == null:
+		return 1
+	var t = u.train_time
+	if u.role == "ranged" and has_lumber_mill(player):
+		t = maxi(1, t * 80 / 100)
+	if _smith_foot(u) and _weapon_level(player) >= 1:
+		t = maxi(1, t * 80 / 100)
+	return t
+
+
+func _smith_foot(u) -> bool:
+	return u != null and (u.role == "infantry" or u.role == "pike")
+
+
+func _weapon_level(player: int) -> int:
+	if player < 0 or player >= players.size():
+		return 0
+	return lib.tech_level(players[player].techs, "melee_weapons")
 
 
 func train_block_reason(building_id: int, unit_id: String) -> String:
@@ -364,7 +411,7 @@ func train_block_reason(building_id: int, unit_id: String) -> String:
 	if supply_of(b.owner) + u.supply > supply_cap_of(b.owner):
 		return "Need more farms."
 	var p = players[b.owner]
-	if p.gold < u.gold or p.timber < u.timber or p.stone < u.stone:
+	if p.gold < gold_price(b.owner, unit_id) or p.timber < timber_price(b.owner, u.timber) or p.stone < u.stone:
 		return "Not enough resources."
 	return ""
 
@@ -630,6 +677,7 @@ func _spawn_unit(player: int, unit_id: String, tx: int, ty: int):
 	e.splash = data.splash
 	e.line_attack = data.line_attack
 	e.ability = data.ability
+	e.domain = data.domain
 	if e.ability == "hurl_boulder":
 		e.armor += 2
 	if player >= 0 and player < players.size() and lib.has_tech(players[player].techs, "order_of_the_lantern") and e.type_id.ends_with("knight"):
@@ -680,6 +728,7 @@ func _create_building(player: int, data, tx: int, ty: int, finished: bool):
 	e.splash = data.splash
 	e.line_attack = data.line_attack
 	e.attack_cooldown = data.attack_cooldown
+	e.target_domain = data.target_domain
 	e.x = tx * SimConst.FP + data.fw * SimConst.FP / 2
 	e.y = ty * SimConst.FP + data.fh * SimConst.FP / 2
 	e.prev_x = e.x
@@ -854,7 +903,7 @@ func _ids_of(units: Array) -> Array:
 	return ids
 
 
-func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int) -> Array:
+func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int, facing_override: Vector2i = Vector2i.ZERO) -> Array:
 	var units: Array = []
 	for id in unit_ids:
 		var e = entity_by_id(int(id))
@@ -867,9 +916,84 @@ func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int) -> Array:
 		return a.id < b.id
 	)
 	var origin = _nearest_walkable(click.x, click.y)
-	var facing = _travel_facing(units, origin)
+	var facing = facing_override
+	if facing == Vector2i.ZERO:
+		facing = _travel_facing(units, origin)
 	var tiles = _formation_slots(origin, units.size(), facing, owner)
-	return _assign_nearest(units, tiles)
+	return _assign_front(units, tiles, facing)
+
+
+func is_back_rank(e: SimEntity) -> bool:
+	var r = e.role
+	return r == "ranged" or r == "siege" or r == "caster" or r == "healer"
+
+
+func _assign_front(units: Array, tiles: Array, facing: Vector2i) -> Array:
+	var melee: Array = []
+	var back: Array = []
+	var sx = 0
+	var sy = 0
+	for e in units:
+		var t = tile_of_pos(e.x, e.y)
+		sx += t.x
+		sy += t.y
+		if is_back_rank(e):
+			back.append(e)
+		else:
+			melee.append(e)
+	var centroid = Vector2i(sx / units.size(), sy / units.size())
+	var ordered = tiles.duplicate()
+	ordered.sort_custom(func(a, b):
+		var sa = _front_score(a, centroid, facing)
+		var sb = _front_score(b, centroid, facing)
+		if sa != sb:
+			return sa > sb
+		if a.y != b.y:
+			return a.y < b.y
+		return a.x < b.x
+	)
+	var front_n = ordered.size()
+	if melee.is_empty():
+		front_n = 0
+	elif not back.is_empty():
+		var reserve = mini(back.size(), ordered.size())
+		front_n = mini(melee.size(), ordered.size() - reserve)
+	var front_tiles: Array = []
+	var back_tiles: Array = []
+	for i in ordered.size():
+		if i < front_n:
+			front_tiles.append(ordered[i])
+		else:
+			back_tiles.append(ordered[i])
+	var out: Array = []
+	out.append_array(_assign_nearest(melee, front_tiles))
+	out.append_array(_assign_nearest(back, back_tiles))
+	if out.size() < units.size():
+		var taken = {}
+		for row in out:
+			taken[int(row[0])] = true
+		var left: Array = []
+		for e in units:
+			if not taken.has(e.id):
+				left.append(e)
+		var used = {}
+		for row in out:
+			used[int(row[2]) * map_w + int(row[1])] = true
+		var spare: Array = []
+		for tile in ordered:
+			var key = tile.y * map_w + tile.x
+			if not used.has(key):
+				spare.append(tile)
+		out.append_array(_assign_nearest(left, spare))
+	return out
+
+
+func _front_score(tile: Vector2i, centroid: Vector2i, facing: Vector2i) -> int:
+	var dx = tile.x - centroid.x
+	var dy = tile.y - centroid.y
+	if facing != Vector2i.ZERO:
+		return dx * facing.x + dy * facing.y
+	return dx * dx + dy * dy
 
 
 func _cmd_attack(cmd: SimCommand) -> void:
@@ -924,8 +1048,8 @@ func _cmd_train(cmd: SimCommand) -> void:
 	var b = entity_by_id(int(cmd.entity_ids[0]))
 	var u = lib.unit(cmd.type_name)
 	var p: Player = players[b.owner]
-	p.gold -= u.gold
-	p.timber -= u.timber
+	p.gold -= gold_price(b.owner, cmd.type_name)
+	p.timber -= timber_price(b.owner, u.timber)
 	p.stone -= u.stone
 	b.queue.append(cmd.type_name)
 	p.supply += u.supply
@@ -963,7 +1087,7 @@ func _cmd_build(cmd: SimCommand) -> void:
 		return
 	var p: Player = players[cmd.player]
 	p.gold -= data.gold
-	p.timber -= data.timber
+	p.timber -= timber_price(cmd.player, data.timber)
 	p.stone -= data.stone
 	var built = _create_building(cmd.player, data, cmd.x, cmd.y, false)
 	w.order = SimEntity.Order.BUILD
@@ -995,7 +1119,7 @@ func _update_buildings() -> void:
 			e.train_progress = 0
 			continue
 		e.train_progress += 1
-		if e.train_progress >= data.train_time:
+		if e.train_progress >= train_ticks(e.owner, uname):
 			if _spawn_unit_near(e, uname):
 				e.queue.pop_front()
 				e.train_progress = 0
@@ -2908,6 +3032,8 @@ func _queue_hit(att: SimEntity, tgt: SimEntity, dmg: int) -> void:
 			continue
 		if o.kind == SimEntity.Kind.RESOURCE or o.kind == SimEntity.Kind.PROJECTILE:
 			continue
+		if not _domain_allows(att.target_domain, o.domain):
+			continue
 		var dx = o.x - tgt.x
 		var dy = o.y - tgt.y
 		if dx * dx + dy * dy <= att.splash * att.splash:
@@ -2918,7 +3044,9 @@ func _add_damage(id: int, dmg: int, src_id: int = 0) -> void:
 	if dmg <= 0:
 		return
 	var victim = entity_by_id(id)
-	if victim != null and victim.ability == "evade" and (src_id * 13 + id * 7 + tick) % 5 == 0:
+	var src = entity_by_id(src_id)
+	var sure = src != null and src.role == "arrow_tower"
+	if victim != null and victim.ability == "evade" and not sure and (src_id * 13 + id * 7 + tick) % 5 == 0:
 		return
 	if not _damage.has(id):
 		_damage[id] = 0
@@ -2945,6 +3073,8 @@ func _spawn_projectile(att: SimEntity, tx: int, ty: int, target_id: int) -> void
 	shot.speed = 420
 	shot.proj_life = 40
 	shot.ability = att.ability
+	shot.role = att.role
+	shot.target_domain = att.target_domain
 	if att.ability == "flaming_rock" and _owner_tier(att) >= 3:
 		shot.splash = maxi(shot.splash, 1536)
 		shot.damage = shot.damage * 5 / 4
@@ -3042,6 +3172,8 @@ func _impact(shot: SimEntity) -> void:
 			if not o.alive or o.id == hit_id or o.owner == shot.owner or o.owner < 0:
 				continue
 			if o.kind == SimEntity.Kind.RESOURCE or o.kind == SimEntity.Kind.PROJECTILE:
+				continue
+			if not _domain_allows(shot.target_domain, o.domain):
 				continue
 			var dx = o.x - shot.proj_x
 			var dy = o.y - shot.proj_y
@@ -3162,12 +3294,50 @@ func _tower_attack(b: SimEntity) -> void:
 	if b.attack_cd > 0:
 		b.attack_cd -= 1
 		return
-	var foe = _nearest_enemy(b, b.attack_range)
-	if foe == null or not _range_ok(b, foe):
+	var foe = _tower_target(b)
+	if foe == null:
 		return
 	b.target_id = foe.id
 	_spawn_projectile(b, foe.x, foe.y, foe.id)
 	b.attack_cd = maxi(1, b.attack_cooldown)
+
+
+func _tower_target(b: SimEntity):
+	var best = null
+	var best_pri = 99
+	var best_d = 1 << 62
+	for o in entities:
+		if not o.alive or o.id == b.id or o.owner < 0 or o.owner == b.owner:
+			continue
+		if o.kind == SimEntity.Kind.RESOURCE or o.kind == SimEntity.Kind.PROJECTILE:
+			continue
+		if not _domain_allows(b.target_domain, o.domain):
+			continue
+		if not _range_ok(b, o):
+			continue
+		var pri = 2
+		if b.role == "arrow_tower":
+			if o.role == "siege":
+				pri = 0
+			elif o.role == "caster" or o.role == "healer":
+				pri = 1
+		var d = _range_dist2(b, o)
+		var better = best == null or pri < best_pri
+		if not better and pri == best_pri and (d < best_d or (d == best_d and o.id < best.id)):
+			better = true
+		if better:
+			best = o
+			best_pri = pri
+			best_d = d
+	return best
+
+
+func _domain_allows(filter: String, domain: String) -> bool:
+	if filter == "" or filter == "all":
+		return true
+	if filter == "surface":
+		return domain == "" or domain == "ground" or domain == "sea"
+	return domain == filter
 
 
 func _advance_upgrade(b: SimEntity) -> void:
@@ -3195,6 +3365,7 @@ func _advance_upgrade(b: SimEntity) -> void:
 	b.splash = data.splash
 	b.line_attack = data.line_attack
 	b.attack_cooldown = data.attack_cooldown
+	b.target_domain = data.target_domain
 	terrain_rev += 1
 
 
@@ -3654,7 +3825,7 @@ func _cmd_research(cmd: SimCommand) -> void:
 		return
 	var p: Player = players[cmd.player]
 	var g = int(tech.get("gold", 0))
-	var t = int(tech.get("timber", 0))
+	var t = timber_price(cmd.player, int(tech.get("timber", 0)))
 	var s = int(tech.get("stone", 0))
 	if p.gold < g or p.timber < t or p.stone < s:
 		return
@@ -3686,6 +3857,7 @@ func _start_upgrade_research(b: SimEntity, up: Dictionary) -> void:
 		g = g * 75 / 100
 		t = t * 75 / 100
 		s = s * 75 / 100
+	t = timber_price(pid, t)
 	var p: Player = players[pid]
 	if p.gold < g or p.timber < t or p.stone < s:
 		return
@@ -3714,10 +3886,11 @@ func _cmd_upgrade(cmd: SimCommand) -> void:
 	if not _requirements_met(cmd.player, data):
 		return
 	var p: Player = players[cmd.player]
-	if p.gold < data.gold or p.timber < data.timber or p.stone < data.stone:
+	var timber_cost = timber_price(cmd.player, data.timber)
+	if p.gold < data.gold or p.timber < timber_cost or p.stone < data.stone:
 		return
 	p.gold -= data.gold
-	p.timber -= data.timber
+	p.timber -= timber_cost
 	p.stone -= data.stone
 	b.upgrade_to = data.id
 	b.upgrade_time = data.build_time
