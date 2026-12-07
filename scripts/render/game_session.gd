@@ -78,6 +78,8 @@ var move_preview: Array = []
 var flash_tiles: Array = []
 var flash_until: float = 0.0
 var preview_lock: bool = false
+var forced_tip: String = ""
+var phase4d_shots: bool = false
 
 
 func _ready() -> void:
@@ -90,6 +92,8 @@ func _ready() -> void:
 		_start_replay(replay_path)
 	elif path_shots:
 		_capture_path_shots()
+	elif phase4d_shots:
+		_capture_phase4d()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1683,6 +1687,79 @@ func _capture_path_shots() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-split-gap")
+	get_tree().quit(0)
+
+
+func _capture_phase4d() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = false
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _fog in 2:
+		sim.step()
+	var tower = sim.debug_spawn_building(0, "human_watchtower", 48, 36)
+	sim.debug_spawn_building(0, "human_lumber_mill", 42, 32)
+	sim.issue(0, SimCommand.Type.UPGRADE, [tower.id], 0, 0, 0, "human_arrow_tower", 1)
+	for _i in 140:
+		sim.step()
+	selected = [tower.id]
+	camera.zoom = Vector2(1.6, 1.6)
+	center_camera(Vector2(48 * SimConst.TILE_PX, 36 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-upgrade-bar")
+	var guard = sim.debug_spawn_building(0, "human_arrow_tower", 48, 44)
+	var victim = sim.debug_spawn(1, "orc_ravager", 52, 44)
+	for _j in 8:
+		sim.step()
+		var flying = false
+		for e in sim.entities:
+			if e.alive and e.kind == SimEntity.Kind.PROJECTILE and e.target_id == victim.id:
+				flying = true
+		if flying:
+			break
+	selected = [guard.id]
+	center_camera(Vector2(50 * SimConst.TILE_PX, 44 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-guard-shot")
+	var smith = sim.debug_spawn_building(0, "human_blacksmith", 16, 46)
+	selected = [smith.id]
+	sim.issue(0, SimCommand.Type.RESEARCH, [smith.id], 0, 0, 0, "melee_weapons", 1)
+	for _k in 220:
+		sim.step()
+	forced_tip = "melee_weapons"
+	if hud != null:
+		hud.sync(self)
+	camera.zoom = Vector2(1.15, 1.15)
+	center_camera(Vector2(18 * SimConst.TILE_PX, 48 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-smith-tip")
+	forced_tip = ""
+	var ids: Array = []
+	for y in [28, 29, 30]:
+		var man = sim.debug_spawn(0, "human_shieldman", 36, y)
+		if man != null:
+			ids.append(man.id)
+	for y in [28, 29]:
+		var bow = sim.debug_spawn(0, "human_longbowman", 34, y)
+		if bow != null:
+			ids.append(bow.id)
+	selected = ids.duplicate()
+	preview_lock = true
+	hover_tile = Vector2i(48, 29)
+	_refresh_move_preview()
+	camera.zoom = Vector2(1.2, 1.2)
+	center_camera(Vector2(44 * SimConst.TILE_PX, 29 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-formation-front")
 	get_tree().quit(0)
 
 

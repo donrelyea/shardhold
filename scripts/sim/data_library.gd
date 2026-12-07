@@ -33,6 +33,7 @@ class UnitDef:
 	var line_attack: bool = false
 	var ability: String = ""
 	var ability_implemented: bool = false
+	var domain: String = "ground"
 
 
 class BuildingDef:
@@ -69,6 +70,7 @@ class BuildingDef:
 	var splash: int = 0
 	var line_attack: bool = false
 	var attack_cooldown: int = 24
+	var target_domain: String = "all"
 
 
 class FactionDef:
@@ -219,6 +221,7 @@ func _load_units(path: String) -> void:
 		u.line_attack = bool(row.get("line", false))
 		u.ability = str(row.get("ability", ""))
 		u.ability_implemented = bool(row.get("ability_implemented", false))
+		u.domain = str(row.get("domain", "ground"))
 		units[u.id] = u
 
 
@@ -262,6 +265,9 @@ func _load_buildings(path: String) -> void:
 		b.splash = int(row.get("splash", 0))
 		b.line_attack = bool(row.get("line", false))
 		b.attack_cooldown = int(row.get("attack_cooldown", 24))
+		b.target_domain = str(row.get("target_domain", ""))
+		if b.target_domain == "":
+			b.target_domain = "surface" if b.role == "bombard_tower" else "all"
 		buildings[b.id] = b
 
 

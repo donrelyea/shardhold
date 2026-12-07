@@ -392,6 +392,7 @@ func _sandbox_once() -> int:
 
 
 func _check_formations() -> void:
+	_check_phase4d()
 	var move_a = _bridge_cross()
 	var move_b = _bridge_cross()
 	_check(move_a == move_b and move_a != 0, "bridge crossing diverged")
@@ -868,6 +869,220 @@ func _commands_hash(log: ReplayLog) -> int:
 		h = StateHash.mix(h, int(c["y"]))
 		h = StateHash.text(h, str(c["name"]))
 	return h
+
+
+func _check_phase4d() -> void:
+	_check_guard_gate()
+	_check_tower_fight()
+	_check_mill_bonus()
+	_check_march_stagger()
+	_check_front_rank()
+
+
+func _fresh() -> SimWorld:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	return sim
+
+
+func _check_guard_gate() -> void:
+	var sim = _fresh()
+	var tower = sim.debug_spawn_building(0, "human_watchtower", 22, 22)
+	sim.debug_spawn_building(0, "human_archery", 8, 22)
+	_check(tower != null, "watchtower placed")
+	sim.issue(0, SimCommand.Type.UPGRADE, [tower.id], 0, 0, 0, "human_arrow_tower", 1)
+	sim.step()
+	_check(tower.upgrade_to == "", "guard tower upgraded without a lumber mill")
+	sim.debug_spawn_building(0, "human_lumber_mill", 14, 18)
+	sim.issue(0, SimCommand.Type.UPGRADE, [tower.id], 0, 0, 0, "human_arrow_tower", 1)
+	sim.step()
+	_check(tower.upgrade_to == "human_arrow_tower", "lumber mill did not unlock the guard tower")
+	var guard = 0
+	while tower.role != "arrow_tower" and guard < 420:
+		sim.step()
+		guard += 1
+	_check(tower.role == "arrow_tower" and tower.damage > 0, "guard tower upgrade did not finish")
+	print("GUARD upgrade ticks=%d" % guard)
+
+
+func _check_tower_fight() -> void:
+	var sim = _fresh()
+	var tower = sim.debug_spawn_building(0, "human_arrow_tower", 20, 20)
+	var foot = sim.debug_spawn(1, "human_shieldman", 22, 20)
+	var mage = sim.debug_spawn(1, "human_battlemage", 24, 20)
+	var siege = sim.debug_spawn(1, "human_ballista", 26, 20)
+	_check(tower != null and foot != null and mage != null and siege != null, "tower targets placed")
+	sim.step()
+	var shot = _projectile_at(sim, siege.id)
+	_check(shot != null, "guard tower did not shoot the siege engine first")
+	siege.alive = false
+	siege.hp = 0
+	foot.alive = false
+	foot.hp = 0
+	mage.hp = 400
+	mage.hp_max = 400
+	var found_mage = false
+	for _i in 40:
+		sim.step()
+		if _projectile_at(sim, mage.id) != null:
+			found_mage = true
+			break
+	_check(found_mage, "guard tower did not switch to the spellcaster")
+	mage.alive = false
+	mage.hp = 0
+	var air = sim.debug_spawn(1, "human_shieldman", 20, 23)
+	air.domain = "air"
+	air.hp = 500
+	air.hp_max = 500
+	var air_hp = air.hp
+	for _j in 30:
+		sim.step()
+	_check(air.hp < air_hp, "guard tower could not hit an air unit")
+	var cannon = sim.debug_spawn_building(0, "human_bombard_tower", 40, 20)
+	var flyer = sim.debug_spawn(1, "human_shieldman", 43, 20)
+	flyer.domain = "air"
+	flyer.hp = 400
+	flyer.hp_max = 400
+	var splash_air = sim.debug_spawn(1, "human_shieldman", 46, 21)
+	splash_air.domain = "air"
+	splash_air.hp = 400
+	splash_air.hp_max = 400
+	var ground = sim.debug_spawn(1, "human_shieldman", 46, 20)
+	ground.hp = 400
+	ground.hp_max = 400
+	var flyer_hp = flyer.hp
+	var splash_hp = splash_air.hp
+	var ground_hp = ground.hp
+	for _k in 80:
+		sim.step()
+	_check(ground.hp < ground_hp, "cannon tower did not shoot the ground unit")
+	_check(flyer.hp == flyer_hp and splash_air.hp == splash_hp, "cannon tower hit an air unit")
+	var sure = _fresh()
+	var guard_tower = sure.debug_spawn_building(0, "human_arrow_tower", 20, 20)
+	var dodge = sure.debug_spawn(1, "human_shieldman", 22, 20)
+	dodge.ability = "evade"
+	dodge.armor = 0
+	dodge.armor_type = "unarmored"
+	dodge.auto_acquire = false
+	dodge.attack_range = 0
+	dodge.hp = 500
+	dodge.hp_max = 500
+	var per = sure._outgoing_damage(guard_tower, dodge)
+	var before = sure.damage_events
+	var hp0 = dodge.hp
+	for _n in 24 * 6:
+		sure.step()
+	guard_tower.attack_range = 0
+	for _n in 30:
+		sure.step()
+	var shots = sure.damage_events - before
+	_check(per > 0 and shots >= 6, "guard tower never-miss setup")
+	_check(hp0 - dodge.hp == shots * per, "guard tower missed a shot")
+	print("TOWER shots=%d dmg=%d" % [shots, per])
+
+
+func _projectile_at(sim: SimWorld, target_id: int):
+	for e in sim.entities:
+		if e.alive and e.kind == SimEntity.Kind.PROJECTILE and e.target_id == target_id:
+			return e
+	for e in sim._incoming:
+		if e.alive and e.kind == SimEntity.Kind.PROJECTILE and e.target_id == target_id:
+			return e
+	return null
+
+
+func _check_mill_bonus() -> void:
+	var sim = _fresh()
+	_check(sim.timber_price(0, 15) == 15, "timber price changed with no mill")
+	_check(sim.train_ticks(0, "human_longbowman") == 400, "archer time changed with no mill")
+	sim.debug_spawn_building(0, "human_lumber_mill", 14, 18)
+	_check(sim.timber_price(0, 15) == 13, "mill timber cut")
+	_check(sim.timber_price(0, 40) == 36, "mill archer timber")
+	_check(sim.train_ticks(0, "human_longbowman") == 320, "mill archer training")
+	_check(sim.train_ticks(0, "human_shieldman") == 400, "mill sped up infantry")
+	_check(sim.gold_price(0, "human_shieldman") == 110, "gold price changed early")
+	var hall_gold = sim.players[0].gold
+	var hall_timber = sim.players[0].timber
+	var barracks = sim.debug_spawn_building(0, "human_barracks", 24, 16)
+	sim.issue(0, SimCommand.Type.TRAIN, [barracks.id], 0, 0, 0, "human_shieldman", 1)
+	sim.step()
+	_check(hall_timber - sim.players[0].timber == 13, "train did not charge the mill timber price")
+	_check(hall_gold - sim.players[0].gold == 110, "train gold changed before blacksmith")
+	sim.players[0].techs.append("melee_weapons=1")
+	_check(sim.gold_price(0, "human_shieldman") == 99, "blacksmith gold cut")
+	_check(sim.train_ticks(0, "human_shieldman") == 320, "blacksmith train time")
+	_check(sim.gold_price(0, "human_longbowman") == 70, "blacksmith cut archer gold")
+	_check(sim.train_ticks(0, "human_halberdier") == 320 or sim.lib.unit("human_halberdier").role == "pike", "pike is foot")
+	if sim.lib.unit("human_halberdier").role == "pike":
+		_check(sim.train_ticks(0, "human_halberdier") == maxi(1, sim.lib.unit("human_halberdier").train_time * 80 / 100), "blacksmith pike time")
+	print("MILL ok")
+
+
+func _check_march_stagger() -> void:
+	var sim = _fresh()
+	var ids: Array = []
+	for y in [20, 21, 22]:
+		var u = sim.debug_spawn(0, "human_shieldman", 8, y)
+		ids.append(u.id)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 18, 21, "", 1)
+	sim.step()
+	var deps: Array = []
+	for id in ids:
+		deps.append(sim.entity_by_id(int(id)).depart_tick)
+	deps.sort()
+	_check(int(deps[1]) - int(deps[0]) == SimConst.MOVE_STAGGER, "stagger gap")
+	_check(int(deps[2]) - int(deps[1]) == SimConst.MOVE_STAGGER, "stagger gap 2")
+	_check(SimConst.MOVE_STAGGER == 5, "quarter-second stagger")
+	print("STAGGER %s" % str(deps))
+
+
+func _check_front_rank() -> void:
+	var sim = _fresh()
+	var ids: Array = []
+	for y in [20, 21, 22]:
+		ids.append(sim.debug_spawn(0, "human_shieldman", 10, y).id)
+	for y in [20, 21]:
+		ids.append(sim.debug_spawn(0, "human_longbowman", 8, y).id)
+	var goals = sim.plan_group_goals(ids, Vector2i(20, 21), 0)
+	var again = sim.plan_group_goals(ids, Vector2i(20, 21), 0)
+	_check(goals.size() == 5 and str(goals) == str(again), "front assignment unstable")
+	var sx = 0
+	var sy = 0
+	for id in ids:
+		var at = sim.entity_by_id(int(id))
+		sx += at.x / SimConst.FP
+		sy += at.y / SimConst.FP
+	var cx = sx / ids.size()
+	var cy = sy / ids.size()
+	var fx = 0
+	var fy = 0
+	if 20 > cx:
+		fx = 1
+	elif 20 < cx:
+		fx = -1
+	if 21 > cy:
+		fy = 1
+	elif 21 < cy:
+		fy = -1
+	var worst_front = 1000000
+	var best_back = -1000000
+	var front_n = 0
+	var back_n = 0
+	for row in goals:
+		var e = sim.entity_by_id(int(row[0]))
+		var score = (int(row[1]) - cx) * fx + (int(row[2]) - cy) * fy
+		if sim.is_back_rank(e):
+			back_n += 1
+			if score > best_back:
+				best_back = score
+		else:
+			front_n += 1
+			if score < worst_front:
+				worst_front = score
+	_check(front_n == 3 and back_n == 2, "front rank counts")
+	_check(worst_front >= best_back, "infantry were not in front of the archers")
+	print("FRONT melee=%d ranged=%d" % [worst_front, best_back])
 
 
 func _check(ok: bool, msg: String) -> void:

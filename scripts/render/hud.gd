@@ -29,6 +29,8 @@ var minimap: Control
 var button_key: String = ""
 var _buttons: Array = []
 var portrait: TextureRect
+var research_tip: Label
+var research_bar: ProgressBar
 
 
 func _notification(what: int) -> void:
@@ -104,6 +106,26 @@ func _build() -> void:
 	status_label = Label.new()
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(status_label)
+	research_tip = Label.new()
+	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	research_tip.visible = false
+	research_tip.add_theme_font_size_override("font_size", 13)
+	research_tip.add_theme_color_override("font_color", Color("fff6df"))
+	box.add_child(research_tip)
+	research_bar = ProgressBar.new()
+	research_bar.max_value = 100
+	research_bar.show_percentage = false
+	research_bar.visible = false
+	research_bar.custom_minimum_size = Vector2(220, 12)
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = Color("f0c14a")
+	research_bar.add_theme_stylebox_override("fill", fill)
+	var back = StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.65)
+	research_bar.add_theme_stylebox_override("background", back)
+	box.add_child(research_bar)
+	box.move_child(research_bar, research_tip.get_index())
 	button_scroll = ScrollContainer.new()
 	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -123,7 +145,7 @@ func _build() -> void:
 	hint_label.add_theme_font_size_override("font_size", 12)
 	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_label.text = "LMB select  ·  drag box  ·  RMB move (tiles follow the cursor; one unit sends just that unit)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
+	hint_label.text = "LMB select  ·  drag box  ·  RMB move (gold tiles infantry, blue tiles ranged)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
 	box.add_child(hint_label)
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
@@ -211,6 +233,7 @@ func sync(session) -> void:
 	select_label.text = _selection_text(session)
 	status_label.text = _status_text(session)
 	_sync_buttons(session)
+	_show_research_tip(session)
 	banner.visible = false
 	banner.text = ""
 	if session.playing_replay:
@@ -399,6 +422,25 @@ func _sync_buttons(session) -> void:
 			btn.custom_minimum_size = Vector2(108, 34)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.tooltip_text = str(spec.get("tip", ""))
+			if int(spec.get("progress", -1)) >= 0:
+				btn.custom_minimum_size = Vector2(108, 46)
+				var bar = ProgressBar.new()
+				bar.max_value = 100
+				bar.value = float(spec["progress"])
+				bar.show_percentage = false
+				bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+				bar.offset_left = 4
+				bar.offset_right = -4
+				bar.offset_top = -8
+				bar.offset_bottom = -3
+				var fill = StyleBoxFlat.new()
+				fill.bg_color = Color("f0c14a")
+				bar.add_theme_stylebox_override("fill", fill)
+				var back = StyleBoxFlat.new()
+				back.bg_color = Color(0, 0, 0, 0.65)
+				bar.add_theme_stylebox_override("background", back)
+				btn.add_child(bar)
 			var kind = str(spec["kind"])
 			var id = str(spec["id"])
 			if kind == "stop":
@@ -496,14 +538,16 @@ func _button_specs(session) -> Array:
 				if u == null:
 					continue
 				var reason = sim.train_block_reason(only.id, u.id)
-				var cost = "%dg" % u.gold
-				if u.timber > 0:
-					cost += " %dt" % u.timber
+				var cost = "%dg" % sim.gold_price(only.owner, u.id)
+				var timber = sim.timber_price(only.owner, u.timber)
+				if timber > 0:
+					cost += " %dt" % timber
 				specs.append({
 					"kind": "train",
 					"id": u.id,
 					"text": "Train %s  %s" % [u.display_name, cost],
 					"enabled": reason == "",
+					"tip": reason,
 				})
 			var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 			if faction != null:
@@ -511,11 +555,22 @@ func _button_specs(session) -> Array:
 					var nid = str(faction.buildings_by_role[role])
 					var nxt = sim.lib.building(nid)
 					if nxt != null and nxt.upgrade_of == b.role:
+						var need = sim.requirement_text(only.owner, nxt)
+						var tip = "Cost %dg" % nxt.gold
+						if nxt.timber > 0:
+							tip += "  %dt" % sim.timber_price(only.owner, nxt.timber)
+						if nxt.stone > 0:
+							tip += "  %ds" % nxt.stone
+						if need != "":
+							tip += "\nMISSING: " + need
+						else:
+							tip += "\nRequirements met"
 						specs.append({
 							"kind": "upgrade",
 							"id": nxt.id,
 							"text": "Upgrade %s" % nxt.display_name,
-							"enabled": sim.can_afford_building(0, nxt.id) and sim._requirements_met(0, nxt),
+							"enabled": sim.can_afford_building(only.owner, nxt.id) and sim._requirements_met(only.owner, nxt),
+							"tip": tip,
 						})
 			for tid in sim.lib.techs.keys():
 				var tech = sim.lib.techs[tid]
@@ -534,13 +589,123 @@ func _button_specs(session) -> Array:
 				var up = sim.lib.upgrades[uid]
 				if str(up.get("building_role", "")) != b.role:
 					continue
+				var tip = _upgrade_tip(sim, only, str(uid))
+				var busy = only.research_id == str(uid)
+				var pct = 0
+				if busy and only.research_time > 0:
+					pct = int(only.research_progress * 100 / only.research_time)
+				var label = str(up.get("name", uid))
+				if busy:
+					label = "%s  %d%%" % [label, pct]
 				specs.append({
 					"kind": "research",
 					"id": str(uid),
-					"text": str(up.get("name", uid)),
-					"enabled": true,
+					"text": label,
+					"enabled": not busy and _upgrade_ready(sim, only, str(uid)),
+					"tip": tip,
+					"progress": pct if busy else -1,
 				})
 	return specs
+
+
+func _show_research_tip(session) -> void:
+	if research_tip == null:
+		return
+	var text = ""
+	var forced = str(session.get("forced_tip"))
+	if forced != "":
+		var only = _single_owned_building(session)
+		if only != null and session.sim.lib.upgrades.has(forced):
+			text = _upgrade_tip(session.sim, only, forced)
+	if text == "":
+		var hovered = get_viewport().gui_get_hovered_control()
+		for entry in _buttons:
+			if entry["button"] == hovered:
+				text = str(entry["spec"].get("tip", ""))
+				break
+	research_tip.visible = text != ""
+	research_tip.text = text
+	var bar_value = -1
+	var selected_building = _single_owned_building(session)
+	if selected_building != null and selected_building.research_id != "" and selected_building.research_time > 0:
+		bar_value = int(selected_building.research_progress * 100 / selected_building.research_time)
+	if research_bar != null:
+		research_bar.visible = bar_value >= 0
+		if bar_value >= 0:
+			research_bar.value = bar_value
+
+
+func _upgrade_ready(sim, building, uid: String) -> bool:
+	if building.research_id != "":
+		return false
+	var up = sim.lib.upgrades.get(uid, {})
+	var levels = up.get("levels", [])
+	var have = sim.lib.tech_level(sim.players[building.owner].techs, uid)
+	if have >= levels.size():
+		return false
+	var row = levels[have]
+	if int(row.get("tier", 1)) > sim.player_tier(building.owner):
+		return false
+	var req = str(row.get("tech_req", ""))
+	if req != "":
+		var parts = req.split("=")
+		if parts.size() == 2 and sim.lib.tech_level(sim.players[building.owner].techs, parts[0]) < int(parts[1]):
+			return false
+	var g = int(row.get("gold", 0))
+	var t = sim.timber_price(building.owner, int(row.get("timber", 0)))
+	var s = int(row.get("stone", 0))
+	var p = sim.players[building.owner]
+	return p.gold >= g and p.timber >= t and p.stone >= s
+
+
+func _upgrade_tip(sim, building, uid: String) -> String:
+	var up = sim.lib.upgrades.get(uid, {})
+	var name = str(up.get("name", uid))
+	var levels = up.get("levels", [])
+	var have = sim.lib.tech_level(sim.players[building.owner].techs, uid)
+	if have >= levels.size():
+		return "%s is fully researched." % name
+	var row = levels[have]
+	var lines: PackedStringArray = PackedStringArray()
+	lines.append("%s, level %d" % [name, int(row.get("level", have + 1))])
+	var cost = "%dg" % int(row.get("gold", 0))
+	var timber = sim.timber_price(building.owner, int(row.get("timber", 0)))
+	if timber > 0:
+		cost += "  %dt" % timber
+	if int(row.get("stone", 0)) > 0:
+		cost += "  %ds" % int(row.get("stone", 0))
+	lines.append("Cost  " + cost)
+	lines.append("Time  %0.1fs" % (float(int(row.get("time", 0))) / float(SimConst.TICK_RATE)))
+	var tier = int(row.get("tier", 1))
+	if tier > 1:
+		if sim.player_tier(building.owner) >= tier:
+			lines.append("Hall tier %d (met)" % tier)
+		else:
+			lines.append("MISSING: hall tier %d" % tier)
+	var req = str(row.get("tech_req", ""))
+	if req != "":
+		var parts = req.split("=")
+		var need_name = parts[0].replace("_", " ")
+		var need_lv = 1
+		if parts.size() == 2:
+			need_lv = int(parts[1])
+		var got = sim.lib.tech_level(sim.players[building.owner].techs, parts[0])
+		if got >= need_lv:
+			lines.append("Requires %s %d (met)" % [need_name, need_lv])
+		else:
+			lines.append("MISSING: %s %d" % [need_name, need_lv])
+	else:
+		lines.append("No earlier research required")
+	if _smith_note(uid):
+		lines.append("Infantry and pike: 10% less gold, 20% faster training")
+	if building.research_id == uid and building.research_time > 0:
+		var pct = int(building.research_progress * 100 / building.research_time)
+		lines.append("In progress  %d%%" % pct)
+	return "\n".join(lines)
+
+
+func _smith_note(uid: String) -> bool:
+	return uid == "melee_weapons"
 
 
 func _selected_units(session) -> Array:

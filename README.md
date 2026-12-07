@@ -25,6 +25,8 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 - Three races, eleven units each, and the full tier-1 through tier-3 building list. Stats, costs, and the damage matrix are JSON.
 - Gold, timber, and stone. Supply comes from buildings, with a hard cap of 160. Upkeep taxes only gold.
 - Fog of war, projectiles, production queues, rally points, repair, and town-hall rebuilds.
+- A Lumber Mill accepts timber and, once finished, cuts timber costs by 10% and trains archers 20% faster. A Watchtower is vision only until that mill exists. It then upgrades into a Guard Tower, which fires on its own, never misses, and picks siege, then spellcasters, then anyone else on land, sea, or air. Cannon Towers stay separate: splash, and they cannot hit air.
+- Blacksmith buttons list each upgrade's cost and prerequisites. An unmet prerequisite is marked MISSING. The button fills a progress bar while the research runs. Melee Weapons also makes infantry and pike cost 10% less gold and train 20% faster.
 - Very Easy and Easy AI, plus a Sandbox mode that gathers and builds until you order an attack.
 - Replays (F8 / F9) and a headless determinism test that runs the same match twice and through a replay.
 
@@ -84,7 +86,7 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Action | Binding |
 | --- | --- |
 | Select | Left click. Drag a box to select your units. Shift adds. |
-| Move | Right-click the ground. With units selected, the tiles they will take light up under the cursor as you move the mouse, facing the way they are walking. Faint lines connect each unit to its tile until you click. Select one unit and right-click a tile to send only that unit there. |
+| Move | Right-click the ground. With units selected, the tiles they will take light up under the cursor as you move the mouse, facing the way they are walking. Gold tiles are the infantry front. Blue tiles are archers, siege, and mages in the back. Faint lines connect a unit to its tile when that line stays on open ground. Select one unit and right-click a tile to send only that unit there. Units start a quarter second apart. |
 | Resume construction | Right-click your unfinished building with a worker selected. |
 | Attack-move | `A`, then left click. Also the button on the command card. |
 | Stop | `S`, or the Stop button. |

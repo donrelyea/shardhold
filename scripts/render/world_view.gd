@@ -197,6 +197,12 @@ func _draw_building(e: SimEntity, selected: bool) -> void:
 	if selected:
 		draw_rect(Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX), Color("f0d56a"), false, 2.0)
 	_draw_bar(foot.x - 16, top.y - 6, 32, e.hp, e.hp_max)
+	if e.upgrade_to != "" and e.upgrade_time > 0:
+		var ratio = clampf(float(e.upgrade_progress) / float(maxi(1, e.upgrade_time)), 0.0, 1.0)
+		var bx = foot.x - 16
+		var by = top.y - 14
+		draw_rect(Rect2(bx, by, 32, 5), Color(0, 0, 0, 0.75))
+		draw_rect(Rect2(bx + 1, by + 1, 30.0 * ratio, 3), Color("f0c14a"))
 
 
 func _draw_unit(e: SimEntity, selected: bool) -> void:
@@ -362,14 +368,19 @@ func _draw_move_preview() -> void:
 	for row in session.move_preview:
 		var tile = Vector2i(int(row[1]), int(row[2]))
 		var rect = Rect2(tile.x * SimConst.TILE_PX + 2, tile.y * SimConst.TILE_PX + 2, SimConst.TILE_PX - 4, SimConst.TILE_PX - 4)
-		draw_rect(rect, Color(col.r, col.g, col.b, 0.22))
-		draw_rect(rect, col, false, 2.0)
+		var mark = col
 		var e = sim.entity_by_id(int(row[0]))
+		if e != null and sim.is_back_rank(e):
+			mark = Color("7eb6e0")
+		else:
+			mark = Color("f0c14a")
+		draw_rect(rect, Color(mark.r, mark.g, mark.b, 0.28))
+		draw_rect(rect, mark, false, 2.0)
 		if e == null:
 			continue
 		var here = Vector2i(e.x / SimConst.FP, e.y / SimConst.FP)
 		if here != tile and sim._line_clear(here, tile, e.owner):
-			draw_line(_unit_px(e), _tile_center(tile.x, tile.y), Color(col.r, col.g, col.b, 0.28), 1.0)
+			draw_line(_unit_px(e), _tile_center(tile.x, tile.y), Color(mark.r, mark.g, mark.b, 0.28), 1.0)
 
 
 func _draw_flash_tiles() -> void:

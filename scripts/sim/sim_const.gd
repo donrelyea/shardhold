@@ -9,8 +9,8 @@ const TICK_RATE := 20
 const TILE_PX := 32
 ## Commands execute this many ticks after they are issued (lockstep input delay).
 const INPUT_DELAY := 4
-## Ticks between each soldier starting a group move. 10 ticks is half a second.
-const MOVE_STAGGER := 10
+## Ticks between each soldier starting a group move. 5 ticks is a quarter second.
+const MOVE_STAGGER := 5
 const CHECKSUM_EVERY := 100
 const REPLAY_VERSION := 2
 

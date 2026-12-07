@@ -29,6 +29,10 @@ var attack_cd: int = 0
 var acquire_range: int = 0
 var auto_acquire: bool = false
 var role: String = ""
+## Where this unit can be fought. ground, sea, or air. Buildings leave this as ground.
+var domain: String = "ground"
+## Which domains a tower's shot may strike. all, surface (ground and sea), or one domain.
+var target_domain: String = "all"
 
 var order: int = Order.IDLE
 var target_id: int = 0
