@@ -181,7 +181,9 @@ func ready_to_step() -> bool:
 	if opponent_left:
 		return false
 	var exec = sim.tick + 1
-	var need = exec - _barrier_delay()
+	# An ack for tick N goes out after commands issued while the sender was still on tick N - 1.
+	# Those commands run on tick N - 1 + delay, so this tick is safe only once that ack has arrived.
+	var need = exec - _barrier_delay() + 1
 	for id in known_peers.keys():
 		if int(acks.get(int(id), 0)) < need:
 			return false
