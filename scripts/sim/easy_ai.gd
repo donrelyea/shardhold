@@ -388,36 +388,10 @@ func order_hold(sim, pid: int) -> void:
 		sim.issue(pid, SimCommand.Type.MOVE, [army[i]], 0, sx, sy, "")
 
 
-func _issue_line(sim, pid: int, army: Array, tx: int, ty: int, profile: Dictionary) -> void:
-	var hall = _hall(sim, pid)
-	var ox = tx
-	var oy = ty
-	if hall != null:
-		ox = hall.tile_x + hall.fw / 2
-		oy = hall.tile_y + hall.fh / 2
-	var dx = tx - ox
-	var dy = ty - oy
-	var adx = absi(dx)
-	var ady = absi(dy)
-	var px = -1 if dy >= 0 else 1
-	var py = 1 if dx >= 0 else -1
-	if adx < ady:
-		px = 1 if dy >= 0 else -1
-		py = 0
-	else:
-		px = 0
-		py = 1 if dx >= 0 else -1
-	var gap = int(profile.get("line_spacing", 2))
-	if gap < 1:
-		gap = 1
-	var n = army.size()
-	var mid = n / 2
-	for i in n:
-		var slot_x = tx + px * (i - mid) * gap
-		var slot_y = ty + py * (i - mid) * gap
-		slot_x = clampi(slot_x, 1, sim.map_w - 2)
-		slot_y = clampi(slot_y, 1, sim.map_h - 2)
-		sim.issue(pid, SimCommand.Type.ATTACK_MOVE, [army[i]], 0, slot_x, slot_y, "")
+func _issue_line(sim, pid: int, army: Array, tx: int, ty: int, _profile: Dictionary) -> void:
+	if army.is_empty():
+		return
+	sim.issue(pid, SimCommand.Type.ATTACK_MOVE, army, 0, tx, ty, "")
 
 
 func _army(sim, pid: int) -> Array:

@@ -350,6 +350,39 @@ func _draw_paths() -> void:
 			pts.append(_tile_center(t.x, t.y))
 		if pts.size() >= 2:
 			draw_polyline(pts, Color(1, 1, 1, 0.45), 1.5)
+	_draw_move_preview()
+	_draw_flash_tiles()
+
+
+func _draw_move_preview() -> void:
+	if session == null or session.move_preview.is_empty():
+		return
+	var col = _owner_color(session.local_slot)
+	col.a = 0.9
+	for row in session.move_preview:
+		var tile = Vector2i(int(row[1]), int(row[2]))
+		var rect = Rect2(tile.x * SimConst.TILE_PX + 2, tile.y * SimConst.TILE_PX + 2, SimConst.TILE_PX - 4, SimConst.TILE_PX - 4)
+		draw_rect(rect, Color(col.r, col.g, col.b, 0.22))
+		draw_rect(rect, col, false, 2.0)
+		var e = sim.entity_by_id(int(row[0]))
+		if e == null:
+			continue
+		var here = Vector2i(e.x / SimConst.FP, e.y / SimConst.FP)
+		if here != tile and sim._line_clear(here, tile, e.owner):
+			draw_line(_unit_px(e), _tile_center(tile.x, tile.y), Color(col.r, col.g, col.b, 0.28), 1.0)
+
+
+func _draw_flash_tiles() -> void:
+	if session == null or session.flash_tiles.is_empty():
+		return
+	if Time.get_ticks_msec() / 1000.0 > session.flash_until:
+		session.flash_tiles.clear()
+		return
+	var col = _owner_color(session.local_slot)
+	for tile in session.flash_tiles:
+		var rect = Rect2(tile.x * SimConst.TILE_PX + 3, tile.y * SimConst.TILE_PX + 3, SimConst.TILE_PX - 6, SimConst.TILE_PX - 6)
+		draw_rect(rect, Color(col.r, col.g, col.b, 0.35))
+		draw_rect(rect, col, false, 2.0)
 
 
 func _draw_ghost() -> void:

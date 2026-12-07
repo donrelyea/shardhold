@@ -165,7 +165,7 @@ func step() -> void:
 		easy_ai.on_tick(self)
 
 
-func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y: int, type_name: String, delay: int = -1) -> void:
+func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y: int, type_name: String, delay: int = -1, goal_pairs: Array = []) -> void:
 	var cmd = SimCommand.new()
 	var d = SimConst.INPUT_DELAY if delay < 0 else delay
 	if delay < 0 and net_sink != null:
@@ -181,9 +181,19 @@ func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y:
 	cmd.x = x
 	cmd.y = y
 	cmd.type_name = type_name
+	var goal_of = {}
+	for row in goal_pairs:
+		goal_of[int(row[0])] = Vector2i(int(row[1]), int(row[2]))
 	for v in entity_ids:
 		cmd.entity_ids.append(int(v))
 	cmd.entity_ids.sort()
+	for id in cmd.entity_ids:
+		if not goal_of.has(int(id)):
+			continue
+		var goal: Vector2i = goal_of[int(id)]
+		cmd.goal_ids.append(int(id))
+		cmd.goal_xs.append(goal.x)
+		cmd.goal_ys.append(goal.y)
 	_enqueue(cmd)
 	if recorder != null:
 		recorder.add_command(cmd)
@@ -203,7 +213,7 @@ func install_replay(log: ReplayLog) -> void:
 
 func hash_state() -> int:
 	var h = StateHash.OFFSET
-	h = StateHash.mix(h, 6)
+	h = StateHash.mix(h, 7)
 	h = StateHash.mix(h, tick)
 	h = StateHash.mix(h, 1 if sandbox else 0)
 	h = StateHash.mix(h, 1 if ai_hold else 0)
@@ -791,45 +801,75 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 	units.sort_custom(func(a, b):
 		return a.id < b.id
 	)
-	var radius = 0
-	if units.size() > 1:
-		radius = 1
-	if units.size() > 6:
-		radius = 1 + units.size() / 16
-	var lanes = 1
-	if units.size() >= 4:
-		lanes = mini(8, maxi(2, MathU.isqrt(units.size())))
-	var ax = 0
-	var ay = 0
+	var explicit = {}
+	for i in cmd.goal_ids.size():
+		explicit[int(cmd.goal_ids[i])] = Vector2i(int(cmd.goal_xs[i]), int(cmd.goal_ys[i]))
+	var planned = plan_group_goals(_ids_of(units), Vector2i(cmd.x, cmd.y), cmd.player)
+	var dest_of = {}
+	for row in planned:
+		dest_of[int(row[0])] = Vector2i(int(row[1]), int(row[2]))
+	for id in explicit.keys():
+		var want: Vector2i = explicit[id]
+		if not is_walkable_for(want.x, want.y, cmd.player):
+			want = _nearest_walkable(want.x, want.y)
+		dest_of[int(id)] = want
+	var movers: Array = []
 	for e in units:
-		var t = tile_of_pos(e.x, e.y)
-		ax += t.x
-		ay += t.y
-	var goal_tile = _nearest_walkable(cmd.x, cmd.y)
-	var spine = _path(_nearest_walkable(ax / units.size(), ay / units.size()), goal_tile, cmd.player)
-	var index = 0
-	for e in units:
+		var dest: Vector2i = dest_of[e.id]
+		var here = tile_of_pos(e.x, e.y)
+		movers.append({"e": e, "dest": dest, "dist": MathU.octile(here.x, here.y, dest.x, dest.y)})
+	movers.sort_custom(func(a, b):
+		if int(a["dist"]) != int(b["dist"]):
+			return int(a["dist"]) < int(b["dist"])
+		return a["e"].id < b["e"].id
+	)
+	var stamp = 0
+	for row in movers:
+		var e: SimEntity = row["e"]
+		var dest: Vector2i = row["dest"]
+		var here = tile_of_pos(e.x, e.y)
 		e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
-		e.dest_tx = goal_tile.x
-		e.dest_ty = goal_tile.y
+		e.dest_tx = dest.x
+		e.dest_ty = dest.y
 		e.target_id = 0
 		e.resume_attack_move = false
-		e.form_index = index
-		e.form_lanes = lanes if spine.size() > 0 else 0
-		e.path = spine.duplicate()
+		e.form_index = -1
+		e.form_lanes = 0
+		e.path = _path(here, dest, e.owner)
 		e.path_i = 0
 		e.repath_cd = 0
-		e.arrive_r = 0 if attack_move else radius
+		e.arrive_r = 0
 		e.repath_tries = 0
 		e.block_wait = 0
 		e.stuck_for = 0
 		e.best_dist = 1 << 20
-		if e.form_lanes == 0:
-			var goal = _formation_goal(index, cmd.x, cmd.y)
-			e.dest_tx = goal.x
-			e.dest_ty = goal.y
-			e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
-		index += 1
+		e.depart_tick = cmd.tick + stamp * SimConst.MOVE_STAGGER
+		stamp += 1
+
+
+func _ids_of(units: Array) -> Array:
+	var ids: Array = []
+	for e in units:
+		ids.append(e.id)
+	return ids
+
+
+func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int) -> Array:
+	var units: Array = []
+	for id in unit_ids:
+		var e = entity_by_id(int(id))
+		if e == null or not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != owner:
+			continue
+		units.append(e)
+	if units.is_empty():
+		return []
+	units.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	var origin = _nearest_walkable(click.x, click.y)
+	var facing = _travel_facing(units, origin)
+	var tiles = _formation_slots(origin, units.size(), facing, owner)
+	return _assign_nearest(units, tiles)
 
 
 func _cmd_attack(cmd: SimCommand) -> void:
@@ -1041,8 +1081,11 @@ func _update_move_order(e: SimEntity) -> void:
 			e.form_lanes = 0
 			e.path = []
 			e.path_i = 0
+			e.depart_tick = 0
 			_update_attack(e)
 			return
+	if tick < e.depart_tick:
+		return
 	if e.form_lanes > 0:
 		_update_formation(e)
 		return
@@ -1348,7 +1391,7 @@ func _separate_units() -> void:
 		ys[i] = units[i].y
 	var space = 560
 	for i in n:
-		if _anchored(units[i]):
+		if _anchored(units[i]) or _planted(units[i]):
 			continue
 		var sx = 0
 		var sy = 0
@@ -1373,6 +1416,13 @@ func _separate_units() -> void:
 		sy = clampi(sy / 2, -40, 40)
 		if sx != 0 or sy != 0:
 			_move_by(units[i], sx, sy)
+
+
+func _planted(e: SimEntity) -> bool:
+	if e.role == "worker" or e.order != SimEntity.Order.IDLE:
+		return false
+	var t = tile_of_pos(e.x, e.y)
+	return t.x == e.dest_tx and t.y == e.dest_ty
 
 
 func _anchored(e: SimEntity) -> bool:
@@ -1921,15 +1971,7 @@ func _pos_ok(px: int, py: int, owner: int = -1) -> bool:
 func _path(start: Vector2i, goal: Vector2i, owner: int = -1) -> Array:
 	if _nav_dirty or _walk_owner != owner or _walk.size() != map_w * map_h:
 		_rebuild_walk(owner)
-	var raw = pathfinder.find(_walk, map_w, map_h, start, goal)
-	if raw.size() < 2:
-		return raw
-	var chain: Array = [start]
-	chain.append_array(raw)
-	var smoothed = _smooth_path(chain, owner)
-	if smoothed.size() > 0 and smoothed[0] == start:
-		smoothed.pop_front()
-	return smoothed
+	return pathfinder.find(_walk, map_w, map_h, start, goal)
 
 
 func _smooth_path(path: Array, owner: int) -> Array:
@@ -2049,6 +2091,169 @@ func _rebuild_walk(owner: int = -1) -> void:
 		_walk[i] = 0 if is_walkable_for(x, y, owner) else 1
 	_nav_dirty = false
 	_walk_owner = owner
+
+
+func _travel_facing(units: Array, origin: Vector2i) -> Vector2i:
+	var sx = 0
+	var sy = 0
+	for e in units:
+		var t = tile_of_pos(e.x, e.y)
+		sx += t.x
+		sy += t.y
+	var cx = sx / units.size()
+	var cy = sy / units.size()
+	var fx = 0
+	var fy = 0
+	if origin.x > cx:
+		fx = 1
+	elif origin.x < cx:
+		fx = -1
+	if origin.y > cy:
+		fy = 1
+	elif origin.y < cy:
+		fy = -1
+	return Vector2i(fx, fy)
+
+
+func _formation_slots(origin: Vector2i, n: int, facing: Vector2i, owner: int) -> Array:
+	var reach = _reachable_from(origin, owner, maxi(n * 16, 64))
+	var desired: Array = []
+	if facing == Vector2i.ZERO or n == 1:
+		desired = _spiral_points(origin, n)
+	else:
+		desired = _line_points(origin, n, facing)
+	var used = {}
+	var tiles: Array = []
+	for want in desired:
+		var tile = _nearest_reached(want, reach, used)
+		if tile.x < 0:
+			break
+		used[tile.y * map_w + tile.x] = true
+		tiles.append(tile)
+	if tiles.size() < n:
+		var keys = reach.keys()
+		keys.sort()
+		for key in keys:
+			if used.has(key):
+				continue
+			var x = int(key) % map_w
+			var y = int(key) / map_w
+			used[key] = true
+			tiles.append(Vector2i(x, y))
+			if tiles.size() >= n:
+				break
+	return tiles
+
+
+func _reachable_from(origin: Vector2i, owner: int, limit: int) -> Dictionary:
+	var out = {}
+	if not is_walkable_for(origin.x, origin.y, owner):
+		return out
+	var queue: Array = [origin]
+	var head = 0
+	out[origin.y * map_w + origin.x] = true
+	var dirs = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	while head < queue.size() and out.size() < limit:
+		var cur: Vector2i = queue[head]
+		head += 1
+		for d in dirs:
+			var nx = cur.x + d.x
+			var ny = cur.y + d.y
+			if not is_walkable_for(nx, ny, owner):
+				continue
+			if d.x != 0 and d.y != 0:
+				if not is_walkable_for(cur.x + d.x, cur.y, owner) or not is_walkable_for(cur.x, cur.y + d.y, owner):
+					continue
+			var key = ny * map_w + nx
+			if out.has(key):
+				continue
+			out[key] = true
+			queue.append(Vector2i(nx, ny))
+			if out.size() >= limit:
+				break
+	return out
+
+
+func _spiral_points(origin: Vector2i, n: int) -> Array:
+	var out: Array = []
+	var ring = 0
+	while out.size() < n and ring < 24:
+		if ring == 0:
+			out.append(origin)
+		else:
+			for y in range(origin.y - ring, origin.y + ring + 1):
+				for x in range(origin.x - ring, origin.x + ring + 1):
+					if absi(x - origin.x) != ring and absi(y - origin.y) != ring:
+						continue
+					out.append(Vector2i(x, y))
+					if out.size() >= n:
+						return out
+		ring += 1
+	return out
+
+
+func _line_points(origin: Vector2i, n: int, facing: Vector2i) -> Array:
+	var frontage = mini(n, maxi(1, MathU.isqrt(n)))
+	if n >= 3 and frontage < 3:
+		frontage = mini(3, n)
+	var fx = facing.x
+	var fy = facing.y
+	var px = -fy
+	var py = fx
+	var out: Array = []
+	for i in n:
+		var col = (i % frontage) - frontage / 2
+		var row = i / frontage
+		out.append(Vector2i(origin.x + px * col - fx * row, origin.y + py * col - fy * row))
+	return out
+
+
+func _nearest_reached(want: Vector2i, reach: Dictionary, used: Dictionary) -> Vector2i:
+	for r in range(0, 12):
+		var best = Vector2i(-1, -1)
+		var found = false
+		for y in range(want.y - r, want.y + r + 1):
+			for x in range(want.x - r, want.x + r + 1):
+				if r > 0 and absi(x - want.x) != r and absi(y - want.y) != r:
+					continue
+				if x < 0 or y < 0 or x >= map_w or y >= map_h:
+					continue
+				var key = y * map_w + x
+				if not reach.has(key) or used.has(key):
+					continue
+				if not found or y < best.y or (y == best.y and x < best.x):
+					best = Vector2i(x, y)
+					found = true
+		if found:
+			return best
+	return Vector2i(-1, -1)
+
+
+func _assign_nearest(units: Array, tiles: Array) -> Array:
+	var uleft: Array = units.duplicate()
+	var tleft: Array = tiles.duplicate()
+	var out: Array = []
+	while uleft.size() > 0 and tleft.size() > 0:
+		var be: SimEntity = uleft[0]
+		var bt: Vector2i = tleft[0]
+		var bd = 1 << 30
+		for e in uleft:
+			var here = tile_of_pos(e.x, e.y)
+			for t in tleft:
+				var d = MathU.octile(here.x, here.y, t.x, t.y)
+				var better = d < bd
+				if d == bd and e.id < be.id:
+					better = true
+				if d == bd and e.id == be.id and (t.y < bt.y or (t.y == bt.y and t.x < bt.x)):
+					better = true
+				if better:
+					bd = d
+					be = e
+					bt = t
+		out.append([be.id, bt.x, bt.y])
+		uleft.erase(be)
+		tleft.erase(bt)
+	return out
 
 
 func _formation_goal(index: int, tx: int, ty: int) -> Vector2i:
@@ -2351,6 +2556,7 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, e.stuck_for)
 	h = StateHash.mix(h, e.form_index)
 	h = StateHash.mix(h, e.form_lanes)
+	h = StateHash.mix(h, e.depart_tick)
 	h = StateHash.mix(h, 1 if e.complete else 0)
 	h = StateHash.mix(h, e.train_progress)
 	h = StateHash.mix(h, e.queue.size())
@@ -2546,6 +2752,12 @@ func _claim_next(e: SimEntity, node: Vector2i) -> bool:
 		var other = entity_by_id(holder)
 		if other != null and other.role == "worker":
 			_shove_worker(other, e)
+			_claim[i] = e.id
+			return true
+		if other != null and other.kind == SimEntity.Kind.UNIT and tick >= other.depart_tick and (other.order == SimEntity.Order.MOVE or other.order == SimEntity.Order.ATTACK_MOVE or other.order == SimEntity.Order.ATTACK):
+			_claim[i] = e.id
+			return true
+		if other != null and other.owner == e.owner and other.kind == SimEntity.Kind.UNIT and other.order == SimEntity.Order.IDLE:
 			_claim[i] = e.id
 			return true
 		return false

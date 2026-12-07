@@ -74,6 +74,10 @@ var lan_slots: OptionButton
 var lan_seed: LineEdit
 var opt_sliders: Dictionary = {}
 var cursor_mode: String = ""
+var move_preview: Array = []
+var flash_tiles: Array = []
+var flash_until: float = 0.0
+var preview_lock: bool = false
 
 
 func _ready() -> void:
@@ -220,7 +224,9 @@ func _process(delta: float) -> void:
 			hud.visible = false
 		_update_cursor()
 		return
-	hover_tile = _tile_at(_mouse())
+	if not preview_lock:
+		hover_tile = _tile_at(_mouse())
+		_refresh_move_preview()
 	_update_cursor()
 	if left_held:
 		drag_to = _mouse()
@@ -495,6 +501,16 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 		arming = ""
 		_say("Cancelled.")
 		return
+	var tile = _tile_at(pos)
+	if not _pointer_over_ui() and _ground_order_kind(tile) == "move":
+		var units = _selected_movable()
+		if not units.is_empty():
+			var goals = sim.plan_group_goals(units, tile, local_slot)
+			if not goals.is_empty():
+				sim.issue(local_slot, SimCommand.Type.MOVE, units, 0, tile.x, tile.y, "", -1, goals)
+				_flash_goals(goals)
+				_say("Moving %d." % goals.size())
+				return
 	_order_context(pos, ctrl)
 
 
@@ -533,6 +549,56 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 		selected = ids
 	if not drag_active:
 		pass
+
+
+func _refresh_move_preview() -> void:
+	move_preview = []
+	if sim == null or playing_replay or sim.players.is_empty():
+		return
+	if _pointer_over_ui():
+		return
+	if _ground_order_kind(hover_tile) != "move":
+		return
+	var units = _selected_movable()
+	if units.is_empty():
+		return
+	move_preview = sim.plan_group_goals(units, hover_tile, local_slot)
+
+
+func _pointer_over_ui() -> bool:
+	var hovered = get_viewport().gui_get_hovered_control()
+	return hovered != null
+
+
+func _ground_order_kind(tile: Vector2i) -> String:
+	var e = _entity_at(tile)
+	if e == null:
+		return "move"
+	if e.kind == SimEntity.Kind.RESOURCE:
+		return "gather"
+	if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and not e.complete:
+		return "build"
+	if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and e.hp < e.hp_max:
+		return "repair"
+	if e.owner >= 0 and e.owner != local_slot and e.kind != SimEntity.Kind.RESOURCE:
+		return "attack"
+	return "move"
+
+
+func _selected_movable() -> Array:
+	var ids: Array = []
+	for id in selected:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT:
+			ids.append(e.id)
+	return ids
+
+
+func _flash_goals(goals: Array) -> void:
+	flash_tiles.clear()
+	for row in goals:
+		flash_tiles.append(Vector2i(int(row[1]), int(row[2])))
+	flash_until = Time.get_ticks_msec() / 1000.0 + 0.55
 
 
 func _order_context(pos: Vector2, ctrl: bool = false) -> void:
@@ -1575,43 +1641,48 @@ func _capture_path_shots() -> void:
 	if sim.players.size() > 0:
 		sim.players[0].omniscient = true
 	var ids: Array = []
-	var n = 0
-	for y in range(40, 48):
-		for x in range(8, 16):
-			if n >= 24:
-				break
-			if not sim.is_walkable(x, y):
-				continue
-			var u = sim.debug_spawn(0, "human_shieldman", x, y)
-			if u != null:
-				ids.append(u.id)
-				n += 1
-	var buried = sim.debug_spawn(0, "human_shieldman", 19, 37)
-	if buried != null:
-		ids.append(buried.id)
+	for y in [22, 23, 24]:
+		var west = sim.debug_spawn(0, "human_shieldman", 26, y)
+		if west != null:
+			ids.append(west.id)
+	for i in 12:
+		var east = sim.debug_spawn(0, "human_shieldman", 36 + (i % 3), 28 + i / 3)
+		if east != null:
+			ids.append(east.id)
 	selected = ids.duplicate()
-	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 48, 28, "", 1)
-	while sim.tick < 450:
+	for _fog in 2:
 		sim.step()
+	preview_lock = true
+	hover_tile = Vector2i(44, 30)
+	_refresh_move_preview()
 	camera.zoom = Vector2(1.05, 1.05)
-	center_camera(Vector2(22 * SimConst.TILE_PX, 34 * SimConst.TILE_PX))
+	center_camera(Vector2(34 * SimConst.TILE_PX, 28 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	_save_named("shardhold-past-forest")
-	while sim.tick < 1000:
+	_save_named("shardhold-move-preview")
+	var goals = move_preview.duplicate(true)
+	move_preview = []
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 44, 30, "", 1, goals)
+	_flash_goals(goals)
+	var west_ids = ids.slice(0, 3)
+	while sim.tick < 1400:
 		sim.step()
 		var on_gap = 0
-		for id in ids:
+		for id in west_ids:
 			var e = sim.entity_by_id(int(id))
-			if e != null and e.x / SimConst.FP >= 29 and e.x / SimConst.FP <= 33:
+			if e == null:
+				continue
+			var tx = e.x / SimConst.FP
+			var ty = e.y / SimConst.FP
+			if tx >= 30 and tx <= 32 and ty >= 28 and ty <= 33:
 				on_gap += 1
-		if on_gap >= 6 and sim.tick > 500:
+		if on_gap >= 2:
 			break
-	camera.zoom = Vector2(1.2, 1.2)
-	center_camera(Vector2(30 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
+	camera.zoom = Vector2(1.15, 1.15)
+	center_camera(Vector2(32 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	_save_named("shardhold-river-gap")
+	_save_named("shardhold-split-gap")
 	get_tree().quit(0)
 
 
