@@ -395,6 +395,8 @@ func _check_formations() -> void:
 	var move_a = _bridge_cross()
 	var move_b = _bridge_cross()
 	_check(move_a == move_b and move_a != 0, "bridge crossing diverged")
+	_check_forest_cross()
+	_check_edge_clamp()
 	var fight_a = _melee_blob()
 	var fight_b = _melee_blob()
 	_check(fight_a == fight_b and fight_a != 0, "formation attack diverged")
@@ -423,13 +425,18 @@ func _bridge_cross() -> int:
 		failures.append("could not place 40 soldiers west of the bridge")
 		return 0
 	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 40, 30, "", 1)
+	var bad = 0
 	var limit = 2600
 	while sim.tick < limit:
 		sim.step()
 		var east = 0
 		for id in ids:
 			var e = sim.entity_by_id(int(id))
-			if e != null and e.x / SimConst.FP >= 32:
+			if e == null:
+				continue
+			if not _on_ground(sim, e):
+				bad += 1
+			if e.x / SimConst.FP >= 32:
 				east += 1
 		if east == ids.size():
 			break
@@ -456,10 +463,103 @@ func _bridge_cross() -> int:
 		deepest = maxi(deepest, int(by_x[key]))
 	print("LANES tick=%d deepest_column=%d" % [sim.tick, deepest])
 	_check(arrived == ids.size(), "bridge group crossed %d/%d by tick %d" % [arrived, ids.size(), sim.tick])
+	_check(bad == 0, "bridge group stepped off the ground")
 	_check(oscillating == 0, "bridge group oscillating %d" % oscillating)
 	_check(deepest > 1, "group uses more than one lane after the choke, deepest %d" % deepest)
 	_check(sim.tick < 2387, "group crossed at tick %d, not faster than the old single-file 2387" % sim.tick)
 	return sim.last_hash
+
+
+func _check_forest_cross() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var ids: Array = []
+	var n = 0
+	for y in range(40, 48):
+		for x in range(8, 16):
+			if n >= 30:
+				break
+			if not sim.is_walkable(x, y):
+				continue
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+	var buried = sim.debug_spawn(0, "human_shieldman", 19, 37)
+	if buried == null or sim.is_walkable(19, 37):
+		failures.append("forest tile did not accept the buried soldier")
+		return
+	ids.append(buried.id)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 48, 28, "", 1)
+	var bad = 0
+	var crossed = -1
+	while sim.tick < 2800:
+		sim.step()
+		var east = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e == null:
+				continue
+			if not _on_ground(sim, e):
+				bad += 1
+			if e.x / SimConst.FP >= 32:
+				east += 1
+		if east == ids.size():
+			crossed = sim.tick
+			break
+	print("FOREST tick=%d bad=%d" % [sim.tick, bad])
+	_check(bad == 0, "forest group left walkable ground")
+	_check(crossed > 0, "forest group did not clear the river by tick %d" % sim.tick)
+	var buried_now = sim.entity_by_id(buried.id)
+	_check(buried_now != null and buried_now.x / SimConst.FP >= 32, "soldier who started in the trees did not cross")
+
+
+func _check_edge_clamp() -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.setup(MAPS[0])
+	var ids: Array = []
+	for y in [8, 9, 10]:
+		var u = sim.debug_spawn(1, "orc_ravager", 2, y)
+		if u != null:
+			ids.append(u.id)
+	var wet = sim.debug_spawn(1, "orc_ravager", 0, 9)
+	if wet == null:
+		failures.append("could not spawn the edge soldier")
+		return
+	ids.append(wet.id)
+	sim.issue(1, SimCommand.Type.MOVE, ids, 0, 0, 9, "", 1)
+	var bad = 0
+	var end_stuck = 0
+	while sim.tick < 800:
+		sim.step()
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e == null:
+				continue
+			if not _on_ground(sim, e):
+				bad += 1
+	for id in ids:
+		var e2 = sim.entity_by_id(int(id))
+		if e2 == null:
+			continue
+		if e2.stuck_for > end_stuck:
+			end_stuck = e2.stuck_for
+		var tx = e2.x / SimConst.FP
+		var ty = e2.y / SimConst.FP
+		_check(tx >= 2 and ty >= 2 and tx < sim.map_w - 2 and ty < sim.map_h - 2, "unit still on the border at %d,%d" % [tx, ty])
+	print("EDGE bad=%d stuck=%d" % [bad, end_stuck])
+	_check(bad == 0, "edge group left the map or stood on blocked ground")
+	_check(end_stuck < 40, "edge group froze, stuck_for %d" % end_stuck)
+
+
+func _on_ground(sim, e) -> bool:
+	var tx = e.x / SimConst.FP
+	var ty = e.y / SimConst.FP
+	if tx < 0 or ty < 0 or tx >= sim.map_w or ty >= sim.map_h:
+		return false
+	return sim.is_walkable(tx, ty)
 
 
 func _melee_blob() -> int:

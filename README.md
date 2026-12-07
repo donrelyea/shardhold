@@ -42,7 +42,7 @@ If Godot opens an older copy of the project, close it and import this folder. Tw
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase4.zip`. You should see a `Shardhold-phase4` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
+1. Unzip `Shardhold-phase4b.zip`. You should see a `Shardhold-phase4b` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.

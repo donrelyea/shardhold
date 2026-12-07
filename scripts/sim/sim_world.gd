@@ -149,6 +149,7 @@ func step() -> void:
 	_remove_dead()
 	_flush_spawns()
 	_separate_units()
+	_clamp_units()
 	_recalc_supply()
 	_update_defeat()
 	_update_fog()
@@ -791,6 +792,8 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 		return a.id < b.id
 	)
 	var radius = 0
+	if units.size() > 1:
+		radius = 1
 	if units.size() > 6:
 		radius = 1 + units.size() / 16
 	var lanes = 1
@@ -802,18 +805,19 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 		var t = tile_of_pos(e.x, e.y)
 		ax += t.x
 		ay += t.y
-	var spine = _path(_nearest_walkable(ax / units.size(), ay / units.size()), _nearest_walkable(cmd.x, cmd.y), cmd.player)
+	var goal_tile = _nearest_walkable(cmd.x, cmd.y)
+	var spine = _path(_nearest_walkable(ax / units.size(), ay / units.size()), goal_tile, cmd.player)
 	var index = 0
 	for e in units:
 		e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
-		e.dest_tx = cmd.x
-		e.dest_ty = cmd.y
+		e.dest_tx = goal_tile.x
+		e.dest_ty = goal_tile.y
 		e.target_id = 0
 		e.resume_attack_move = false
 		e.form_index = index
 		e.form_lanes = lanes if spine.size() > 0 else 0
 		e.path = spine.duplicate()
-		e.path_i = index / lanes
+		e.path_i = 0
 		e.repath_cd = 0
 		e.arrive_r = 0 if attack_move else radius
 		e.repath_tries = 0
@@ -1083,6 +1087,8 @@ func _update_attack(e: SimEntity) -> void:
 		_try_repath(e, approach)
 	else:
 		_follow_path(e)
+	if not _in_range(e, tgt) and e.stuck_for >= 12:
+		_steer_to(e, approach)
 	if _in_range(e, tgt):
 		_try_strike(e, tgt)
 
@@ -1426,9 +1432,23 @@ func _check_expected() -> void:
 
 
 func _update_formation(e: SimEntity) -> void:
+	if not _standing_ok(e):
+		_snap_unit(e)
+		_release_stuck(e)
+		return
+	if e.stuck_for >= 48 and not e.path.is_empty():
+		e.path_i = 0
+		e.stuck_for = 0
 	if e.path.is_empty():
 		_reform_formation(e)
 		return
+	if e.path_i < 0:
+		e.path_i = 0
+	if e.path_i >= e.path.size():
+		e.path_i = e.path.size() - 1
+	var along_now = _closest_path_index(e)
+	if along_now > e.path_i:
+		e.path_i = along_now
 	var slow = _formation_slow(e)
 	var count = _formation_count(e)
 	var span = (count - 1) / maxi(1, e.form_lanes)
@@ -1448,26 +1468,47 @@ func _update_formation(e: SimEntity) -> void:
 	var slot = _lane_slot(e.path[want], perp, col, width)
 	var here = tile_of_pos(e.x, e.y)
 	var band = e.path[want]
-	var in_band = maxi(absi(here.x - band.x), absi(here.y - band.y)) <= maxi(1, width / 2)
+	var tile_d = maxi(absi(here.x - band.x), absi(here.y - band.y))
+	var slot_d = maxi(absi(here.x - slot.x), absi(here.y - slot.y))
+	var in_band = false
+	if _line_clear(here, band, e.owner):
+		in_band = tile_d <= maxi(1, width / 2) or slot_d <= 1
 	if in_band and e.path_i < cap:
 		e.path_i += 1
 	if want >= e.path.size() - 1 and in_band and slow + span >= e.path.size() - 1:
 		_reform_formation(e)
 		return
+	if not _line_clear(here, slot, e.owner):
+		slot = band
+	if here != slot and not _line_clear(here, slot, e.owner):
+		if (tick + e.id) % 4 == 0:
+			var rescue = _path(here, slot, e.owner)
+			if rescue.size() > 0 and _can_enter(e, rescue[0]):
+				_claim_next(e, rescue[0])
+				_step_toward(e, rescue[0].x * SimConst.FP + SimConst.FP / 2, rescue[0].y * SimConst.FP + SimConst.FP / 2)
+				e.stuck_for = 0
+				return
+		e.stuck_for += 1
+		return
 	if here != slot:
+		var before_d = maxi(absi(here.x - slot.x), absi(here.y - slot.y))
 		if not _steer_to(e, slot):
 			e.stuck_for += 1
 			if e.stuck_for >= 24 and (tick + e.id) % 5 == 0 and _repath_budget > 0:
-				var rescue = _path(here, slot, e.owner)
-				if rescue.size() > 0:
-					var step: Vector2i = rescue[0]
+				var rescue2 = _path(here, slot, e.owner)
+				if rescue2.size() > 0:
+					var step: Vector2i = rescue2[0]
 					if _can_enter(e, step):
 						_repath_budget -= 1
 						_claim_next(e, step)
 						_step_toward(e, step.x * SimConst.FP + SimConst.FP / 2, step.y * SimConst.FP + SimConst.FP / 2)
-						e.stuck_for = 0
 		else:
-			e.stuck_for = 0
+			var after = tile_of_pos(e.x, e.y)
+			var after_d = maxi(absi(after.x - slot.x), absi(after.y - slot.y))
+			if after_d < before_d or e.path_i > want:
+				e.stuck_for = 0
+			else:
+				e.stuck_for += 1
 
 
 func _formation_key(e: SimEntity) -> String:
@@ -1509,6 +1550,8 @@ func _formation_slow(e: SimEntity) -> int:
 		return int(_form_leads[key])
 	var slow = 1 << 30
 	for o in _formation_members(e):
+		if o.stuck_for >= 48 or not _standing_ok(o):
+			continue
 		var along = _closest_path_index(o)
 		if along < slow:
 			slow = along
@@ -1878,7 +1921,122 @@ func _pos_ok(px: int, py: int, owner: int = -1) -> bool:
 func _path(start: Vector2i, goal: Vector2i, owner: int = -1) -> Array:
 	if _nav_dirty or _walk_owner != owner or _walk.size() != map_w * map_h:
 		_rebuild_walk(owner)
-	return pathfinder.find(_walk, map_w, map_h, start, goal)
+	var raw = pathfinder.find(_walk, map_w, map_h, start, goal)
+	if raw.size() < 2:
+		return raw
+	var chain: Array = [start]
+	chain.append_array(raw)
+	var smoothed = _smooth_path(chain, owner)
+	if smoothed.size() > 0 and smoothed[0] == start:
+		smoothed.pop_front()
+	return smoothed
+
+
+func _smooth_path(path: Array, owner: int) -> Array:
+	var out: Array = [path[0]]
+	var anchor = 0
+	var i = 1
+	while i < path.size() - 1:
+		if _line_clear(path[anchor], path[i + 1], owner):
+			i += 1
+		else:
+			out.append(path[i])
+			anchor = i
+			i += 1
+	out.append(path[path.size() - 1])
+	return out
+
+
+func _line_clear(a: Vector2i, b: Vector2i, owner: int) -> bool:
+	var x0 = a.x
+	var y0 = a.y
+	var dx = absi(b.x - a.x)
+	var dy = absi(b.y - a.y)
+	var sx = 1 if b.x >= a.x else -1
+	var sy = 1 if b.y >= a.y else -1
+	var err = dx - dy
+	var guard = 0
+	while guard < dx + dy + 2:
+		if x0 == b.x and y0 == b.y:
+			return true
+		var e2 = err * 2
+		var step_x = e2 > -dy
+		var step_y = e2 < dx
+		if step_x and step_y:
+			if not is_walkable_for(x0 + sx, y0, owner) or not is_walkable_for(x0, y0 + sy, owner):
+				return false
+		if step_x:
+			err -= dy
+			x0 += sx
+		if step_y:
+			err += dx
+			y0 += sy
+		if not is_walkable_for(x0, y0, owner):
+			return false
+		guard += 1
+	return false
+
+
+func _standing_ok(e: SimEntity) -> bool:
+	return _pos_ok(e.x, e.y, e.owner)
+
+
+func _snap_unit(e: SimEntity) -> void:
+	var t = tile_of_pos(e.x, e.y)
+	var spot = _nearest_walkable_wide(t.x, t.y, e.owner)
+	e.x = spot.x * SimConst.FP + SimConst.FP / 2
+	e.y = spot.y * SimConst.FP + SimConst.FP / 2
+	e.path = []
+	e.path_i = 0
+
+
+func _clamp_units() -> void:
+	for e in entities:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+			continue
+		if _standing_ok(e):
+			continue
+		_snap_unit(e)
+		e.stuck_for = 0
+
+
+func _release_stuck(e: SimEntity) -> void:
+	if not _standing_ok(e):
+		_snap_unit(e)
+	var goal = _nearest_walkable(e.dest_tx, e.dest_ty)
+	e.form_lanes = 0
+	e.form_index = -1
+	e.dest_tx = goal.x
+	e.dest_ty = goal.y
+	e.stuck_for = 0
+	e.repath_tries = 0
+	e.block_wait = 0
+	e.best_dist = 1 << 20
+	var here = tile_of_pos(e.x, e.y)
+	e.path = _path(here, goal, e.owner)
+	e.path_i = 0
+
+
+func _nearest_walkable_wide(tx: int, ty: int, owner: int) -> Vector2i:
+	tx = clampi(tx, 0, map_w - 1)
+	ty = clampi(ty, 0, map_h - 1)
+	if is_walkable_for(tx, ty, owner):
+		return Vector2i(tx, ty)
+	for r in range(1, 28):
+		var best = Vector2i(-1, -1)
+		var found = false
+		for y in range(ty - r, ty + r + 1):
+			for x in range(tx - r, tx + r + 1):
+				if absi(x - tx) != r and absi(y - ty) != r:
+					continue
+				if not is_walkable_for(x, y, owner):
+					continue
+				if not found or y < best.y or (y == best.y and x < best.x):
+					best = Vector2i(x, y)
+					found = true
+		if found:
+			return best
+	return Vector2i(clampi(tx, 0, map_w - 1), clampi(ty, 0, map_h - 1))
 
 
 func _rebuild_walk(owner: int = -1) -> void:

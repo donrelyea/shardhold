@@ -102,6 +102,8 @@ A unit whose next step is held by a friendly that is still moving keeps its path
 
 The command card is a grid inside a vertical scroll. Column count and button size follow the viewport, the panel stays between the top bar and the bottom edge, and buttons that still do not fit scroll. A build button stays visible when its requirement is unmet. It is disabled, and the tooltip is the requirement text.
 
+Shared paths are string-pulled, so a group follows a few straight legs instead of a staircase that hugs every obstacle. A soldier on a blocked tile, or past the map edge, is put back on the nearest walkable tile. If one soldier stays stuck, that slot is dropped and the rest of the group keeps the pace. The same rules apply to AI units.
+
 ## Phase 4 presentation and LAN
 
 Art, audio, and the network session sit outside the tick. `SpriteLib` loads `data/art/**/*.json` and a PNG if one is present, otherwise `ProcArt` fills that same grid. Team color is a mask mix at draw time. `team_r/g/b` on a player is not hashed.

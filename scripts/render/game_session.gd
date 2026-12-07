@@ -49,6 +49,7 @@ var demo_quit: int = 2000
 var shot_ticks: Array = [250, 420]
 var shots_taken: Dictionary = {}
 var shots_mode: bool = false
+var path_shots: bool = false
 var match_map: String = "res://data/map_skirmish.json"
 var p1_faction: String = "human"
 var p2_faction: String = "orc"
@@ -83,6 +84,8 @@ func _ready() -> void:
 	_build_view()
 	if replay_path != "":
 		_start_replay(replay_path)
+	elif path_shots:
+		_capture_path_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1558,6 +1561,57 @@ func _capture_menu_then_match() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-battle")
+	get_tree().quit(0)
+
+
+func _capture_path_shots() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = false
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	var ids: Array = []
+	var n = 0
+	for y in range(40, 48):
+		for x in range(8, 16):
+			if n >= 24:
+				break
+			if not sim.is_walkable(x, y):
+				continue
+			var u = sim.debug_spawn(0, "human_shieldman", x, y)
+			if u != null:
+				ids.append(u.id)
+				n += 1
+	var buried = sim.debug_spawn(0, "human_shieldman", 19, 37)
+	if buried != null:
+		ids.append(buried.id)
+	selected = ids.duplicate()
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 48, 28, "", 1)
+	while sim.tick < 450:
+		sim.step()
+	camera.zoom = Vector2(1.05, 1.05)
+	center_camera(Vector2(22 * SimConst.TILE_PX, 34 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-past-forest")
+	while sim.tick < 1000:
+		sim.step()
+		var on_gap = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e != null and e.x / SimConst.FP >= 29 and e.x / SimConst.FP <= 33:
+				on_gap += 1
+		if on_gap >= 6 and sim.tick > 500:
+			break
+	camera.zoom = Vector2(1.2, 1.2)
+	center_camera(Vector2(30 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-river-gap")
 	get_tree().quit(0)
 
 
