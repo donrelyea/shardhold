@@ -16,7 +16,7 @@ func paint_anims(spec: Dictionary) -> Dictionary:
 
 
 func paint_terrain(spec: Dictionary) -> Image:
-	var img = Image.create(18 * 32, 80, false, Image.FORMAT_RGBA8)
+	var img = Image.create(18 * 32, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for tile in spec.get("tiles", []):
 		var rect = Rect2i(int(tile["x"]), int(tile["y"]), int(tile["w"]), int(tile["h"]))
@@ -273,8 +273,12 @@ func _paint_gasbag(img: Image, mask: Image, pal: Dictionary, frame: int, anim: S
 
 
 func _paint_building(img: Image, mask: Image, spec: Dictionary, anim: String, frame: int) -> void:
+	var faction = str(spec.get("faction", ""))
+	if faction == "human" or faction == "orc":
+		_paint_roster_building(img, mask, spec, anim, frame)
+		return
 	var role = str(spec.get("role", ""))
-	var pal = _pal(str(spec.get("faction", "")))
+	var pal = _pal(faction)
 	var w = img.get_width()
 	var h = img.get_height()
 	var bx = 8
@@ -299,6 +303,310 @@ func _paint_building(img: Image, mask: Image, spec: Dictionary, anim: String, fr
 		var flame = Color("e07020") if frame % 2 == 0 else Color("f0c040")
 		_box(img, null, bx + bw / 2 - 3, by - 10, 6, 8, flame, false)
 		_box(img, null, bx + 10, by - 6, 4, 5, flame.darkened(0.1), false)
+
+
+func _paint_roster_building(img: Image, mask: Image, spec: Dictionary, anim: String, frame: int) -> void:
+	var role = str(spec.get("role", ""))
+	var orc = str(spec.get("faction", "")) == "orc"
+	var w = img.get_width()
+	var h = img.get_height()
+	var bx = 8
+	var by = 22
+	var bw = w - 16
+	var bh = h - 28
+	_box(img, null, bx + 2, by + bh - 4, bw - 4, 6, Color(0, 0, 0, 0.35), false)
+	if anim == "construct" and frame == 0:
+		_roster_foundation(img, orc, bx, by + bh - 8, bw)
+		return
+	var roof = true
+	var partial = false
+	if anim == "construct" and frame == 1:
+		by += bh / 2
+		bh = bh / 2
+		roof = false
+	elif anim == "construct":
+		partial = true
+	_roster_body(img, mask, role, orc, bx, by, bw, bh, roof, partial)
+	if anim == "damaged":
+		_box(img, null, bx + 4, by + 6, 7, 5, Color(0.08, 0.06, 0.05, 0.9), false)
+		_box(img, null, bx + bw - 12, by + 2, 6, 4, Color(0.08, 0.06, 0.05, 0.8), false)
+		var flame = Color("e07020") if frame % 2 == 0 else Color("f0c040")
+		_box(img, null, bx + bw / 2 - 3, by - 8, 6, 8, flame, false)
+		_box(img, null, bx + 8, by - 4, 4, 5, flame.darkened(0.15), false)
+		if orc:
+			_box(img, null, bx + bw - 6, by - 6, 2, 7, Color("1a1614"), false)
+
+
+func _roster_foundation(img: Image, orc: bool, x: int, y: int, w: int) -> void:
+	if orc:
+		_box(img, null, x, y, w, 6, Color("3a2c20"), false)
+		_box(img, null, x + 3, y - 8, 2, 10, Color("2a2016"), false)
+		_box(img, null, x + w - 6, y - 5, 2, 8, Color("2a2016"), false)
+		return
+	_box(img, null, x, y, w, 6, Color("c8c2b4"), false)
+	_box(img, null, x, y, w, 2, Color("8a5a32"), false)
+	_box(img, null, x + 4, y + 2, 4, 3, Color("e4dfd4"), false)
+	_box(img, null, x + w - 8, y + 2, 4, 3, Color("e4dfd4"), false)
+
+
+func _roster_body(img: Image, mask: Image, role: String, orc: bool, x: int, y: int, w: int, h: int, roof: bool, partial: bool) -> void:
+	if role == "palisade":
+		_roster_stakes(img, orc, x, y, w, h)
+		return
+	if role == "stone_wall":
+		_roster_wall(img, orc, x, y, w, h)
+		return
+	if role == "gate":
+		_roster_gate(img, mask, orc, x, y, w, h, roof)
+		return
+	if role.ends_with("tower") or role == "mage_tower":
+		_roster_tower(img, mask, role, orc, x, y, w, h, roof, partial)
+		return
+	if role == "farm":
+		_roster_farm(img, mask, orc, x, y, w, h, roof)
+		return
+	if orc:
+		_orc_logs(img, x, y, w, h)
+	else:
+		_human_stone(img, x, y, w, h)
+	_roster_door(img, orc, x, y, w, h)
+	if roof and role != "farm":
+		var rh = 10 if partial else 16
+		if orc:
+			_orc_roof(img, mask, x, y - rh, w, rh, role == "town_hall" or role == "keep" or role == "citadel")
+		else:
+			_human_roof(img, mask, x - 2, y - rh, w + 4, rh, true)
+		if role == "keep" or role == "citadel" or role == "town_hall":
+			_roster_hall_crown(img, mask, role, orc, x, y, w)
+	_roster_signature(img, mask, role, orc, x, y, w, h, roof, partial)
+
+
+func _human_stone(img: Image, x: int, y: int, w: int, h: int) -> void:
+	_box(img, null, x, y, w, h, Color("e6e1d4"), false)
+	var i = 5
+	while i < h:
+		_box(img, null, x, y + i, w, 1, Color("c9c1b2"), false)
+		i += 6
+	_box(img, null, x, y, 3, h, Color("7a4e2a"), false)
+	_box(img, null, x + w - 3, y, 3, h, Color("7a4e2a"), false)
+
+
+func _orc_logs(img: Image, x: int, y: int, w: int, h: int) -> void:
+	_box(img, null, x, y, w, h, Color("24180f"), false)
+	var i = 0
+	while i < h:
+		var sag = 2 if (i / 5) % 2 == 0 else 0
+		_box(img, null, x + sag, y + i, w - sag, 3, Color("5a3c26"), false)
+		i += 5
+	_box(img, null, x + 1, y, 2, h, Color("1a120c"), false)
+
+
+func _roster_door(img: Image, orc: bool, x: int, y: int, w: int, h: int) -> void:
+	var dw = maxi(6, w / 7)
+	var wood = Color("3a2416") if orc else Color("6b4428")
+	_box(img, null, x + w / 2 - dw / 2, y + h / 2, dw, h / 2, wood, false)
+	if orc:
+		_box(img, null, x + w / 2 - 2, y + h / 2 - 6, 4, 4, Color("e6dcc8"), false)
+
+
+func _human_roof(img: Image, mask: Image, x: int, y: int, w: int, rh: int, banner: bool) -> void:
+	_stepped_roof(img, Color("2c4d86"), x, y, w, rh)
+	_box(img, null, x, y + rh - 3, w, 3, Color("f7f4ee"), false)
+	if banner:
+		_box(img, null, x + w / 2 - 1, y - 8, 2, 10, Color("7a4e2a"), false)
+		_box(img, mask, x + w / 2 + 1, y - 8, 8, 5, Color("f4f7fb"), true)
+
+
+func _orc_roof(img: Image, mask: Image, x: int, y: int, w: int, rh: int, banner: bool) -> void:
+	_stepped_roof(img, Color("6a2018"), x + 4, y + 2, w - 3, rh)
+	_box(img, null, x + 6, y + rh - 2, w / 2, 3, Color("14100e"), false)
+	_box(img, null, x + 8, y - 3, 2, 7, Color("1a1614"), false)
+	_box(img, null, x + w - 12, y - 1, 2, 6, Color("1a1614"), false)
+	if banner:
+		_box(img, null, x + w / 3, y - 6, 2, 8, Color("2a2016"), false)
+		_box(img, mask, x + w / 3 + 2, y - 6, 7, 4, Color("e6dcc8"), true)
+
+
+func _roster_hall_crown(img: Image, mask: Image, role: String, orc: bool, x: int, y: int, w: int) -> void:
+	var stone = Color("4a3424") if orc else Color("e6e1d4")
+	var roof = Color("6a2018") if orc else Color("2c4d86")
+	_box(img, null, x + 8, y - 18, 12, 20, stone, false)
+	_box(img, null, x + 6, y - 22, 16, 5, roof, false)
+	_box(img, mask, x + 20, y - 20, 8, 4, Color("ffffff"), true)
+	if role == "keep" or role == "citadel":
+		_box(img, null, x + w - 22, y - 18, 14, 20, stone, false)
+		_box(img, null, x + w - 24, y - 22, 18, 5, roof, false)
+	if role == "citadel":
+		_box(img, null, x + w / 2 - 8, y - 22, 16, 24, stone, false)
+		_box(img, null, x + w / 2 - 10, y - 22, 20, 6, roof, false)
+		_box(img, mask, x + w / 2 + 8, y - 20, 8, 4, Color("ffffff"), true)
+		if orc:
+			_box(img, null, x + 4, y - 8, 2, 10, Color("1a1614"), false)
+			_box(img, null, x + w - 6, y - 6, 2, 10, Color("1a1614"), false)
+
+
+func _roster_stakes(img: Image, orc: bool, x: int, y: int, w: int, h: int) -> void:
+	var wood = Color("5a3c26") if orc else Color("b08958")
+	var step = 5 if orc else 4
+	var i = 0
+	while i < w:
+		var extra = 0
+		if orc and (i / step) % 2 == 0:
+			extra = 6
+		_box(img, null, x + i, y + 2 - extra, 3, h - 2 + extra, wood, false)
+		if not orc:
+			_box(img, null, x + i, y + 2 - extra, 3, 2, Color("e6dcc8"), false)
+		i += step
+
+
+func _roster_wall(img: Image, orc: bool, x: int, y: int, w: int, h: int) -> void:
+	if orc:
+		_box(img, null, x, y + 4, w, h - 4, Color("5c564e"), false)
+		_box(img, null, x + 2, y, 4, 8, Color("3a3834"), false)
+		_box(img, null, x + w - 5, y + 2, 3, 6, Color("2a2824"), false)
+		_box(img, null, x + w / 2, y - 4, 2, 8, Color("1a1614"), false)
+		return
+	_box(img, null, x, y + 4, w, h - 4, Color("d9d3c6"), false)
+	_box(img, null, x + 2, y, 5, 6, Color("cfc8b8"), false)
+	_box(img, null, x + w - 7, y, 5, 6, Color("cfc8b8"), false)
+	_box(img, null, x, y + 4, w, 2, Color("f7f4ee"), false)
+
+
+func _roster_gate(img: Image, mask: Image, orc: bool, x: int, y: int, w: int, h: int, roof: bool) -> void:
+	if orc:
+		_orc_logs(img, x, y, w, h)
+		_box(img, null, x + w / 2 - 4, y + h / 3, 8, h / 2, Color("1a120c"), false)
+		_box(img, null, x + w / 2 - 3, y + h / 3 - 4, 6, 4, Color("e6dcc8"), false)
+	else:
+		_human_stone(img, x, y, w, h)
+		_box(img, null, x + w / 2 - 5, y + h / 3, 10, h / 2, Color("3a2416"), false)
+		_box(img, null, x + w / 2 - 1, y + h / 3, 2, h / 2, Color("8a9098"), false)
+	if roof:
+		if orc:
+			_orc_roof(img, mask, x, y - 10, w, 10, true)
+		else:
+			_human_roof(img, mask, x - 1, y - 12, w + 2, 12, true)
+
+
+func _roster_farm(img: Image, mask: Image, orc: bool, x: int, y: int, w: int, h: int, roof: bool) -> void:
+	_box(img, null, x, y + h / 2, w, h / 2, Color("6a8a32"), false)
+	_box(img, null, x + 2, y + h / 2 + 3, w - 4, 2, Color("c2a050"), false)
+	if orc:
+		_orc_logs(img, x + w / 5, y + h / 5, w / 2, h / 2)
+		_box(img, null, x + w / 2, y + 4, w / 3, 3, Color("6a2018"), false)
+		_box(img, null, x + 2, y + h - 6, 3, 6, Color("2a2016"), false)
+	else:
+		_human_stone(img, x + 2, y + h / 4, w - 8, h / 2)
+		if roof:
+			_human_roof(img, mask, x, y + h / 4 - 12, w - 4, 12, true)
+		_box(img, null, x, y + h / 2, 2, h / 2, Color("b08958"), false)
+		_box(img, null, x + w - 2, y + h / 2, 2, h / 2, Color("b08958"), false)
+
+
+func _roster_tower(img: Image, mask: Image, role: String, orc: bool, x: int, y: int, w: int, h: int, roof: bool, partial: bool) -> void:
+	var stone = Color("4a3424") if orc else Color("e6e1d4")
+	var lean = 3 if orc else 0
+	var shaft_w = 12
+	var extra = 16
+	if role == "watchtower":
+		shaft_w = 10
+		extra = 18
+	elif role == "arrow_tower":
+		shaft_w = 14
+		extra = 14
+	elif role == "bombard_tower":
+		shaft_w = 16
+		extra = 4
+	elif role == "arcane_tower" or role == "mage_tower":
+		shaft_w = 10
+		extra = 22
+	if partial:
+		extra = extra / 2
+	var sx = x + (w - shaft_w) / 2 + lean
+	var sy = y - extra
+	_box(img, null, sx, sy, shaft_w, h + extra, stone, false)
+	if not orc:
+		_box(img, null, sx, sy, shaft_w, 2, Color("f7f4ee"), false)
+		_box(img, null, sx + 2, sy + 8, shaft_w - 4, 2, Color("2c4d86"), false)
+	else:
+		_box(img, null, sx - 2, sy + 4, 2, 8, Color("1a1614"), false)
+		_box(img, null, sx + shaft_w, sy + 6, 2, 7, Color("1a1614"), false)
+	if role == "watchtower":
+		_box(img, null, sx - 1, sy - 3, shaft_w + 2, 3, stone, false)
+		if roof:
+			_box(img, mask, sx + shaft_w / 2, sy - 8, 6, 4, Color("ffffff"), true)
+	elif role == "arrow_tower":
+		_box(img, null, sx - 3, sy + 2, shaft_w + 6, 4, Color("7a4e2a") if not orc else Color("3a2416"), false)
+		_box(img, null, sx + 2, sy + 10, 2, 4, Color("1a1614"), false)
+		_box(img, null, sx + shaft_w - 4, sy + 10, 2, 4, Color("1a1614"), false)
+	elif role == "bombard_tower":
+		_box(img, null, sx + shaft_w - 2, sy + h / 2, 10, 4, Color("2a2c30"), false)
+		_box(img, null, sx + shaft_w + 6, sy + h / 2, 3, 4, Color("1a1c20"), false)
+		_box(img, null, sx + 2, sy + 4, shaft_w - 4, 3, Color("6a2018") if orc else Color("2c4d86"), false)
+	elif role == "arcane_tower" or role == "mage_tower":
+		var gem = Color("7ec8e3") if not orc else Color("c04028")
+		_box(img, null, sx + shaft_w / 2 - 3, sy - 8, 6, 8, gem, false)
+		if roof:
+			_box(img, mask, sx - 2, sy + 2, 4, 3, Color("ffffff"), true)
+	if orc and roof:
+		_box(img, null, sx + shaft_w / 2 - 2, sy - 2, 4, 3, Color("e6dcc8"), false)
+
+
+func _roster_signature(img: Image, mask: Image, role: String, orc: bool, x: int, y: int, w: int, h: int, roof: bool, _partial: bool) -> void:
+	if role == "blacksmith":
+		var cx = x + w - 16
+		if orc:
+			_box(img, null, cx + 3, y - 14, 6, 16, Color("2a2824"), false)
+			_box(img, null, cx + 1, y - 18, 8, 5, Color("1a1a1a"), false)
+			_box(img, null, cx + 4, y - 8, 3, 4, Color("3a3a3a"), false)
+		else:
+			_box(img, null, cx, y - 20, 8, 22, Color("c8c2b4"), false)
+			_box(img, null, cx - 2, y - 22, 12, 4, Color("8a8680"), false)
+		_box(img, null, x + w / 2 - 4, y + h / 2, 12, 6, Color("e07020"), false)
+		_box(img, null, x + 8, y + h - 10, 12, 5, Color("6a6e74"), false)
+	elif role == "lumber_mill":
+		_box(img, null, x + 4, y + h / 2, w / 2, 4, Color("8a5a32"), false)
+		_box(img, null, x + 6, y + h / 2 - 5, w / 3, 4, Color("c4a06a"), false)
+		_box(img, null, x + w / 2 + 2, y + h / 3, 8, 8, Color("c8ccd0"), false)
+		_box(img, null, x + w / 2 + 4, y + h / 3 + 3, 4, 2, Color("8a9098"), false)
+		if orc:
+			_box(img, null, x + 4, y + 4, 3, 8, Color("e6dcc8"), false)
+	elif role == "archery":
+		_box(img, null, x + w - 16, y + 6, 10, 12, Color("f4f1ea"), false)
+		_box(img, null, x + w - 13, y + 9, 4, 6, Color("a82828"), false)
+		_box(img, null, x + w - 12, y + 11, 2, 2, Color("f0d056"), false)
+		_box(img, null, x + 4, y + h / 2, 8, 2, Color("6b4428"), false)
+		if orc:
+			_box(img, null, x + 2, y + 2, w / 3, 3, Color("6a2018"), false)
+	elif role == "barracks" or role == "elite_hall":
+		_box(img, null, x + 5, y + h / 2, 2, h / 3, Color("c8ccd4"), false)
+		_box(img, null, x + 8, y + h / 2 + 2, 2, h / 3, Color("8a3030") if orc else Color("2c4d86"), false)
+		if roof:
+			_box(img, mask, x + 4, y + 2, 10, 4, Color("ffffff"), true)
+	elif role == "stable":
+		_box(img, null, x + 4, y + h / 2, w / 3, h / 2 - 2, Color(0.12, 0.09, 0.06, 0.7), false)
+		_box(img, null, x + w - 14, y + h / 3, 8, 8, Color("c8ccd4") if not orc else Color("e6dcc8"), false)
+	elif role == "market":
+		_box(img, mask, x + 3, y + 4, w - 6, 5, Color("ffffff"), true)
+		_box(img, null, x + 6, y + h / 2, 6, 5, Color("c4a06a"), false)
+		_box(img, null, x + w - 14, y + h / 2 + 2, 6, 4, Color("8a5a32"), false)
+	elif role == "temple":
+		_box(img, null, x + w / 2 - 4, y + 6, 8, 10, Color("f7f4ee") if not orc else Color("e6dcc8"), false)
+		_box(img, null, x + w / 2 - 1, y + 4, 2, 12, Color("d4b45e"), false)
+	elif role == "siege":
+		_box(img, null, x + w - 16, y - 8, 3, 18, Color("6b4428"), false)
+		_box(img, null, x + w - 22, y - 8, 12, 3, Color("6b4428"), false)
+		_box(img, null, x + 6, y + h - 8, 10, 5, Color("5c564e"), false)
+	elif role == "storehouse":
+		_box(img, null, x + 4, y + h / 2, 8, 6, Color("c4a06a"), false)
+		_box(img, null, x + 14, y + h / 2 + 2, 8, 5, Color("8a5a32"), false)
+		_box(img, null, x + w - 14, y + h / 2, 8, 7, Color("6b4428"), false)
+	elif role == "mage_tower":
+		pass
+
+
+func _roster_damage(img: Image, _orc: bool, _x: int, _y: int) -> void:
+	pass
 
 
 func _draw_walls(img: Image, mask: Image, pal: Dictionary, role: String, x: int, y: int, w: int, h: int, with_roof: bool) -> void:
@@ -403,39 +711,69 @@ func _paint_terrain_cell(img: Image, rect: Rect2i, name: String) -> void:
 	if name.begins_with("grass"):
 		_box(img, null, x, y, w, h, Color("3f6b34"), false)
 		var n = 0
-		if name.ends_with("1"):
-			n = 1
-		elif name.ends_with("2"):
-			n = 2
+		var tail = name.substr(name.length() - 1, 1)
+		if tail.is_valid_int():
+			n = int(tail)
 		_box(img, null, x + 4, y + 6 + n, 6, 3, Color("4e7c40"), false)
 		_box(img, null, x + 18, y + 16, 7, 3, Color("2f5528"), false)
 		_box(img, null, x + 10, y + 22, 4, 3, Color("6a8a38"), false)
-		if n == 2:
+		_box(img, null, x + 24, y + 20, 3, 5, Color("2a4a24"), false)
+		if n == 2 or n == 4:
 			_box(img, null, x + 22, y + 8, 3, 3, Color("d0c060"), false)
 			_box(img, null, x + 8, y + 14, 2, 2, Color("e07070"), false)
+		if n == 3:
+			_box(img, null, x + 14, y + 8, 8, 2, Color("2f5528"), false)
+			_box(img, null, x + 6, y + 18, 3, 4, Color("4e7c40"), false)
+		if n >= 3:
+			_box(img, null, x + 20, y + 24, 5, 2, Color("6a8a38"), false)
 	elif name == "dirt":
 		_box(img, null, x, y, w, h, Color("8a6a3c"), false)
 		_box(img, null, x + 6, y + 8, 8, 3, Color("6e522c"), false)
 		_box(img, null, x + 16, y + 18, 10, 3, Color("a88448"), false)
+	elif name == "road":
+		_box(img, null, x, y, w, h, Color("9a7848"), false)
+		_box(img, null, x, y + 6, w, 2, Color("c4a46a"), false)
+		_box(img, null, x, y + 22, w, 2, Color("6e522c"), false)
+		_box(img, null, x + 4, y + 12, 6, 2, Color("7a5a34"), false)
+		_box(img, null, x + 18, y + 14, 8, 2, Color("b89058"), false)
+		_box(img, null, x + 10, y + 4, 3, 2, Color("5c4630"), false)
 	elif name.begins_with("water"):
 		var deep = name.ends_with("1")
-		_box(img, null, x, y, w, h, Color("1a4a68") if deep else Color("206080"), false)
-		_box(img, null, x + 2, y + 8, 20, 2, Color("3a88a8"), false)
-		_box(img, null, x + 8, y + 18, 18, 2, Color("17425c"), false)
-		_box(img, null, x + 4, y + 24, 12, 2, Color("8ec8d8"), false)
-	elif name == "rock":
-		_box(img, null, x, y, w, h, Color("5c5a56"), false)
-		_part(img, null, x + 4, y + 8, 14, 12, Color("7a7872"), false)
-		_part(img, null, x + 16, y + 14, 12, 10, Color("4a4844"), false)
+		var mid = name.ends_with("2")
+		var base = Color("17486a")
+		if deep:
+			base = Color("12384f")
+		elif mid:
+			base = Color("1d5c78")
+		_box(img, null, x, y, w, h, base, false)
+		var ripple = 4 if deep else 0
+		if mid:
+			ripple = 8
+		_box(img, null, x + 2, y + 6 + ripple, 18, 2, Color("8ec8dc"), false)
+		_box(img, null, x + 8, y + 16, 16, 2, Color("0e3044"), false)
+		_box(img, null, x + 12, y + 24, 10, 1, Color("d4eef4"), false)
+	elif name.begins_with("rock"):
+		_box(img, null, x, y, w, h, Color("4a5240"), false)
+		if name.ends_with("1"):
+			_part(img, null, x + 2, y + 10, 18, 14, Color("6a6862"), false)
+			_part(img, null, x + 14, y + 4, 14, 16, Color("3e3c38"), false)
+			_box(img, null, x + 18, y + 6, 6, 3, Color("8a8882"), false)
+		else:
+			_part(img, null, x + 4, y + 8, 14, 12, Color("7a7872"), false)
+			_part(img, null, x + 16, y + 14, 12, 10, Color("4a4844"), false)
+			_box(img, null, x + 6, y + 10, 5, 3, Color("9a9892"), false)
 	elif name == "gold":
 		_box(img, null, x, y, w, h, Color("5a5044"), false)
 		_part(img, null, x + 4, y + 6, 24, 18, Color("6a5a40"), false)
 		_box(img, null, x + 8, y + 10, 14, 6, Color("f0d056"), false)
 		_box(img, null, x + 12, y + 16, 8, 8, Color("1a140c"), false)
+		_box(img, null, x + 6, y + 8, 4, 3, Color("ffe080"), false)
 	elif name == "stone":
-		_box(img, null, x, y, w, h, Color("4a5248"), false)
-		_part(img, null, x + 3, y + 10, 12, 12, Color("9aa098"), false)
-		_part(img, null, x + 14, y + 6, 14, 16, Color("7a8078"), false)
+		_box(img, null, x, y, w, h, Color("3e463c"), false)
+		_part(img, null, x + 2, y + 14, 16, 10, Color("9aa098"), false)
+		_part(img, null, x + 12, y + 6, 16, 14, Color("7a8078"), false)
+		_box(img, null, x + 4, y + 18, 10, 2, Color("c8c4bc"), false)
+		_box(img, null, x + 16, y + 8, 8, 2, Color("5c605c"), false)
 	elif name == "bridge":
 		_box(img, null, x, y, w, h, Color("6a4a2c"), false)
 		for i in range(0, w, 6):
@@ -446,10 +784,20 @@ func _paint_terrain_cell(img: Image, rect: Rect2i, name: String) -> void:
 		_paint_shore(img, x, y, w, h, name)
 	elif name.begins_with("tree"):
 		_box(img, null, x + 13, y + 28, 6, 16, Color("5a3a22"), false)
-		var leaf = Color("1e5a30") if name.ends_with("1") else Color("2a6a38")
-		_part(img, null, x + 4, y + 8, 24, 22, leaf, false)
-		_part(img, null, x + 8, y + 2, 16, 12, leaf.lightened(0.12), false)
+		var leaf = Color("1e5a30")
+		if name.ends_with("1"):
+			leaf = Color("2a6a38")
+		elif name.ends_with("2"):
+			leaf = Color("1a4a32")
+			_box(img, null, x + 14, y + 22, 4, 22, Color("4a3020"), false)
+			_part(img, null, x + 6, y + 4, 20, 24, leaf, false)
+			_part(img, null, x + 10, y, 12, 10, leaf.lightened(0.08), false)
+			return
+		_part(img, null, x + 2, y + 10, 28, 20, leaf, false)
+		_part(img, null, x + 8, y + 2, 16, 14, leaf.lightened(0.12), false)
 		_box(img, null, x + 10, y + 10, 6, 4, leaf.lightened(0.22), false)
+		if name.ends_with("1"):
+			_part(img, null, x, y + 16, 10, 10, leaf.darkened(0.08), false)
 
 
 func _paint_shore(img: Image, x: int, y: int, w: int, h: int, name: String) -> void:
@@ -460,18 +808,24 @@ func _paint_shore(img: Image, x: int, y: int, w: int, h: int, name: String) -> v
 	var south = edge == "s" or edge == "se" or edge == "sw"
 	var west = edge == "w" or edge == "nw" or edge == "sw"
 	var east = edge == "e" or edge == "ne" or edge == "se"
+	var grass = Color("3f6b34")
 	if north:
-		_box(img, null, x, y, w, 5, sand, false)
+		_box(img, null, x, y, w, 7, sand, false)
 		_box(img, null, x, y, w, 2, foam, false)
+		_box(img, null, x + 4, y + 5, 4, 2, grass, false)
+		_box(img, null, x + 18, y + 6, 3, 2, Color("6a5a3a"), false)
 	if south:
-		_box(img, null, x, y + h - 5, w, 5, sand, false)
+		_box(img, null, x, y + h - 7, w, 7, sand, false)
 		_box(img, null, x, y + h - 2, w, 2, foam, false)
+		_box(img, null, x + 8, y + h - 7, 5, 2, grass, false)
 	if west:
-		_box(img, null, x, y, 5, h, sand, false)
+		_box(img, null, x, y, 7, h, sand, false)
 		_box(img, null, x, y, 2, h, foam, false)
+		_box(img, null, x + 5, y + 10, 2, 4, grass, false)
 	if east:
-		_box(img, null, x + w - 5, y, 5, h, sand, false)
+		_box(img, null, x + w - 7, y, 7, h, sand, false)
 		_box(img, null, x + w - 2, y, 2, h, foam, false)
+		_box(img, null, x + w - 7, y + 16, 2, 4, grass, false)
 
 
 func _paint_ui_cell(img: Image, rect: Rect2i, name: String) -> void:

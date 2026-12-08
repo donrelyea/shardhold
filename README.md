@@ -44,7 +44,7 @@ If Godot opens an older copy of the project, close it and import this folder. Tw
 
 ## Getting started on Mac
 
-1. Unzip `Shardhold-phase4c.zip`. You should see a `Shardhold-phase4c` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
+1. Unzip `Shardhold-phase5a.zip`. You should see a `Shardhold-phase5a` folder with `project.godot` inside it. If you still have an older Shardhold folder, delete or rename it before importing. Godot may open the old copy.
 2. Open **Godot 4.7.x** (4.7.2 stable is the version this project was made with; use the standard build, not .NET).
 3. Choose **Import**, select `project.godot` inside that folder, and confirm.
 4. Press **F5**, or open `scenes/main.tscn` and run it.
@@ -86,7 +86,7 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Action | Binding |
 | --- | --- |
 | Select | Left click. Drag a box to select your units. Shift adds. |
-| Move | Right-click the ground. With units selected, the tiles they will take light up under the cursor as you move the mouse, facing the way they are walking. Gold tiles are the infantry front. Blue tiles are archers, siege, and mages in the back. Faint lines connect a unit to its tile when that line stays on open ground. Select one unit and right-click a tile to send only that unit there. Units start a quarter second apart. |
+| Move | Right-click the ground. With units selected, the tiles they will take light up under the cursor as you move the mouse, facing the way they are walking. Gold tiles are the infantry front. Blue tiles are archers, siege, and mages in the back. `,` turns that facing one step counter-clockwise and `.` turns it clockwise, 45 degrees each press. The facing snaps back to the direction of travel when the selection changes. Faint lines connect a unit to its tile when that line stays on open ground. Select one unit and right-click a tile to send only that unit there. Units start a quarter second apart. |
 | Resume construction | Right-click your unfinished building with a worker selected. |
 | Attack-move | `A`, then left click. Also the button on the command card. |
 | Stop | `S`, or the Stop button. |

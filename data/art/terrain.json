@@ -163,6 +163,54 @@
       "w": 32,
       "h": 48,
       "anchor": "bottom"
+    },
+    {
+      "name": "grass_3",
+      "x": 0,
+      "y": 80,
+      "w": 32,
+      "h": 32,
+      "anchor": "top"
+    },
+    {
+      "name": "grass_4",
+      "x": 32,
+      "y": 80,
+      "w": 32,
+      "h": 32,
+      "anchor": "top"
+    },
+    {
+      "name": "road",
+      "x": 64,
+      "y": 80,
+      "w": 32,
+      "h": 32,
+      "anchor": "top"
+    },
+    {
+      "name": "water_2",
+      "x": 96,
+      "y": 80,
+      "w": 32,
+      "h": 32,
+      "anchor": "top"
+    },
+    {
+      "name": "rock_1",
+      "x": 128,
+      "y": 80,
+      "w": 32,
+      "h": 32,
+      "anchor": "top"
+    },
+    {
+      "name": "tree_2",
+      "x": 160,
+      "y": 80,
+      "w": 32,
+      "h": 48,
+      "anchor": "bottom"
     }
   ]
 }

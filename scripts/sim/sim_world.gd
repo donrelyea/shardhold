@@ -923,6 +923,38 @@ func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int, facing_overr
 	return _assign_front(units, tiles, facing)
 
 
+func preview_facing(unit_ids: Array, click: Vector2i, owner: int, steps: int) -> Vector2i:
+	var units: Array = []
+	for id in unit_ids:
+		var e = entity_by_id(int(id))
+		if e == null or not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != owner:
+			continue
+		units.append(e)
+	if units.is_empty():
+		return Vector2i(0, 1)
+	var origin = _nearest_walkable(click.x, click.y)
+	var facing = _travel_facing(units, origin)
+	if facing == Vector2i.ZERO:
+		facing = Vector2i(0, 1)
+	return rotate_facing(facing, steps)
+
+
+func rotate_facing(facing: Vector2i, steps: int) -> Vector2i:
+	var dirs: Array = [
+		Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1),
+		Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1),
+	]
+	var idx = 0
+	for i in dirs.size():
+		if dirs[i] == facing:
+			idx = i
+			break
+	var n = steps % 8
+	if n < 0:
+		n += 8
+	return dirs[(idx + n) % 8]
+
+
 func is_back_rank(e: SimEntity) -> bool:
 	var r = e.role
 	return r == "ranged" or r == "siege" or r == "caster" or r == "healer"

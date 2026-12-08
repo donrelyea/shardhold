@@ -75,7 +75,7 @@ The team-color mask uses the same red-channel rule, usually on the banner.
 
 ## Terrain, projectiles, UI
 
-`data/art/terrain.json` names every cell in `res://art/sheets/terrain.png`: grass variants, dirt, water, shore edges (`shore_n`, `shore_e`, `shore_s`, `shore_w`, and the four corners), trees (anchor `bottom`), gold, stone, rock, and bridge. Trees may be taller than a tile. The anchor says which edge sits on the tile.
+`data/art/terrain.json` names every cell in `res://art/sheets/terrain.png`: grass variants (`grass_0` through `grass_4`), dirt, `road`, water (`water_0` through `water_2`), shore edges (`shore_n`, `shore_e`, `shore_s`, `shore_w`, and the four corners), trees (`tree_0` through `tree_2`, anchor `bottom`), gold, stone, rock (`rock` and `rock_1`), and bridge. Trees may be taller than a tile. The anchor says which edge sits on the tile. The view picks a variant from the tile coordinates, so the pattern is stable and does not touch the simulation. Water shimmer is drawn on top of those cells each frame.
 
 `data/art/fx/*.json` is the same sheet layout for projectiles and hit effects (`arrow`, `bolt`, `boulder`, `orb`, `spark`, `blast`).
 
