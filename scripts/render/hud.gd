@@ -31,6 +31,8 @@ var _buttons: Array = []
 var portrait: TextureRect
 var research_tip: Label
 var research_bar: ProgressBar
+var tip_layer: CanvasLayer
+var tip_panel: PanelContainer
 
 
 func _notification(what: int) -> void:
@@ -106,26 +108,6 @@ func _build() -> void:
 	status_label = Label.new()
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(status_label)
-	research_tip = Label.new()
-	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	research_tip.visible = false
-	research_tip.add_theme_font_size_override("font_size", 13)
-	research_tip.add_theme_color_override("font_color", Color("fff6df"))
-	box.add_child(research_tip)
-	research_bar = ProgressBar.new()
-	research_bar.max_value = 100
-	research_bar.show_percentage = false
-	research_bar.visible = false
-	research_bar.custom_minimum_size = Vector2(220, 12)
-	var fill = StyleBoxFlat.new()
-	fill.bg_color = Color("f0c14a")
-	research_bar.add_theme_stylebox_override("fill", fill)
-	var back = StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.65)
-	research_bar.add_theme_stylebox_override("background", back)
-	box.add_child(research_bar)
-	box.move_child(research_bar, research_tip.get_index())
 	button_scroll = ScrollContainer.new()
 	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -145,7 +127,7 @@ func _build() -> void:
 	hint_label.add_theme_font_size_override("font_size", 12)
 	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_label.text = "LMB select  ·  drag box  ·  RMB move (gold tiles infantry, blue tiles ranged)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
+	hint_label.text = "LMB select  ·  drag box  ·  RMB move (gold front, blue back, comma/period rotate)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
 	box.add_child(hint_label)
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
@@ -199,12 +181,15 @@ func _build() -> void:
 	minimap.offset_bottom = -128.0
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(minimap)
+	_build_tip_layer()
 
 
 func sync(session) -> void:
 	var sim = session.sim
-	if sim == null or sim.players.is_empty():
+	if sim == null or sim.players.is_empty() or bool(session.get("hide_chrome")):
 		visible = false
+		if tip_panel != null:
+			tip_panel.visible = false
 		return
 	visible = true
 	var slot = int(session.local_slot)
@@ -406,24 +391,25 @@ func _status_text(session) -> String:
 
 
 func _sync_buttons(session) -> void:
-	var key = _button_signature(session)
+	var specs = _button_specs(session)
+	var key = _signature_of(specs)
 	if key != button_key:
 		button_key = key
 		for child in button_row.get_children():
 			child.queue_free()
 		_buttons.clear()
-		for spec in _button_specs(session):
+		for spec in specs:
 			var btn = Button.new()
 			btn.text = str(spec["text"])
 			btn.focus_mode = Control.FOCUS_NONE
-			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 			btn.clip_text = true
 			btn.add_theme_font_size_override("font_size", 12)
-			btn.custom_minimum_size = Vector2(108, 34)
+			btn.custom_minimum_size = Vector2(108, 46)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			btn.tooltip_text = str(spec.get("tip", ""))
+			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			btn.set_meta("tip", str(spec.get("tip", "")))
 			if int(spec.get("progress", -1)) >= 0:
-				btn.custom_minimum_size = Vector2(108, 46)
 				var bar = ProgressBar.new()
 				bar.max_value = 100
 				bar.value = float(spec["progress"])
@@ -462,17 +448,25 @@ func _sync_buttons(session) -> void:
 			button_row.add_child(btn)
 			_buttons.append({"button": btn, "spec": spec})
 		_fit_command_panel()
-	for entry in _buttons:
-		var btn: Button = entry["button"]
-		if not is_instance_valid(btn):
+	for i in _buttons.size():
+		var btn: Button = _buttons[i]["button"]
+		if not is_instance_valid(btn) or i >= specs.size():
 			continue
-		btn.disabled = not bool(entry["spec"]["enabled"])
+		var spec = specs[i]
+		_buttons[i]["spec"] = spec
+		btn.disabled = not bool(spec["enabled"])
+		btn.set_meta("tip", str(spec.get("tip", "")))
+		var pct = int(spec.get("progress", -1))
+		for child in btn.get_children():
+			if child is ProgressBar and pct >= 0:
+				child.value = pct
 
 
-func _button_signature(session) -> String:
+func _signature_of(specs: Array) -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	for spec in _button_specs(session):
-		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]))
+	for spec in specs:
+		var bar = "1" if int(spec.get("progress", -1)) >= 0 else "0"
+		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]) + ":" + bar)
 	return "|".join(parts)
 
 
@@ -595,8 +589,6 @@ func _button_specs(session) -> Array:
 				if busy and only.research_time > 0:
 					pct = int(only.research_progress * 100 / only.research_time)
 				var label = str(up.get("name", uid))
-				if busy:
-					label = "%s  %d%%" % [label, pct]
 				specs.append({
 					"kind": "research",
 					"id": str(uid),
@@ -608,31 +600,92 @@ func _button_specs(session) -> Array:
 	return specs
 
 
+func _build_tip_layer() -> void:
+	tip_layer = CanvasLayer.new()
+	tip_layer.layer = 40
+	add_child(tip_layer)
+	tip_panel = PanelContainer.new()
+	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_panel.visible = false
+	tip_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var style = StyleBoxFlat.new()
+	style.bg_color = Color("1c160f")
+	style.border_color = Color("d4b06a")
+	style.set_border_width_all(1)
+	style.content_margin_left = 8
+	style.content_margin_right = 8
+	style.content_margin_top = 6
+	style.content_margin_bottom = 6
+	tip_panel.add_theme_stylebox_override("panel", style)
+	tip_layer.add_child(tip_panel)
+	var tip_box = VBoxContainer.new()
+	tip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_panel.add_child(tip_box)
+	research_tip = Label.new()
+	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	research_tip.custom_minimum_size = Vector2(260, 0)
+	research_tip.add_theme_font_size_override("font_size", 13)
+	research_tip.add_theme_color_override("font_color", Color("fff6df"))
+	tip_box.add_child(research_tip)
+	research_bar = ProgressBar.new()
+	research_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	research_bar.custom_minimum_size = Vector2(260, 10)
+	research_bar.max_value = 100
+	research_bar.show_percentage = false
+	var fill = StyleBoxFlat.new()
+	fill.bg_color = Color("f0c14a")
+	research_bar.add_theme_stylebox_override("fill", fill)
+	var back = StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.65)
+	research_bar.add_theme_stylebox_override("background", back)
+	tip_box.add_child(research_bar)
+
+
 func _show_research_tip(session) -> void:
-	if research_tip == null:
+	if tip_panel == null or research_tip == null:
 		return
 	var text = ""
+	var anchor: Control = null
 	var forced = str(session.get("forced_tip"))
 	if forced != "":
 		var only = _single_owned_building(session)
 		if only != null and session.sim.lib.upgrades.has(forced):
 			text = _upgrade_tip(session.sim, only, forced)
+			for entry in _buttons:
+				if str(entry["spec"].get("id", "")) == forced and is_instance_valid(entry["button"]):
+					anchor = entry["button"]
+					break
 	if text == "":
 		var hovered = get_viewport().gui_get_hovered_control()
-		for entry in _buttons:
-			if entry["button"] == hovered:
-				text = str(entry["spec"].get("tip", ""))
-				break
-	research_tip.visible = text != ""
-	research_tip.text = text
+		if hovered is Button and hovered.has_meta("tip"):
+			text = str(hovered.get_meta("tip"))
+			anchor = hovered
 	var bar_value = -1
 	var selected_building = _single_owned_building(session)
 	if selected_building != null and selected_building.research_id != "" and selected_building.research_time > 0:
 		bar_value = int(selected_building.research_progress * 100 / selected_building.research_time)
+	if text == "":
+		tip_panel.visible = false
+		return
+	research_tip.text = text
 	if research_bar != null:
 		research_bar.visible = bar_value >= 0
 		if bar_value >= 0:
 			research_bar.value = bar_value
+	tip_panel.visible = true
+	tip_panel.reset_size()
+	var sz = tip_panel.get_combined_minimum_size()
+	var vp = get_viewport_rect().size
+	var x = 12.0
+	var y = vp.y - command_band_height() - sz.y - 10.0
+	if anchor != null:
+		var rect = anchor.get_global_rect()
+		x = rect.position.x
+		y = rect.position.y - sz.y - 6.0
+	var max_x = maxf(4.0, vp.x - sz.x - 4.0)
+	var max_y = maxf(4.0, vp.y - sz.y - 4.0)
+	tip_panel.position = Vector2(clampf(x, 4.0, max_x), clampf(y, 4.0, max_y))
 
 
 func _upgrade_ready(sim, building, uid: String) -> bool:
@@ -755,14 +808,13 @@ func _fit_command_panel() -> void:
 	if usable < 160.0:
 		usable = maxf(80.0, vp.x - 24.0)
 	var btn_w = 128.0
-	var btn_h = 34.0
+	var btn_h = 46.0
 	if usable < 1100.0:
 		btn_w = 112.0
 	if usable < 860.0:
 		btn_w = 96.0
 	if usable < 640.0:
 		btn_w = 84.0
-		btn_h = 32.0
 	var cols = int(usable / (btn_w + 6.0))
 	if cols < 1:
 		cols = 1
@@ -775,11 +827,6 @@ func _fit_command_panel() -> void:
 	var fit_rows = int(scroll_h / (btn_h + 4.0))
 	if fit_rows < 1:
 		fit_rows = 1
-	if rows_needed > fit_rows and btn_h > 28.0:
-		btn_h = 28.0
-		fit_rows = int(scroll_h / (btn_h + 4.0))
-		if fit_rows < 1:
-			fit_rows = 1
 	button_row.columns = cols
 	for entry in _buttons:
 		var btn: Button = entry["button"]

@@ -50,7 +50,7 @@ func _rebuild_terrain() -> void:
 			if _is_bridge(x, y):
 				_blit_tile(img, sheet, "bridge", x, y)
 			if tile == SimConst.TILE_TREE:
-				var which = "tree_1" if (x + y) % 2 == 0 else "tree_0"
+				var which = "tree_%d" % (_vis_hash(x, y) % 3)
 				_blit_tile(img, sheet, which, x, y)
 	if terrain_tex == null:
 		terrain_tex = ImageTexture.create_from_image(img)
@@ -58,23 +58,55 @@ func _rebuild_terrain() -> void:
 		terrain_tex.update(img)
 
 
+func _vis_hash(x: int, y: int) -> int:
+	var n = x * 374761393 + y * 668265263
+	n = (n ^ (n >> 13)) * 1274126177
+	return absi(n)
+
+
 func _ground_name(tile: int, x: int, y: int) -> String:
-	var n = (x * 17 + y * 31) % 7
+	var h = _vis_hash(x, y)
 	match tile:
 		SimConst.TILE_WATER:
-			return "water_1" if (x + y) % 2 == 0 else "water_0"
+			return "water_%d" % (h % 3)
 		SimConst.TILE_ROCK:
-			return "rock"
+			return "rock_1" if h % 2 == 0 else "rock"
 		SimConst.TILE_GOLD:
 			return "gold"
 		SimConst.TILE_STONE:
 			return "stone"
 		SimConst.TILE_TREE:
-			return "grass_0" if n != 0 else "dirt"
+			return "grass_%d" % (h % 5)
 		_:
-			if n == 0:
+			if _road_here(x, y):
+				return "road"
+			if h % 13 == 0:
 				return "dirt"
-			return "grass_%d" % (n % 3)
+			return "grass_%d" % (h % 5)
+
+
+func _road_here(x: int, y: int) -> bool:
+	if posmod(y, 9) != 5:
+		return false
+	if _water(x, y - 1) or _water(x, y + 1) or _water(x - 1, y) or _water(x + 1, y):
+		return false
+	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_GRASS
+
+
+func _draw_water_shimmer() -> void:
+	if sim == null:
+		return
+	var shift = int(Time.get_ticks_msec() / 160) % 32
+	var tick = int(Time.get_ticks_msec() / 160)
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if sim.terrain[y * sim.map_w + x] != SimConst.TILE_WATER:
+				continue
+			if (x + y + tick) % 5 != 0:
+				continue
+			var px = x * SimConst.TILE_PX + (x * 5 + shift) % 22
+			var py = y * SimConst.TILE_PX + (y * 3 + shift / 2) % 22
+			draw_rect(Rect2(px, py, 10, 2), Color(0.78, 0.92, 0.96, 0.38))
 
 
 func _is_bridge(x: int, y: int) -> bool:
@@ -137,6 +169,7 @@ func _draw() -> void:
 		return
 	if terrain_tex != null:
 		draw_texture(terrain_tex, Vector2.ZERO)
+	_draw_water_shimmer()
 	_draw_fog()
 	var list: Array = sim.entities.duplicate()
 	list.sort_custom(func(a, b):

@@ -877,6 +877,7 @@ func _check_phase4d() -> void:
 	_check_mill_bonus()
 	_check_march_stagger()
 	_check_front_rank()
+	_check_rotated_front()
 
 
 func _fresh() -> SimWorld:
@@ -1083,6 +1084,37 @@ func _check_front_rank() -> void:
 	_check(front_n == 3 and back_n == 2, "front rank counts")
 	_check(worst_front >= best_back, "infantry were not in front of the archers")
 	print("FRONT melee=%d ranged=%d" % [worst_front, best_back])
+
+
+func _check_rotated_front() -> void:
+	var sim = _fresh()
+	var ids: Array = []
+	for y in [20, 21, 22]:
+		ids.append(sim.debug_spawn(0, "human_shieldman", 10, y).id)
+	for y in [20, 21]:
+		ids.append(sim.debug_spawn(0, "human_longbowman", 8, y).id)
+	var click = Vector2i(20, 21)
+	var auto_face = sim.preview_facing(ids, click, 0, 0)
+	var clock = sim.rotate_facing(auto_face, 1)
+	var counter = sim.rotate_facing(auto_face, -1)
+	_check(clock != auto_face and counter != auto_face and clock != counter, "45 degree rotation")
+	_check(sim.rotate_facing(clock, -1) == auto_face, "comma undoes period")
+	var turned = sim.plan_group_goals(ids, click, 0, sim.preview_facing(ids, click, 0, 2))
+	var auto = sim.plan_group_goals(ids, click, 0)
+	_check(str(turned) != str(auto), "rotated tiles match the unrotated formation")
+	var face = sim.preview_facing(ids, click, 0, 2)
+	var worst_front = 1000000
+	var best_back = -1000000
+	for row in turned:
+		var e = sim.entity_by_id(int(row[0]))
+		var score = (int(row[1]) - 9) * face.x + (int(row[2]) - 20) * face.y
+		if sim.is_back_rank(e):
+			if score > best_back:
+				best_back = score
+		elif score < worst_front:
+			worst_front = score
+	_check(worst_front >= best_back, "rotated front is not the melee edge")
+	print("ROTATE %s -> %s" % [str(auto_face), str(face)])
 
 
 func _check(ok: bool, msg: String) -> void:

@@ -78,8 +78,12 @@ var move_preview: Array = []
 var flash_tiles: Array = []
 var flash_until: float = 0.0
 var preview_lock: bool = false
+var preview_turn: int = 0
+var preview_sel: String = ""
 var forced_tip: String = ""
 var phase4d_shots: bool = false
+var art_shots: bool = false
+var hide_chrome: bool = false
 
 
 func _ready() -> void:
@@ -94,6 +98,8 @@ func _ready() -> void:
 		_capture_path_shots()
 	elif phase4d_shots:
 		_capture_phase4d()
+	elif art_shots:
+		_capture_art_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -432,6 +438,11 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 	if key == KEY_S and not ctrl:
 		_order_stop()
 		return
+	if key == KEY_COMMA or key == KEY_PERIOD:
+		if sim != null and not playing_replay:
+			preview_turn += -1 if key == KEY_COMMA else 1
+			_refresh_move_preview()
+		return
 	if key == KEY_B:
 		var faction = sim.lib.faction(sim.players[local_slot].faction)
 		if faction != null:
@@ -509,7 +520,7 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 	if not _pointer_over_ui() and _ground_order_kind(tile) == "move":
 		var units = _selected_movable()
 		if not units.is_empty():
-			var goals = sim.plan_group_goals(units, tile, local_slot)
+			var goals = _preview_goals(units, tile)
 			if not goals.is_empty():
 				sim.issue(local_slot, SimCommand.Type.MOVE, units, 0, tile.x, tile.y, "", -1, goals)
 				_flash_goals(goals)
@@ -557,6 +568,7 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 
 func _refresh_move_preview() -> void:
 	move_preview = []
+	_note_selection()
 	if sim == null or playing_replay or sim.players.is_empty():
 		return
 	if _pointer_over_ui():
@@ -566,7 +578,26 @@ func _refresh_move_preview() -> void:
 	var units = _selected_movable()
 	if units.is_empty():
 		return
-	move_preview = sim.plan_group_goals(units, hover_tile, local_slot)
+	move_preview = _preview_goals(units, hover_tile)
+
+
+func _preview_goals(units: Array, tile: Vector2i) -> Array:
+	if preview_turn == 0:
+		return sim.plan_group_goals(units, tile, local_slot)
+	var facing = sim.preview_facing(units, tile, local_slot, preview_turn)
+	return sim.plan_group_goals(units, tile, local_slot, facing)
+
+
+func _note_selection() -> void:
+	var ids: Array = selected.duplicate()
+	ids.sort()
+	var sig = ""
+	for id in ids:
+		sig += "%d," % int(id)
+	if sig == preview_sel:
+		return
+	preview_sel = sig
+	preview_turn = 0
 
 
 func _pointer_over_ui() -> bool:
@@ -1761,6 +1792,183 @@ func _capture_phase4d() -> void:
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
 	get_tree().quit(0)
+
+
+func _capture_art_shots() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = false
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 2:
+		sim.step()
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	camera.zoom = Vector2(0.82, 0.82)
+	center_camera(Vector2(24 * SimConst.TILE_PX, 28 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-terrain")
+	var ids: Array = []
+	for y in [28, 29, 30]:
+		var man = sim.debug_spawn(0, "human_shieldman", 36, y)
+		if man != null:
+			ids.append(man.id)
+	for y in [28, 29]:
+		var bow = sim.debug_spawn(0, "human_longbowman", 34, y)
+		if bow != null:
+			ids.append(bow.id)
+	selected = ids.duplicate()
+	preview_lock = true
+	hover_tile = Vector2i(48, 29)
+	_refresh_move_preview()
+	preview_turn = 2
+	_refresh_move_preview()
+	camera.zoom = Vector2(1.15, 1.15)
+	center_camera(Vector2(44 * SimConst.TILE_PX, 29 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-rotate")
+	preview_lock = false
+	var human = Color(64.0 / 255.0, 118.0 / 255.0, 196.0 / 255.0)
+	var orc = Color(178.0 / 255.0, 74.0 / 255.0, 46.0 / 255.0)
+	await _save_roster("human", human, "Humans", "shardhold-human-base")
+	await _save_roster("orc", orc, "Orcs", "shardhold-orc-base")
+	await _save_lineup(human, orc)
+	get_tree().quit(0)
+
+
+func _roster_roles() -> Array:
+	return ["town_hall", "keep", "citadel", "barracks", "farm", "lumber_mill", "blacksmith", "archery", "stable", "watchtower", "arrow_tower", "bombard_tower", "arcane_tower", "mage_tower", "temple", "market", "storehouse", "siege", "elite_hall", "palisade", "stone_wall", "gate"]
+
+
+func _frame_tex(spec: Dictionary, anim: String, frame: int, team: Color) -> AtlasTexture:
+	var atlas = AtlasTexture.new()
+	atlas.atlas = world.sprites.sheet_texture(spec, anim, team)
+	atlas.region = world.sprites.frame_region(spec, anim, 0, frame)
+	return atlas
+
+
+func _save_roster(faction_id: String, team: Color, title: String, stem: String) -> void:
+	var layer = _gallery_layer(Color("243028"))
+	_gallery_title(layer, title, Vector2(16, 8))
+	var faction = sim.lib.faction(faction_id)
+	var roles = _roster_roles()
+	var cols = 6
+	var cell = Vector2(200, 100)
+	var origin = Vector2(16, 36)
+	for i in roles.size():
+		var role = str(roles[i])
+		var bid = str(faction.buildings_by_role.get(role, ""))
+		var spec = world.sprites.building_spec(bid)
+		if spec.is_empty():
+			continue
+		var col = i % cols
+		var row = int(i / cols)
+		var at = origin + Vector2(col * cell.x, row * cell.y)
+		_gallery_sprite(layer, spec, "idle", 0, team, at, Vector2(180, 74))
+		_gallery_label(layer, _building_label(bid), at + Vector2(0, 74))
+	var barracks = world.sprites.building_spec(str(faction.buildings_by_role.get("barracks", "")))
+	var smith = world.sprites.building_spec(str(faction.buildings_by_role.get("blacksmith", "")))
+	if not barracks.is_empty():
+		_gallery_sprite(layer, barracks, "construct", 1, team, Vector2(16, 560), Vector2(180, 70))
+		_gallery_label(layer, "Barracks under construction", Vector2(16, 632))
+	if not smith.is_empty():
+		_gallery_sprite(layer, smith, "damaged", 1, team, Vector2(240, 560), Vector2(180, 70))
+		_gallery_label(layer, "Blacksmith damaged", Vector2(240, 632))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named(stem)
+	layer.queue_free()
+
+
+func _save_lineup(human: Color, orc: Color) -> void:
+	var layer = _gallery_layer(Color("1e261c"))
+	_gallery_title(layer, "Humans", Vector2(24, 6))
+	_gallery_title(layer, "Orcs", Vector2(660, 6))
+	var roles = _roster_roles()
+	var hf = sim.lib.faction("human")
+	var of = sim.lib.faction("orc")
+	for i in roles.size():
+		var role = str(roles[i])
+		var col = i % 2
+		var row = int(i / 2)
+		var x = 16.0 + col * 640.0
+		var y = 36.0 + row * 58.0
+		var hid = str(hf.buildings_by_role.get(role, ""))
+		var oid = str(of.buildings_by_role.get(role, ""))
+		var hs = world.sprites.building_spec(hid)
+		var os = world.sprites.building_spec(oid)
+		if not hs.is_empty():
+			_gallery_sprite(layer, hs, "idle", 0, human, Vector2(x, y), Vector2(150, 48))
+		if not os.is_empty():
+			_gallery_sprite(layer, os, "idle", 0, orc, Vector2(x + 160, y), Vector2(150, 48))
+		_gallery_label(layer, _building_label(hid), Vector2(x + 320, y + 14))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("shardhold-lineup")
+	layer.queue_free()
+
+
+func _building_label(building_id: String) -> String:
+	var data = sim.lib.building(building_id)
+	if data == null:
+		return building_id
+	return data.display_name
+
+
+func _gallery_layer(color: Color) -> CanvasLayer:
+	var layer = CanvasLayer.new()
+	layer.layer = 20
+	add_child(layer)
+	var bg = ColorRect.new()
+	bg.color = color
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(bg)
+	return layer
+
+
+func _gallery_title(layer: CanvasLayer, text: String, at: Vector2) -> void:
+	var lab = Label.new()
+	lab.text = text
+	lab.position = at
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.add_theme_font_size_override("font_size", 22)
+	lab.add_theme_color_override("font_color", Color("fff6df"))
+	layer.add_child(lab)
+
+
+func _gallery_label(layer: CanvasLayer, text: String, at: Vector2) -> void:
+	var lab = Label.new()
+	lab.text = text
+	lab.position = at
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.add_theme_font_size_override("font_size", 13)
+	lab.add_theme_color_override("font_color", Color("f0e2c0"))
+	layer.add_child(lab)
+
+
+func _gallery_sprite(layer: CanvasLayer, spec: Dictionary, anim: String, frame: int, team: Color, at: Vector2, size: Vector2) -> void:
+	var holder = Control.new()
+	holder.position = at
+	holder.size = size
+	holder.clip_contents = true
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(holder)
+	var rect = TextureRect.new()
+	rect.texture = _frame_tex(spec, anim, frame, team)
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(rect)
 
 
 func _save_named(stem: String) -> void:
