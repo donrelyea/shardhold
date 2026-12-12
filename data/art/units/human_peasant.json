@@ -45,9 +45,23 @@
       "file": "res://art/sheets/units/human_peasant_attack.png",
       "mask": "res://art/sheets/units/human_peasant_attack_mask.png"
     },
+    "work": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/human_peasant_work.png",
+      "mask": "res://art/sheets/units/human_peasant_work_mask.png"
+    },
     "death": {
       "frames": 5,
       "fps": 8,
+      "frame_size": [
+        72,
+        64
+      ],
+      "pivot": [
+        36,
+        44
+      ],
       "file": "res://art/sheets/units/human_peasant_death.png",
       "mask": "res://art/sheets/units/human_peasant_death_mask.png"
     },
