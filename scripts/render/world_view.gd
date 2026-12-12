@@ -44,14 +44,21 @@ func _rebuild_terrain() -> void:
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var tile: int = sim.terrain[y * sim.map_w + x]
-			if tile == SimConst.TILE_WATER or tile == SimConst.TILE_ROCK:
+			if tile == SimConst.TILE_WATER:
 				continue
-			_blit_shores(img, sheet, x, y)
-			if _is_bridge(x, y):
-				_blit_tile(img, sheet, "bridge", x, y)
+			if tile != SimConst.TILE_ROCK:
+				_blit_shores(img, sheet, x, y)
+				if _is_bridge(x, y):
+					_blit_tile(img, sheet, "bridge", x, y, true)
+			if tile == SimConst.TILE_ROCK:
+				_blit_tile(img, sheet, "boulder_%d" % (_vis_hash(x, y) % 4), x, y, true)
 			if tile == SimConst.TILE_TREE:
-				var which = "tree_%d" % (_vis_hash(x, y) % 3)
-				_blit_tile(img, sheet, which, x, y)
+				var hsh = _vis_hash(x, y)
+				var which = "tree_wide_%d" % (hsh % 5)
+				if sprites.terrain_rect(which).size.x < 1.0:
+					which = "tree_%d" % (hsh % 3)
+				# Crowns are wider than a tile. Nudge them so the forest edge is not one cut.
+				_blit_tile(img, sheet, which, x, y, true, (hsh % 11) - 5)
 	if terrain_tex == null:
 		terrain_tex = ImageTexture.create_from_image(img)
 	else:
@@ -112,9 +119,35 @@ func _draw_water_shimmer() -> void:
 func _is_bridge(x: int, y: int) -> bool:
 	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
 		return false
-	var left = _water(x - 1, y) and _water(x + 1, y)
-	var up = _water(x, y - 1) and _water(x, y + 1)
-	return left or up
+	# Grass sandwiched in a short gap of a water channel, including a span
+	# wider than one tile. A long walk from the map border to a pond is not a crossing.
+	return _bridge_gap(x, y, 1, 0) or _bridge_gap(x, y, 0, 1)
+
+
+func _bridge_gap(x: int, y: int, dx: int, dy: int) -> bool:
+	var neg = _grass_until_water(x, y, -dx, -dy)
+	var pos = _grass_until_water(x, y, dx, dy)
+	if neg < 0 or pos < 0:
+		return false
+	return neg + pos + 1 <= 4
+
+
+func _grass_until_water(x: int, y: int, dx: int, dy: int) -> int:
+	var nx = x + dx
+	var ny = y + dy
+	var steps = 0
+	while steps < 6:
+		if nx < 0 or ny < 0 or nx >= sim.map_w or ny >= sim.map_h:
+			return -1
+		var tile: int = sim.terrain[ny * sim.map_w + nx]
+		if tile == SimConst.TILE_WATER:
+			return steps
+		if tile != SimConst.TILE_GRASS:
+			return -1
+		nx += dx
+		ny += dy
+		steps += 1
+	return -1
 
 
 func _water(x: int, y: int) -> bool:
@@ -123,16 +156,21 @@ func _water(x: int, y: int) -> bool:
 	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_WATER
 
 
-func _blit_tile(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int) -> void:
+func _blit_tile(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int, blend: bool = false, nudge_x: int = 0) -> void:
 	var rect = sprites.terrain_rect(tile_name)
 	if rect.size.x < 1.0:
 		return
 	var src = Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y))
-	var dx = tx * SimConst.TILE_PX
+	var dx = tx * SimConst.TILE_PX + nudge_x
 	var dy = ty * SimConst.TILE_PX
+	if src.size.x != SimConst.TILE_PX:
+		dx += int((float(SimConst.TILE_PX) - float(src.size.x)) / 2.0)
 	if sprites.terrain_anchor(tile_name) == "bottom":
 		dy = (ty + 1) * SimConst.TILE_PX - src.size.y
-	dest.blit_rect(sheet, src, Vector2i(dx, dy))
+	if blend:
+		dest.blend_rect(sheet, src, Vector2i(dx, dy))
+	else:
+		dest.blit_rect(sheet, src, Vector2i(dx, dy))
 
 
 func _blit_shores(dest: Image, sheet: Image, x: int, y: int) -> void:
@@ -140,28 +178,37 @@ func _blit_shores(dest: Image, sheet: Image, x: int, y: int) -> void:
 	var e = _water(x + 1, y)
 	var s = _water(x, y + 1)
 	var w = _water(x - 1, y)
-	if not n and not e and not s and not w:
-		return
-	var name = "shore_"
-	if n:
-		name += "n"
-	if s:
-		name += "s"
-	if w:
-		name += "w"
-	if e:
-		name += "e"
-	if sprites.terrain_rect(name).size.x < 1.0:
+	if n or e or s or w:
+		var name = "shore_"
 		if n:
-			_blit_tile(dest, sheet, "shore_n", x, y)
+			name += "n"
 		if s:
-			_blit_tile(dest, sheet, "shore_s", x, y)
+			name += "s"
 		if w:
-			_blit_tile(dest, sheet, "shore_w", x, y)
+			name += "w"
 		if e:
-			_blit_tile(dest, sheet, "shore_e", x, y)
-		return
-	_blit_tile(dest, sheet, name, x, y)
+			name += "e"
+		if sprites.terrain_rect(name).size.x < 1.0:
+			if n:
+				_blit_tile(dest, sheet, "shore_n", x, y, true)
+			if s:
+				_blit_tile(dest, sheet, "shore_s", x, y, true)
+			if w:
+				_blit_tile(dest, sheet, "shore_w", x, y, true)
+			if e:
+				_blit_tile(dest, sheet, "shore_e", x, y, true)
+		else:
+			_blit_tile(dest, sheet, name, x, y, true)
+	# Water that only touches on a diagonal. Cardinal shores do not cover it,
+	# so the beach would end in a square step.
+	if _water(x + 1, y - 1) and not n and not e:
+		_blit_tile(dest, sheet, "shore_outer_ne", x, y, true)
+	if _water(x - 1, y - 1) and not n and not w:
+		_blit_tile(dest, sheet, "shore_outer_nw", x, y, true)
+	if _water(x + 1, y + 1) and not s and not e:
+		_blit_tile(dest, sheet, "shore_outer_se", x, y, true)
+	if _water(x - 1, y + 1) and not s and not w:
+		_blit_tile(dest, sheet, "shore_outer_sw", x, y, true)
 
 
 func _draw() -> void:
@@ -191,6 +238,7 @@ func _draw() -> void:
 
 func _draw_entity(e: SimEntity) -> void:
 	if e.kind == SimEntity.Kind.RESOURCE:
+		_draw_resource(e)
 		return
 	var selected = false
 	if session != null:
@@ -202,6 +250,25 @@ func _draw_entity(e: SimEntity) -> void:
 		_draw_building(e, selected)
 	else:
 		_draw_unit(e, selected)
+
+
+func _draw_resource(e: SimEntity) -> void:
+	var name = ""
+	if e.resource_type == SimConst.RES_GOLD:
+		name = "gold_mine"
+	elif e.resource_type == SimConst.RES_STONE:
+		name = "quarry"
+	else:
+		return
+	var rect = sprites.terrain_rect(name)
+	if rect.size.x < 1.0:
+		return
+	var tex = sprites.terrain_texture()
+	if tex == null:
+		return
+	var pivot = sprites.terrain_pivot(name)
+	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
+	draw_texture_rect_region(tex, Rect2(foot - pivot, rect.size), rect)
 
 
 func _draw_building(e: SimEntity, selected: bool) -> void:
@@ -250,6 +317,14 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	elif e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN or e.order == SimEntity.Order.BUILD:
 		if e.x != e.prev_x or e.y != e.prev_y:
 			anim = "walk"
+	if e.cargo > 0 and e.role == "worker" and anim != "death":
+		var carry = "carry_gold"
+		if e.cargo_type == SimConst.RES_TIMBER:
+			carry = "carry_timber"
+		elif e.cargo_type == SimConst.RES_STONE:
+			carry = "carry_stone"
+		if spec.get("animations", {}).has(carry):
+			anim = carry
 	var fps = maxi(1, sprites.anim_fps(spec, anim))
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
 	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
