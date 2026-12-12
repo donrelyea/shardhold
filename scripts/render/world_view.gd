@@ -68,7 +68,8 @@ func _cache_terrain_flags() -> void:
 		for x in sim.map_w:
 			var i = y * sim.map_w + x
 			_bridge_row[i] = 1 if _is_bridge(x, y) else 0
-			_road_row[i] = 1 if _road_here(x, y) else 0
+			_road_row[i] = 1 if _road_at(x, y) else 0
+	_flare_bridge_approaches()
 
 
 func _pass_ground(img: Image) -> void:
@@ -112,7 +113,9 @@ func _pass_road(img: Image) -> void:
 			if not _flag(_road_row, x, y):
 				continue
 			var side = _bridge_side(x, y)
-			if side != "":
+			# A wide deck is one span. The single-tile flare piece would stamp a
+			# post on every approach tile, so a wide bridge uses the autotile.
+			if side != "" and not _bridge_span_wide(x, y, side):
 				_blit_tile(img, "road_bridge_%s" % side, x, y)
 			else:
 				_blit_tile(img, "road_%03d" % _autoblock_mask(x, y, "road"), x, y)
@@ -167,10 +170,17 @@ func _pass_shores(img: Image) -> void:
 
 
 func _pass_bridges(img: Image) -> void:
+	var seen: Dictionary = {}
 	for y in sim.map_h:
 		for x in sim.map_w:
-			if _flag(_bridge_row, x, y):
-				_blit_tile(img, "bridge", x, y)
+			if not _flag(_bridge_row, x, y):
+				continue
+			var key = Vector2i(x, y)
+			if seen.has(key):
+				continue
+			var cells: Array = []
+			_gather_bridge(x, y, seen, cells)
+			_paint_deck(img, cells)
 
 
 func _pass_decorations(img: Image) -> void:
@@ -230,12 +240,153 @@ func _vis_hash(x: int, y: int) -> int:
 	return absi(n)
 
 
-func _road_here(x: int, y: int) -> bool:
-	if posmod(y, 9) != 5:
+func _road_at(x: int, y: int) -> bool:
+	if sim == null or x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
 		return false
-	if _water(x, y - 1) or _water(x, y + 1) or _water(x - 1, y) or _water(x + 1, y):
+	if sim.road.is_empty():
 		return false
-	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_GRASS
+	var i := y * sim.map_w + x
+	if i >= sim.road.size():
+		return false
+	return sim.road[i] != 0
+
+
+func _flare_bridge_approaches() -> void:
+	# One tile of road on each bank, across the whole deck, so the path widens
+	# into the bridge. Render only: sim.road and movement are left alone.
+	var seen: Dictionary = {}
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if not _flag(_bridge_row, x, y):
+				continue
+			var key = Vector2i(x, y)
+			if seen.has(key):
+				continue
+			var cells: Array = []
+			_gather_bridge(x, y, seen, cells)
+			if cells.is_empty():
+				continue
+			var min_x: int = int(cells[0].x)
+			var max_x: int = min_x
+			var min_y: int = int(cells[0].y)
+			var max_y: int = min_y
+			for c in cells:
+				var p: Vector2i = c
+				min_x = mini(min_x, p.x)
+				max_x = maxi(max_x, p.x)
+				min_y = mini(min_y, p.y)
+				max_y = maxi(max_y, p.y)
+			var travel_x: bool = _crossing_east_west(cells)
+			if travel_x:
+				for ty in range(min_y, max_y + 1):
+					_mark_approach(min_x - 1, ty)
+					_mark_approach(max_x + 1, ty)
+			else:
+				for tx in range(min_x, max_x + 1):
+					_mark_approach(tx, min_y - 1)
+					_mark_approach(tx, max_y + 1)
+
+
+func _mark_approach(x: int, y: int) -> void:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+		return
+	if _flag(_bridge_row, x, y):
+		return
+	_road_row[y * sim.map_w + x] = 1
+
+
+func _gather_bridge(x: int, y: int, seen: Dictionary, cells: Array) -> void:
+	var stack: Array = [Vector2i(x, y)]
+	while stack.size() > 0:
+		var p: Vector2i = stack.pop_back()
+		if seen.has(p):
+			continue
+		if not _flag(_bridge_row, p.x, p.y):
+			continue
+		seen[p] = true
+		cells.append(p)
+		stack.append(Vector2i(p.x + 1, p.y))
+		stack.append(Vector2i(p.x - 1, p.y))
+		stack.append(Vector2i(p.x, p.y + 1))
+		stack.append(Vector2i(p.x, p.y - 1))
+
+
+func _crossing_east_west(cells: Array) -> bool:
+	if cells.is_empty():
+		return true
+	var p: Vector2i = cells[0]
+	return _bridge_gap(p.x, p.y, 0, 1)
+
+
+func _bridge_span_wide(x: int, y: int, side: String) -> bool:
+	var bx = x
+	var by = y
+	if side == "n":
+		by -= 1
+	elif side == "s":
+		by += 1
+	elif side == "e":
+		bx += 1
+	elif side == "w":
+		bx -= 1
+	if side == "e" or side == "w":
+		return _flag(_bridge_row, bx, by - 1) or _flag(_bridge_row, bx, by + 1)
+	return _flag(_bridge_row, bx - 1, by) or _flag(_bridge_row, bx + 1, by)
+
+
+func _paint_deck(img: Image, cells: Array) -> void:
+	if cells.is_empty():
+		return
+	var min_x: int = int(cells[0].x)
+	var max_x: int = min_x
+	var min_y: int = int(cells[0].y)
+	var max_y: int = min_y
+	for c in cells:
+		var p: Vector2i = c
+		min_x = mini(min_x, p.x)
+		max_x = maxi(max_x, p.x)
+		min_y = mini(min_y, p.y)
+		max_y = maxi(max_y, p.y)
+	# Troops walk from bank to bank. A north-south channel means an east-west crossing.
+	var travel_x: bool = _crossing_east_west(cells)
+	var x0 = min_x * SimConst.TILE_PX
+	var y0 = min_y * SimConst.TILE_PX
+	var x1 = (max_x + 1) * SimConst.TILE_PX
+	var y1 = (max_y + 1) * SimConst.TILE_PX
+	# Match the locked bridge cell: boards run bank to bank, rails only on the
+	# two sides, posts only at the four corners. Seams do not follow the 32px grid.
+	var plank = Color(126.0 / 255.0, 80.0 / 255.0, 48.0 / 255.0)
+	var gap = Color(92.0 / 255.0, 58.0 / 255.0, 34.0 / 255.0)
+	var rail = Color(84.0 / 255.0, 54.0 / 255.0, 32.0 / 255.0)
+	var post = Color(90.0 / 255.0, 88.0 / 255.0, 84.0 / 255.0)
+	for py in range(y0, y1):
+		for px in range(x0, x1):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			var across = (py - y0) if travel_x else (px - x0)
+			var col = plank if across % 9 >= 2 else gap
+			img.set_pixel(px, py, col)
+	var rail_px = 3
+	if travel_x:
+		_fill_bar(img, x0, y0, x1 - x0, rail_px, rail)
+		_fill_bar(img, x0, y1 - rail_px, x1 - x0, rail_px, rail)
+	else:
+		_fill_bar(img, x0, y0, rail_px, y1 - y0, rail)
+		_fill_bar(img, x1 - rail_px, y0, rail_px, y1 - y0, rail)
+	var posts = [Vector2i(x0, y0), Vector2i(x1 - 6, y0), Vector2i(x0, y1 - 6), Vector2i(x1 - 6, y1 - 6)]
+	for origin in posts:
+		var o: Vector2i = origin
+		_fill_bar(img, o.x, o.y, 6, 6, post)
+
+
+func _fill_bar(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
+	for py in range(y, y + h):
+		for px in range(x, x + w):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			img.set_pixel(px, py, col)
 
 
 func _draw_water_shimmer() -> void:

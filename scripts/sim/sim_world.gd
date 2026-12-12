@@ -47,6 +47,7 @@ var map_id: String = ""
 var map_w: int = 0
 var map_h: int = 0
 var terrain = PackedByteArray()
+var road = PackedByteArray()
 var occupancy = PackedInt32Array()
 var terrain_rev: int = 0
 
@@ -101,6 +102,7 @@ func setup(map_path: String) -> void:
 	map_h = int(built["height"])
 	map_id = str(built["id"])
 	terrain = built["terrain"]
+	road = built.get("road", PackedByteArray())
 	occupancy = PackedInt32Array()
 	occupancy.resize(map_w * map_h)
 	occupancy.fill(0)

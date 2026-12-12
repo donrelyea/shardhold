@@ -1,0 +1,92 @@
+{
+  "id": "organic",
+  "width": 48,
+  "height": 36,
+  "border_water": 2,
+  "river_course": {
+    "width": 2,
+    "bridge_segment": 3,
+    "bridge_width": 3,
+    "points": [
+      [10, 10],
+      [20, 10],
+      [26, 16],
+      [26, 22],
+      [34, 22],
+      [38, 26]
+    ]
+  },
+  "road_course": [
+    [8, 14],
+    [16, 14],
+    [22, 18],
+    [22, 25],
+    [29, 25],
+    [29, 22],
+    [29, 17],
+    [36, 14],
+    [40, 18],
+    [42, 24]
+  ],
+  "ponds": [
+    [8, 26, 5, 2],
+    [8, 26, 2, 3],
+    [13, 26, 1, 1]
+  ],
+  "rocks": [
+    [12, 18, 4, 3],
+    [36, 6, 4, 3]
+  ],
+  "forests": [
+    [4, 18, 3, 4],
+    [36, 4, 7, 3],
+    [40, 28, 4, 4]
+  ],
+  "gold_mines": [
+    {
+      "x": 4,
+      "y": 30,
+      "w": 2,
+      "h": 2,
+      "amount": 8000
+    }
+  ],
+  "stone_mines": [
+    {
+      "x": 42,
+      "y": 8,
+      "w": 2,
+      "h": 2,
+      "amount": 4000
+    }
+  ],
+  "timber_per_tree": 50,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 4,
+      "hall_y": 4,
+      "hall_w": 3,
+      "hall_h": 3,
+      "gold": 500,
+      "timber": 200,
+      "stone": 100,
+      "workers": 0,
+      "enabled": true
+    },
+    {
+      "player": 1,
+      "faction": "orc",
+      "hall_x": 40,
+      "hall_y": 30,
+      "hall_w": 3,
+      "hall_h": 3,
+      "gold": 500,
+      "timber": 200,
+      "stone": 100,
+      "workers": 0,
+      "enabled": true
+    }
+  ]
+}

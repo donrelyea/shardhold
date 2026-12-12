@@ -84,6 +84,7 @@ var forced_tip: String = ""
 var phase4d_shots: bool = false
 var art_shots: bool = false
 var review_shots: bool = false
+var terrain_shots: bool = false
 var hide_chrome: bool = false
 
 
@@ -103,6 +104,8 @@ func _ready() -> void:
 		_capture_art_shots()
 	elif review_shots:
 		_capture_review_shots()
+	elif terrain_shots:
+		_capture_terrain_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1873,6 +1876,38 @@ func _capture_review_shots() -> void:
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-gold-mine")
 	get_tree().quit(0)
+
+
+func _capture_terrain_shots() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 2:
+		sim.step()
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	# Forest edge, rock field, and the road between the two starts. Same frames
+	# before and after the terrain pass so the outline and the road can be compared.
+	await _snap_terrain(Vector2(21, 38), 2.05, "terrain-forest")
+	await _snap_terrain(Vector2(41, 23), 2.15, "terrain-rocks")
+	await _snap_terrain(Vector2(32, 30), 0.48, "terrain-road")
+	get_tree().quit(0)
+
+
+func _snap_terrain(tile: Vector2, zoom: float, stem: String) -> void:
+	camera.zoom = Vector2(zoom, zoom)
+	center_camera(Vector2(tile.x * SimConst.TILE_PX, tile.y * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named(stem)
 
 
 func _capture_art_shots() -> void:

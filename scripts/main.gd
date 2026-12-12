@@ -12,6 +12,10 @@ func _ready() -> void:
 		var code = OrganicShots.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--organic-move"):
+		var code = OrganicMoveTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--smoke"):
 		var code = DeterminismTest.new().smoke()
 		get_tree().quit(code)
@@ -32,6 +36,7 @@ func _ready() -> void:
 	session.phase4d_shots = args.has("--phase4d-shots")
 	session.art_shots = args.has("--art-shots")
 	session.review_shots = args.has("--review-shots")
+	session.terrain_shots = args.has("--terrain-shots")
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])
