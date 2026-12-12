@@ -50,6 +50,24 @@
       "fps": 8,
       "file": "res://art/sheets/units/human_peasant_death.png",
       "mask": "res://art/sheets/units/human_peasant_death_mask.png"
+    },
+    "carry_gold": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/human_peasant_carry_gold.png",
+      "mask": "res://art/sheets/units/human_peasant_carry_gold_mask.png"
+    },
+    "carry_timber": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/human_peasant_carry_timber.png",
+      "mask": "res://art/sheets/units/human_peasant_carry_timber_mask.png"
+    },
+    "carry_stone": {
+      "frames": 6,
+      "fps": 10,
+      "file": "res://art/sheets/units/human_peasant_carry_stone.png",
+      "mask": "res://art/sheets/units/human_peasant_carry_stone_mask.png"
     }
   }
 }

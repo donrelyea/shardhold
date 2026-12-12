@@ -139,6 +139,17 @@ func terrain_anchor(tile_name: String) -> String:
 	return "top"
 
 
+func terrain_pivot(tile_name: String) -> Vector2:
+	for tile in terrain.get("tiles", []):
+		if str(tile.get("name", "")) != tile_name:
+			continue
+		if tile.has("pivot"):
+			var p = tile["pivot"]
+			return Vector2(float(p[0]), float(p[1]))
+		return Vector2(float(tile["w"]) * 0.5, float(tile["h"]))
+	return Vector2.ZERO
+
+
 func ui_texture() -> Texture2D:
 	if _ui_tex != null:
 		return _ui_tex
@@ -190,10 +201,19 @@ func _anim_images(spec: Dictionary, anim: String) -> Dictionary:
 	var info: Dictionary = spec["animations"][anim]
 	var color_img = _load_png(str(info.get("file", "")))
 	var mask_img = _load_png(str(info.get("mask", "")))
+	if color_img != null and mask_img == null:
+		mask_img = Image.create(color_img.get_width(), color_img.get_height(), false, Image.FORMAT_RGBA8)
+		mask_img.fill(Color(0, 0, 0, 0))
 	if color_img == null or mask_img == null:
 		var painted = _painter.paint_anims(spec)
+		var anims: Dictionary = spec.get("animations", {})
 		for anim_name in painted.keys():
-			_sheets["%s|%s" % [str(spec.get("id", "")), str(anim_name)]] = painted[anim_name]
+			var anim_info: Dictionary = anims.get(anim_name, {})
+			if _load_png(str(anim_info.get("file", ""))) != null:
+				continue
+			var slot = "%s|%s" % [str(spec.get("id", "")), str(anim_name)]
+			if not _sheets.has(slot):
+				_sheets[slot] = painted[anim_name]
 		if _sheets.has(key):
 			return _sheets[key]
 		color_img = _blank_fallback(spec, anim)
@@ -263,7 +283,17 @@ func _read_json(path: String):
 
 
 func _load_png(path: String) -> Image:
-	if path == "" or not FileAccess.file_exists(path):
+	if path == "":
+		return null
+	# Prefer the imported texture so a packed export still has the pixels.
+	# Image.load on a res:// PNG warns, and does not survive export.
+	if ResourceLoader.exists(path):
+		var res = load(path)
+		if res is Texture2D:
+			var from_tex = (res as Texture2D).get_image()
+			if from_tex != null:
+				return from_tex
+	if not FileAccess.file_exists(path):
 		return null
 	var img = Image.new()
 	var err = img.load(path)
