@@ -16,12 +16,7 @@ func paint_anims(spec: Dictionary) -> Dictionary:
 
 
 func paint_terrain(spec: Dictionary) -> Image:
-	var max_x = 1
-	var max_y = 1
-	for tile in spec.get("tiles", []):
-		max_x = maxi(max_x, int(tile["x"]) + int(tile["w"]))
-		max_y = maxi(max_y, int(tile["y"]) + int(tile["h"]))
-	var img = Image.create(max_x, max_y, false, Image.FORMAT_RGBA8)
+	var img = Image.create(18 * 32, 128, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for tile in spec.get("tiles", []):
 		var rect = Rect2i(int(tile["x"]), int(tile["y"]), int(tile["w"]), int(tile["h"]))
