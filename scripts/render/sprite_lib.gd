@@ -123,11 +123,16 @@ func sheet_texture(spec: Dictionary, anim: String, team: Color) -> Texture2D:
 	var use = anim
 	if not spec.get("animations", {}).has(use):
 		use = "idle"
+	var channel = str(spec.get("team_color", {}).get("channel", "r"))
 	var key = "%s|%s|%02x%02x%02x" % [str(spec.get("id", "")), use, int(team.r * 255), int(team.g * 255), int(team.b * 255)]
+	if channel == "none":
+		key = "%s|%s|none" % [str(spec.get("id", "")), use]
 	if _tinted.has(key):
 		return _tinted[key]
 	var pair = _anim_images(spec, use)
-	var tinted = _apply_team(pair["image"], pair["mask"], team, str(spec.get("team_color", {}).get("channel", "r")))
+	var tinted = pair["image"]
+	if channel != "none":
+		tinted = _apply_team(pair["image"], pair["mask"], team, channel)
 	var tex = ImageTexture.create_from_image(tinted)
 	_tinted[key] = tex
 	return tex
@@ -302,7 +307,7 @@ func _blank_fallback(spec: Dictionary, anim: String) -> Image:
 
 func _apply_team(img: Image, mask: Image, team: Color, channel: String) -> Image:
 	var out = img.duplicate()
-	if mask == null:
+	if mask == null or channel == "none":
 		return out
 	var w = mini(out.get_width(), mask.get_width())
 	var h = mini(out.get_height(), mask.get_height())

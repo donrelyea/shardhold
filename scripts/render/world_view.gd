@@ -690,6 +690,8 @@ func _draw_building(e: SimEntity, selected: bool) -> void:
 	var top = foot - pivot
 	var region = sprites.frame_region(spec, anim, 0, frame)
 	draw_texture_rect_region(tex, Rect2(top, size), region)
+	if _team_channel(spec) == "none":
+		_draw_team_flag(Vector2(top.x + size.x - 10.0, top.y + 2.0), _marker_color(e.owner))
 	if selected:
 		draw_rect(Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX), Color("f0d56a"), false, 2.0)
 	_draw_bar(foot.x - 16, top.y - 6, 32, e.hp, e.hp_max)
@@ -732,6 +734,8 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	var top = foot - pivot
 	var region = sprites.frame_region(spec, anim, sprites.direction_index(spec, dir_name), frame)
 	draw_texture_rect_region(tex, Rect2(top, size), region)
+	if _team_channel(spec) == "none":
+		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), _marker_color(e.owner))
 	if e.was_hit:
 		_draw_hit(_unit_px(e))
 	if selected:
@@ -792,6 +796,8 @@ func _draw_fx(fx: Dictionary) -> void:
 	if age > 0.8:
 		alpha = clampf(1.0 - (age - 0.8) / 0.9, 0.0, 1.0)
 	draw_texture_rect_region(tex, Rect2(top, size), sprites.frame_region(spec, anim, int(fx.get("dir", 0)), frame), Color(1, 1, 1, alpha))
+	if bool(fx.get("teamless", false)):
+		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), fx.get("marker", Color.WHITE))
 
 
 func _track_fx(delta: float) -> void:
@@ -817,6 +823,7 @@ func _track_fx(delta: float) -> void:
 			continue
 		var snap = _known[id]
 		if int(snap["kind"]) == SimEntity.Kind.UNIT:
+			var dead_spec = sprites.unit_spec(str(snap["type_id"]))
 			_fx.append({
 				"kind": "death",
 				"type_id": snap["type_id"],
@@ -824,6 +831,8 @@ func _track_fx(delta: float) -> void:
 				"dir": snap["dir"],
 				"age": 0.0,
 				"color": _owner_color(int(snap["owner"])),
+				"teamless": _team_channel(dead_spec) == "none",
+				"marker": _marker_color(int(snap["owner"])),
 			})
 		elif int(snap["kind"]) == SimEntity.Kind.PROJECTILE:
 			_fx.append({
@@ -1021,6 +1030,43 @@ func _ally_near(e: SimEntity, reach: int, slot: int) -> bool:
 		if dx * dx + dy * dy <= reach * reach:
 			return true
 	return false
+
+
+func _team_channel(spec: Dictionary) -> String:
+	return str(spec.get("team_color", {}).get("channel", "r"))
+
+
+## Painted and 3D sheets keep their own colours. A small flag is the team mark
+## so two humans, or two orcs, can still be told apart.
+func _marker_color(owner: int) -> Color:
+	var palette = [
+		Color("4076c4"), Color("b0302a"), Color("2e8c46"), Color("d4b030"),
+		Color("7840a8"), Color("c4702a"), Color("2a96a0"), Color("dcdcdc"),
+	]
+	if sim == null or owner < 0 or owner >= sim.players.size():
+		return palette[0]
+	var p = sim.players[owner]
+	if int(p.team_r) >= 0:
+		return Color(float(p.team_r) / 255.0, float(p.team_g) / 255.0, float(p.team_b) / 255.0)
+	return palette[owner % palette.size()]
+
+
+func _draw_team_flag(at: Vector2, team: Color) -> void:
+	var pole_top = at
+	var pole_bot = at + Vector2(0, 13)
+	draw_line(pole_top, pole_bot, Color(0.05, 0.04, 0.03, 0.95), 2.0)
+	var shadow = PackedVector2Array([
+		pole_top + Vector2(1, 0),
+		pole_top + Vector2(12, 4),
+		pole_top + Vector2(1, 9),
+	])
+	var cloth = PackedVector2Array([
+		pole_top + Vector2(2, 1),
+		pole_top + Vector2(10, 4),
+		pole_top + Vector2(2, 8),
+	])
+	draw_colored_polygon(shadow, Color(0, 0, 0, 0.88))
+	draw_colored_polygon(cloth, team)
 
 
 func _owner_color(owner: int) -> Color:

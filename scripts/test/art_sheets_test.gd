@@ -1,0 +1,102 @@
+class_name ArtSheetsTest
+extends RefCounted
+
+## Painted and 3D sheets stay on screen, and they are not recolored by the team mask.
+
+const UPGRADED := [
+	"human_shieldman", "human_peasant", "human_longbowman",
+	"orc_ravager", "orc_drudge", "orc_axe_thrower",
+	"human_town_hall", "human_barracks", "human_farm", "human_archery",
+	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
+]
+
+
+func run() -> int:
+	var lib = SpriteLib.new()
+	lib.load_all()
+	var failed = false
+	for id in UPGRADED:
+		var spec = lib.unit_spec(id)
+		if spec.is_empty():
+			spec = lib.building_spec(id)
+		if spec.is_empty():
+			print("ART FAIL missing spec ", id)
+			failed = true
+			continue
+		if str(spec.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL channel ", id)
+			failed = true
+		var anims: Dictionary = spec.get("animations", {})
+		for anim_name in anims.keys():
+			var info: Dictionary = anims[anim_name]
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path):
+				print("ART FAIL file ", id, " ", anim_name, " ", path)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL import ", path)
+				failed = true
+				continue
+			var disk = (loaded as Texture2D).get_image()
+			var red = lib.sheet_texture(spec, anim_name, Color.RED)
+			var blue = lib.sheet_texture(spec, anim_name, Color.BLUE)
+			if red == null or blue == null:
+				print("ART FAIL texture ", id, " ", anim_name)
+				failed = true
+				continue
+			if not _same(red.get_image(), blue.get_image()):
+				print("ART FAIL tint ", id, " ", anim_name)
+				failed = true
+			if not _same(red.get_image(), disk):
+				print("ART FAIL pixels ", id, " ", anim_name)
+				failed = true
+			var size = lib.frame_size_of(spec, anim_name)
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * spec.get("directions", ["s"]).size()
+			if red.get_width() != expect_w or red.get_height() != expect_h:
+				print("ART FAIL size ", id, " ", anim_name, " ", red.get_width(), "x", red.get_height())
+				failed = true
+	var foot = lib.unit_spec("human_shieldman")
+	var death = lib.frame_size_of(foot, "death")
+	if int(death.x) != 72 or int(death.y) != 64:
+		print("ART FAIL footman death cell ", death)
+		failed = true
+	var elf = lib.unit_spec("elf_sylvan_archer")
+	if elf.is_empty():
+		print("ART FAIL elf spec")
+		failed = true
+	else:
+		if str(elf.get("team_color", {}).get("channel", "")) == "none":
+			print("ART FAIL elf should keep the overlay")
+			failed = true
+		var a = lib.sheet_texture(elf, "idle", Color.RED)
+		var b = lib.sheet_texture(elf, "idle", Color.BLUE)
+		if a == null or b == null or _same(a.get_image(), b.get_image()):
+			print("ART FAIL procedural tint missing")
+			failed = true
+	if failed:
+		print("ART SHEETS FAIL")
+		return 1
+	print("ART SHEETS PASS")
+	return 0
+
+
+func _same(a: Image, b: Image) -> bool:
+	if a == null or b == null:
+		return false
+	if a.get_width() != b.get_width() or a.get_height() != b.get_height():
+		return false
+	if a.get_format() != Image.FORMAT_RGBA8:
+		a.convert(Image.FORMAT_RGBA8)
+	if b.get_format() != Image.FORMAT_RGBA8:
+		b.convert(Image.FORMAT_RGBA8)
+	var step = 4
+	for y in range(0, a.get_height(), step):
+		for x in range(0, a.get_width(), step):
+			var pa = a.get_pixel(x, y)
+			var pb = b.get_pixel(x, y)
+			if absf(pa.r - pb.r) + absf(pa.g - pb.g) + absf(pa.b - pb.b) + absf(pa.a - pb.a) > 0.08:
+				return false
+	return true

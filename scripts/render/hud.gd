@@ -1013,9 +1013,15 @@ class Minimap extends Control:
 				continue
 			if e.owner != int(session.local_slot) and e.kind == SimEntity.Kind.BUILDING and seen_e < 1:
 				continue
-			var palette = [Color("4076c4"), Color("b24a2e"), Color("2e8c46"), Color("d4b030"), Color("7840a8"), Color("c4702a"), Color("2a96a0"), Color("dcdcdc")]
+			var palette = [Color("4076c4"), Color("b0302a"), Color("2e8c46"), Color("d4b030"), Color("7840a8"), Color("c4702a"), Color("2a96a0"), Color("dcdcdc")]
 			var col = Color("e2c15a")
-			if e.owner >= 0:
+			if e.owner >= 0 and e.owner < sim.players.size():
+				var p = sim.players[e.owner]
+				if int(p.team_r) >= 0:
+					col = Color(float(p.team_r) / 255.0, float(p.team_g) / 255.0, float(p.team_b) / 255.0)
+				else:
+					col = palette[e.owner % palette.size()]
+			elif e.owner >= 0:
 				col = palette[e.owner % palette.size()]
 			var px = float(e.x) / float(SimConst.FP) / float(sim.map_w) * size.x
 			var py = float(e.y) / float(SimConst.FP) / float(sim.map_h) * size.y

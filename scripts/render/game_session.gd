@@ -85,7 +85,10 @@ var phase4d_shots: bool = false
 var art_shots: bool = false
 var review_shots: bool = false
 var terrain_shots: bool = false
+var showcase_shots: bool = false
+var lan_ui_shots: bool = false
 var hide_chrome: bool = false
+var _join_sig: String = "\t"
 
 
 func _ready() -> void:
@@ -106,6 +109,10 @@ func _ready() -> void:
 		_capture_review_shots()
 	elif terrain_shots:
 		_capture_terrain_shots()
+	elif showcase_shots:
+		_capture_showcase()
+	elif lan_ui_shots:
+		_capture_lan_ui()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -231,7 +238,7 @@ func _process(delta: float) -> void:
 		lan.poll(delta)
 		if was != "playing" and lan.state == "playing" and sim == null:
 			_start_lan_match()
-		if menu_layer != null and (lan.state == "lobby" or lan.state == "joining"):
+		if menu_layer != null and (lan.state == "lobby" or lan.state == "joining" or lan.state == "browsing"):
 			_refresh_lobby_labels()
 	if audio != null:
 		audio.observe(sim)
@@ -1295,18 +1302,22 @@ func _open_lan_host() -> void:
 	if lan != null:
 		lan.close()
 	lan = LanSession.new()
+	lan.refresh_lan_info()
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	menu_layer.name = "LanHost"
 	add_child(menu_layer)
-	var box = _menu_box(_menu_panel(280))
+	var box = _menu_box(_menu_panel(320))
 	var title = Label.new()
 	title.text = "Host a LAN game"
 	title.add_theme_font_size_override("font_size", 22)
 	box.add_child(title)
-	box.add_child(_menu_label("Name"))
+	var preview = _menu_label("This computer is %s.\nLAN address %s.\nPlayers who cannot see the game can Join by IP on port %d." % [_computer_name(), _lan_ip_text(lan), LanSession.DEFAULT_PORT])
+	preview.name = "HostPreview"
+	box.add_child(preview)
+	box.add_child(_menu_label("Game name"))
 	lan_name = LineEdit.new()
-	lan_name.text = "Gatehouse"
+	lan_name.text = _computer_name()
 	lan_name.focus_mode = Control.FOCUS_ALL
 	box.add_child(lan_name)
 	box.add_child(_menu_label("Map"))
@@ -1359,40 +1370,56 @@ func _confirm_host() -> void:
 
 func _open_lan_join() -> void:
 	_close_menu()
-	if lan != null and lan.state == "idle":
+	if lan != null and (lan.state == "idle" or lan.state == "lobby"):
 		lan.close()
 		lan = null
 	if lan == null:
 		lan = LanSession.new()
+	_join_sig = "\t"
 	lan.listen_for_games()
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
 	menu_layer.name = "LanJoin"
 	add_child(menu_layer)
-	var box = _menu_box(_menu_panel(300))
+	var box = _menu_box(_menu_panel(340))
 	var title = Label.new()
 	title.text = "Join a LAN game"
 	title.add_theme_font_size_override("font_size", 22)
 	box.add_child(title)
+	var own = _menu_label("This computer: %s" % _lan_ip_text(lan))
+	own.name = "OwnIP"
+	box.add_child(own)
 	var found = Label.new()
 	found.name = "Found"
 	found.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	found.text = "Looking for games on this network…"
+	found.text = "Searching for games on your network…"
 	box.add_child(found)
+	var hint = Label.new()
+	hint.name = "Hint"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", Color("e0b15a"))
+	box.add_child(hint)
+	var scroll = ScrollContainer.new()
+	scroll.name = "GameScroll"
+	scroll.custom_minimum_size = Vector2(0, 150)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
 	var list = VBoxContainer.new()
 	list.name = "Games"
-	box.add_child(list)
-	box.add_child(_menu_label("Or enter an address"))
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	box.add_child(_menu_label("Join by IP"))
 	lan_ip = LineEdit.new()
 	lan_ip.placeholder_text = "192.168.1.20"
 	lan_ip.focus_mode = Control.FOCUS_ALL
 	box.add_child(lan_ip)
 	lan_port = LineEdit.new()
+	lan_port.placeholder_text = "Port"
 	lan_port.text = "24766"
 	lan_port.focus_mode = Control.FOCUS_ALL
 	box.add_child(lan_port)
-	_menu_button(box, "Join address", _confirm_join_manual)
-	_menu_button(box, "Back", _open_menu)
+	_menu_button(box, "Join by IP", _confirm_join_manual)
+	_menu_button(box, "Back", _leave_browse)
 
 
 func _confirm_join_manual() -> void:
@@ -1414,29 +1441,18 @@ func _join_found(ip: String, port: int) -> void:
 	_show_lobby()
 
 
+func _leave_browse() -> void:
+	if lan != null and lan.state == "browsing":
+		lan.close()
+		lan = null
+	_open_menu()
+
+
 func _refresh_lobby_labels() -> void:
 	if lan == null or menu_layer == null:
 		return
-	if menu_layer.name == "LanJoin":
-		var found = menu_layer.find_child("Found", true, false)
-		var list = menu_layer.find_child("Games", true, false)
-		if found != null:
-			found.text = "No games yet. You can still type an IP." if lan.games.is_empty() else "Games on this network:"
-		if list != null:
-			for child in list.get_children():
-				child.queue_free()
-			for ip in lan.games.keys():
-				var info = lan.games[ip]
-				var label = "%s  %s  %d/%d" % [info["name"], info["map"], info["players"], info["max"]]
-				var button = Button.new()
-				button.text = label
-				button.focus_mode = Control.FOCUS_NONE
-				var addr = str(info["ip"])
-				var port = int(info["port"])
-				button.pressed.connect(func():
-					_join_found(addr, port)
-				)
-				list.add_child(button)
+	if menu_layer.name == "LanJoin" or lan.state == "browsing":
+		_refresh_join_list()
 		return
 	if menu_layer.name != "Lobby":
 		return
@@ -1446,6 +1462,142 @@ func _refresh_lobby_labels() -> void:
 		if lan.ping_ms > 0:
 			ping = "  Ping %d ms." % lan.ping_ms
 		status.text = lan.status + ping
+	var detail = menu_layer.find_child("HostDetail", true, false)
+	if detail != null and lan.is_host:
+		detail.text = _hosting_text()
+	var slots_lab = menu_layer.find_child("Slots", true, false)
+	if slots_lab != null:
+		slots_lab.text = _slot_lines()
+
+
+func _refresh_join_list() -> void:
+	var found = menu_layer.find_child("Found", true, false)
+	var hint = menu_layer.find_child("Hint", true, false)
+	var list = menu_layer.find_child("Games", true, false)
+	var own = menu_layer.find_child("OwnIP", true, false)
+	if own != null:
+		own.text = "This computer: %s" % _lan_ip_text(lan)
+	var spin = "|/-\\"
+	var frame = int(Time.get_ticks_msec() / 150) % spin.length()
+	if found != null:
+		if lan.games.is_empty():
+			found.text = "%s  Searching for games on your network…" % spin.substr(frame, 1)
+		else:
+			found.text = "Games on your network"
+	if hint != null:
+		hint.text = _join_hint()
+	if list == null:
+		return
+	var sig = _games_signature()
+	if sig == _join_sig:
+		return
+	_join_sig = sig
+	for child in list.get_children():
+		list.remove_child(child)
+		child.free()
+	for key in lan.games.keys():
+		var info = lan.games[key]
+		var addr = str(info.get("ip", key))
+		var adv = str(info.get("advertised", ""))
+		var shown = addr
+		if adv != "" and adv != addr:
+			shown = "%s (host %s)" % [addr, adv]
+		var label = "%s    %s    %s    %d/%d players" % [info["name"], shown, info["map"], info["players"], info["max"]]
+		var button = Button.new()
+		button.text = label
+		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(_join_found.bind(addr, int(info["port"])))
+		list.add_child(button)
+
+
+func _games_signature() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for key in lan.games.keys():
+		var info = lan.games[key]
+		parts.append("%s|%s|%s|%s|%s|%s" % [key, info.get("name", ""), info.get("ip", ""), info.get("map", ""), info.get("players", 0), info.get("max", 0)])
+	parts.sort()
+	return "|".join(parts)
+
+
+func _join_hint() -> String:
+	if lan == null:
+		return ""
+	if not lan.discover_bound:
+		return lan.beacon_note if lan.beacon_note != "" else "Discovery is not listening. Use Join by IP."
+	if not lan.games.is_empty():
+		return ""
+	var waited = Time.get_ticks_msec() - lan.discover_started_msec
+	if lan.discover_started_msec == 0 or waited < 10000:
+		return ""
+	return "No games have appeared. Use Join by IP with the address shown on the host screen. On a Mac, allow Local Network access if macOS asks: System Settings, Privacy & Security, Local Network."
+
+
+func _hosting_text() -> String:
+	var where = _lan_ip_text(lan)
+	var cast = "Broadcasting on UDP %d." % LanSession.BEACON_PORT
+	if not lan.broadcasting:
+		cast = lan.beacon_note if lan.beacon_note != "" else "Not broadcasting."
+	return "%s\n%s\nGame port %d\nPlayers %d/%d\n%s" % [lan.game_name, where, lan.listen_port, lan.seated_count(), lan.max_players, cast]
+
+
+func _slot_lines() -> String:
+	var lines: PackedStringArray = PackedStringArray()
+	for row in lan.slots:
+		var who = str(row.get("name", ""))
+		if who == "":
+			who = "empty"
+		lines.append("Player %d  %s  %s" % [int(row.get("slot", 0)) + 1, who, str(row.get("faction", ""))])
+	return "\n".join(lines)
+
+
+func _lan_ip_text(session: LanSession) -> String:
+	if session == null or session.lan_ips.is_empty():
+		return "no LAN address found"
+	return ", ".join(session.lan_ips)
+
+
+func _computer_name() -> String:
+	if OS.get_name() == "macOS":
+		var mac = _read_cmd("/usr/sbin/scutil", PackedStringArray(["--get", "ComputerName"]))
+		if mac == "":
+			mac = _read_cmd("scutil", PackedStringArray(["--get", "ComputerName"]))
+		mac = mac.strip_edges()
+		if mac != "":
+			return mac
+	var env = OS.get_environment("COMPUTERNAME").strip_edges()
+	if env != "":
+		return env
+	var host = _read_cmd("hostname", PackedStringArray(["-s"])).strip_edges()
+	if host == "":
+		host = OS.get_environment("HOSTNAME").strip_edges()
+	if host.find(".") >= 0:
+		host = host.split(".")[0]
+	if host == "":
+		return "Shardhold"
+	return host
+
+
+func _read_cmd(path: String, args: PackedStringArray) -> String:
+	var out: Array = []
+	OS.execute(path, args, out, true)
+	var text = ""
+	for line in out:
+		text += str(line)
+	return text
+
+
+func _on_host_name_changed(value: String) -> void:
+	if lan == null or not lan.is_host:
+		return
+	var who = value.strip_edges()
+	if who == "":
+		return
+	lan.game_name = who
+	lan.player_name = who
+	if lan.slots.size() > 0:
+		lan.slots[0]["name"] = who
+	lan._broadcast_lobby()
 
 
 func _show_lobby() -> void:
@@ -1454,20 +1606,37 @@ func _show_lobby() -> void:
 	menu_layer.layer = 20
 	menu_layer.name = "Lobby"
 	add_child(menu_layer)
-	var box = _menu_box(_menu_panel(300))
+	var box = _menu_box(_menu_panel(340))
 	var title = Label.new()
 	title.text = "LAN lobby"
 	title.add_theme_font_size_override("font_size", 22)
 	box.add_child(title)
+	if lan != null and lan.is_host:
+		var hosting = Label.new()
+		hosting.name = "Hosting"
+		hosting.text = "HOSTING"
+		hosting.add_theme_font_size_override("font_size", 28)
+		hosting.add_theme_color_override("font_color", Color("d4b06a"))
+		box.add_child(hosting)
+		var detail = _menu_label(_hosting_text())
+		detail.name = "HostDetail"
+		box.add_child(detail)
+		box.add_child(_menu_label("Game name"))
+		var name_edit = LineEdit.new()
+		name_edit.name = "HostName"
+		name_edit.text = lan.game_name
+		name_edit.focus_mode = Control.FOCUS_ALL
+		name_edit.text_changed.connect(_on_host_name_changed)
+		box.add_child(name_edit)
 	var status = Label.new()
 	status.name = "Status"
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.text = lan.status if lan != null else ""
 	box.add_child(status)
 	box.add_child(_menu_label("Map %s. Seed %d. Delay is chosen from ping when the host starts." % [lan.map_label, lan.seed_value]))
-	for row in lan.slots:
-		var line = "Player %d  %s" % [int(row.get("slot", 0)) + 1, str(row.get("name", ""))]
-		box.add_child(_menu_label(line))
+	var slots_lab = _menu_label(_slot_lines())
+	slots_lab.name = "Slots"
+	box.add_child(slots_lab)
 	box.add_child(_menu_label("Your faction and color"))
 	menu_race = _faction_button()
 	if lan != null:
@@ -1798,6 +1967,194 @@ func _capture_phase4d() -> void:
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
 	get_tree().quit(0)
+
+
+func _capture_lan_ui() -> void:
+	shots_mode = false
+	_open_lan_host()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lan-host-setup")
+	_confirm_host()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lan-hosting")
+	if lan != null:
+		lan.close()
+		lan = null
+	_open_lan_join()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lan-searching")
+	if lan != null:
+		lan.games["192.168.1.20"] = {
+			"ip": "192.168.1.20",
+			"name": "Don's Mac",
+			"map": "River skirmish",
+			"players": 1,
+			"max": 2,
+			"port": 24766,
+			"seen": Time.get_ticks_msec(),
+			"advertised": "192.168.1.20",
+		}
+		_join_sig = "\t"
+		_refresh_lobby_labels()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lan-games-list")
+	if lan != null:
+		lan.games.clear()
+		lan.discover_started_msec = Time.get_ticks_msec() - 12000
+		_join_sig = "\t"
+		_refresh_lobby_labels()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lan-search-hint")
+	if lan != null:
+		lan.close()
+	get_tree().quit(0)
+
+
+func _capture_showcase() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 3:
+		sim.step()
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	var origin = _grass_patch(14, 18)
+	_place_lineup(origin)
+	camera.zoom = Vector2(1.15, 1.15)
+	center_camera(Vector2((origin.x + 8) * SimConst.TILE_PX, (origin.y + 8) * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("lineup-races")
+	camera.zoom = Vector2(2.4, 2.4)
+	center_camera(Vector2((origin.x + 3) * SimConst.TILE_PX, (origin.y + 16) * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("mirror-footmen")
+	var walkers: Array = []
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.type_id == "human_shieldman":
+			walkers.append(e.id)
+	if walkers.size() > 0:
+		sim.issue(0, SimCommand.Type.MOVE, walkers, 0, origin.x + 1, origin.y + 17, "", 1)
+	for _step in 25:
+		sim.step()
+	for i in 8:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		_save_named("footman-walk-%d" % i)
+		await get_tree().create_timer(0.1).timeout
+	var attacker = walkers[0] if walkers.size() > 0 else 0
+	var foe = null
+	if attacker != 0:
+		var walker = sim.entity_by_id(attacker)
+		if walker != null:
+			foe = sim.debug_spawn(1, "orc_ravager", walker.x / SimConst.FP + 1, walker.y / SimConst.FP)
+	if foe != null and attacker != 0:
+		sim.issue(0, SimCommand.Type.ATTACK, [attacker], foe.id, 0, 0, "", 1)
+		for _step in 30:
+			sim.step()
+		center_camera(_unit_px_of(attacker))
+		for i in 4:
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			_save_named("footman-attack-%d" % i)
+			await get_tree().create_timer(0.1).timeout
+	if attacker != 0:
+		center_camera(_unit_px_of(attacker))
+		sim.debug_remove(attacker)
+		for i in 6:
+			await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			_save_named("footman-death-%d" % i)
+			await get_tree().create_timer(0.12).timeout
+	get_tree().quit(0)
+
+
+func _unit_px_of(id: int) -> Vector2:
+	var e = sim.entity_by_id(id)
+	if e == null:
+		return camera.position
+	return Vector2(float(e.x) / float(SimConst.FP) * SimConst.TILE_PX, float(e.y) / float(SimConst.FP) * SimConst.TILE_PX)
+
+
+func _grass_patch(w: int, h: int) -> Vector2i:
+	var best = Vector2i(4, 8)
+	var best_score = -1
+	for y in range(2, sim.map_h - h - 1):
+		for x in range(2, sim.map_w - w - 1):
+			var score = 0
+			for yy in h:
+				for xx in w:
+					if _shot_tile_open(x + xx, y + yy):
+						score += 1
+			if score == w * h:
+				return Vector2i(x, y)
+			if score > best_score:
+				best_score = score
+				best = Vector2i(x, y)
+	print("GRASS partial ", best, " ", best_score, "/", w * h)
+	return best
+
+
+func _shot_tile_open(x: int, y: int) -> bool:
+	if x < 1 or y < 1 or x >= sim.map_w - 1 or y >= sim.map_h - 1:
+		return false
+	if int(sim.terrain[y * sim.map_w + x]) != SimConst.TILE_GRASS:
+		return false
+	for e in sim.entities:
+		if not e.alive:
+			continue
+		if e.kind == SimEntity.Kind.UNIT:
+			continue
+		if x >= e.tile_x and y >= e.tile_y and x < e.tile_x + e.fw and y < e.tile_y + e.fh:
+			return false
+	return true
+
+
+func _place_lineup(origin: Vector2i) -> void:
+	var x = origin.x
+	var y = origin.y
+	sim.debug_spawn_building(0, "human_town_hall", x, y)
+	sim.debug_spawn_building(0, "human_barracks", x + 5, y)
+	sim.debug_spawn_building(0, "human_farm", x + 5, y + 4)
+	var archery = sim.debug_spawn_building(0, "human_archery", x + 9, y)
+	if archery != null:
+		archery.hp = int(archery.hp_max * 0.3)
+	sim.debug_spawn_building(1, "orc_town_hall", x + 9, y + 6)
+	var raising = sim.debug_spawn_building(1, "orc_barracks", x, y + 6)
+	if raising != null:
+		raising.complete = false
+		raising.build_time = 100
+		raising.progress = 45
+	sim.debug_spawn_building(1, "orc_farm", x + 5, y + 8)
+	sim.debug_spawn_building(1, "orc_archery", x + 5, y + 11)
+	sim.debug_spawn(0, "human_peasant", x + 1, y + 14)
+	var carrier = sim.debug_spawn(0, "human_peasant", x + 2, y + 14)
+	if carrier != null:
+		carrier.cargo = 8
+		carrier.cargo_type = SimConst.RES_GOLD
+	sim.debug_spawn(0, "human_shieldman", x + 1, y + 15)
+	sim.debug_spawn(0, "human_shieldman", x + 2, y + 15)
+	sim.debug_spawn(1, "human_shieldman", x + 4, y + 15)
+	sim.debug_spawn(0, "human_longbowman", x + 3, y + 16)
+	sim.debug_spawn(1, "orc_drudge", x + 6, y + 15)
+	sim.debug_spawn(1, "orc_ravager", x + 7, y + 15)
+	sim.debug_spawn(1, "orc_axe_thrower", x + 8, y + 15)
+	for _i in 2:
+		sim.step()
 
 
 func _capture_review_shots() -> void:
