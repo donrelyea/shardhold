@@ -83,7 +83,6 @@ var preview_sel: String = ""
 var forced_tip: String = ""
 var phase4d_shots: bool = false
 var art_shots: bool = false
-var review_shots: bool = false
 var hide_chrome: bool = false
 
 
@@ -101,8 +100,6 @@ func _ready() -> void:
 		_capture_phase4d()
 	elif art_shots:
 		_capture_art_shots()
-	elif review_shots:
-		_capture_review_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1794,84 +1791,6 @@ func _capture_phase4d() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
-	get_tree().quit(0)
-
-
-func _capture_review_shots() -> void:
-	shots_mode = false
-	p1_faction = "human"
-	p2_faction = "orc"
-	match_map = MAP
-	ai_profile = "very_easy"
-	sandbox_mode = true
-	_start_match(12345, false)
-	if sim.players.size() > 0:
-		sim.players[0].omniscient = true
-	for _i in 2:
-		sim.step()
-	hide_chrome = true
-	if hud != null:
-		hud.visible = false
-	# Painted buildings around the two starting halls. Sandbox so the AI does not march off.
-	sim.debug_spawn_building(0, "human_farm", 11, 46)
-	sim.debug_spawn_building(0, "human_barracks", 11, 50)
-	sim.debug_spawn_building(0, "human_archery", 11, 42)
-	sim.debug_spawn(0, "human_shieldman", 4, 50)
-	sim.debug_spawn(0, "human_shieldman", 5, 50)
-	sim.debug_spawn(0, "human_longbowman", 4, 51)
-	sim.debug_spawn(0, "human_longbowman", 3, 51)
-	sim.debug_spawn_building(1, "orc_farm", 48, 8)
-	sim.debug_spawn_building(1, "orc_barracks", 48, 11)
-	sim.debug_spawn_building(1, "orc_archery", 56, 12)
-	sim.debug_spawn(1, "orc_ravager", 46, 14)
-	sim.debug_spawn(1, "orc_ravager", 47, 15)
-	sim.debug_spawn(1, "orc_axe_thrower", 57, 16)
-	sim.debug_spawn(1, "orc_axe_thrower", 58, 15)
-	var carriers = 0
-	for e in sim.entities:
-		if not e.alive or e.owner != 1 or e.type_id != "orc_drudge":
-			continue
-		if carriers == 0:
-			e.cargo = 8
-			e.cargo_type = SimConst.RES_GOLD
-		elif carriers == 1:
-			e.cargo = 8
-			e.cargo_type = SimConst.RES_TIMBER
-		carriers += 1
-		if carriers >= 2:
-			break
-	camera.zoom = Vector2(1.05, 1.05)
-	center_camera(Vector2(20 * SimConst.TILE_PX, 46 * SimConst.TILE_PX))
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	_save_named("shardhold-human-base")
-	center_camera(Vector2(45 * SimConst.TILE_PX, 14 * SimConst.TILE_PX))
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	_save_named("shardhold-orc-base")
-	camera.zoom = Vector2(0.85, 0.85)
-	center_camera(Vector2(26 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	_save_named("shardhold-forest-shore")
-	var haul_a = sim.debug_spawn(0, "human_peasant", 7, 40)
-	var haul_b = sim.debug_spawn(0, "human_peasant", 10, 40)
-	var haul_c = sim.debug_spawn(0, "human_peasant", 7, 42)
-	var haul_d = sim.debug_spawn(0, "human_peasant", 10, 42)
-	if haul_a != null:
-		haul_a.cargo = 10
-		haul_a.cargo_type = SimConst.RES_GOLD
-	if haul_b != null:
-		haul_b.cargo = 10
-		haul_b.cargo_type = SimConst.RES_GOLD
-	if haul_d != null:
-		haul_d.cargo = 10
-		haul_d.cargo_type = SimConst.RES_STONE
-	camera.zoom = Vector2(1.8, 1.8)
-	center_camera(Vector2(9 * SimConst.TILE_PX, 41 * SimConst.TILE_PX))
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	_save_named("shardhold-gold-mine")
 	get_tree().quit(0)
 
 
