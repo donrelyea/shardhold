@@ -41,6 +41,9 @@ func _rebuild_terrain() -> void:
 			var tile: int = sim.terrain[y * sim.map_w + x]
 			var name = _ground_name(tile, x, y)
 			_blit_tile(img, sheet, name, x, y)
+			var soft = _soft_overlay(tile, x, y)
+			if soft != "":
+				_blit_feathered(img, sheet, soft, x, y)
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var tile: int = sim.terrain[y * sim.map_w + x]
@@ -85,19 +88,106 @@ func _ground_name(tile: int, x: int, y: int) -> String:
 		SimConst.TILE_TREE:
 			return "grass_%d" % (h % 5)
 		_:
-			if _road_here(x, y):
-				return "road"
-			if h % 13 == 0:
-				return "dirt"
 			return "grass_%d" % (h % 5)
 
 
-func _road_here(x: int, y: int) -> bool:
-	if posmod(y, 9) != 5:
+func _soft_overlay(tile: int, x: int, y: int) -> String:
+	if tile != SimConst.TILE_GRASS:
+		return ""
+	if _road_at(x, y):
+		return "road"
+	if _dirt_at(x, y):
+		return "dirt"
+	return ""
+
+
+func _road_at(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
 		return false
-	if _water(x, y - 1) or _water(x, y + 1) or _water(x - 1, y) or _water(x + 1, y):
+	if sim.road.is_empty():
+		return false
+	var i := y * sim.map_w + x
+	if i >= sim.road.size():
+		return false
+	return sim.road[i] != 0
+
+
+func _dirt_at(x: int, y: int) -> bool:
+	if not _grass_tile(x, y) or _road_at(x, y):
+		return false
+	var h := _vis_hash(x, y)
+	if _touches_road(x, y) and h % 5 == 0:
+		return true
+	return h % 13 == 0
+
+
+func _touches_road(x: int, y: int) -> bool:
+	return _road_at(x - 1, y) or _road_at(x + 1, y) or _road_at(x, y - 1) or _road_at(x, y + 1)
+
+
+func _grass_tile(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
 		return false
 	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_GRASS
+
+
+func _surface(x: int, y: int) -> String:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return "solid"
+	var tile: int = sim.terrain[y * sim.map_w + x]
+	if tile == SimConst.TILE_WATER or tile == SimConst.TILE_ROCK or tile == SimConst.TILE_GOLD or tile == SimConst.TILE_STONE:
+		return "solid"
+	if tile == SimConst.TILE_TREE:
+		return "grass"
+	if _road_at(x, y):
+		return "road"
+	if _dirt_at(x, y):
+		return "dirt"
+	return "grass"
+
+
+func _blit_feathered(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int) -> void:
+	var rect = sprites.terrain_rect(tile_name)
+	if rect.size.x < 1.0:
+		return
+	var src = Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y))
+	var stamp := Image.create(src.size.x, src.size.y, false, Image.FORMAT_RGBA8)
+	stamp.blit_rect(sheet, src, Vector2i.ZERO)
+	var feather := 7
+	var fade_n := _feather_side(tx, ty - 1)
+	var fade_e := _feather_side(tx + 1, ty)
+	var fade_s := _feather_side(tx, ty + 1)
+	var fade_w := _feather_side(tx - 1, ty)
+	if fade_n or fade_e or fade_s or fade_w:
+		for py in stamp.get_height():
+			for px in stamp.get_width():
+				var alpha := 255
+				if fade_n:
+					alpha = mini(alpha, _feather_alpha(py, feather))
+				if fade_s:
+					alpha = mini(alpha, _feather_alpha(stamp.get_height() - 1 - py, feather))
+				if fade_w:
+					alpha = mini(alpha, _feather_alpha(px, feather))
+				if fade_e:
+					alpha = mini(alpha, _feather_alpha(stamp.get_width() - 1 - px, feather))
+				if alpha < 255:
+					var c := stamp.get_pixel(px, py)
+					c.a = c.a * (float(alpha) / 255.0)
+					stamp.set_pixel(px, py, c)
+	dest.blend_rect(stamp, Rect2i(0, 0, stamp.get_width(), stamp.get_height()), Vector2i(tx * SimConst.TILE_PX, ty * SimConst.TILE_PX))
+
+
+func _feather_side(x: int, y: int) -> bool:
+	var surface := _surface(x, y)
+	return surface == "grass"
+
+
+func _feather_alpha(dist: int, feather: int) -> int:
+	if dist >= feather:
+		return 255
+	var t := float(dist) / float(feather)
+	t = t * t * (3.0 - 2.0 * t)
+	return int(48.0 + 207.0 * t)
 
 
 func _draw_water_shimmer() -> void:
