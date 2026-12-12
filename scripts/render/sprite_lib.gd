@@ -11,11 +11,17 @@ var units: Dictionary = {}
 var buildings: Dictionary = {}
 var fx: Dictionary = {}
 var terrain: Dictionary = {}
+var organic: Dictionary = {}
 var ui: Dictionary = {}
 var _sheets: Dictionary = {}
 var _tinted: Dictionary = {}
 var _terrain_tex: Texture2D
+var _organic_tex: Texture2D
 var _ui_tex: Texture2D
+var _legacy_tiles: Dictionary = {}
+var _organic_tiles: Dictionary = {}
+var _legacy_image: Image
+var _organic_image: Image
 var _painter: ProcArt = ProcArt.new()
 
 
@@ -31,7 +37,9 @@ func load_all() -> void:
 	buildings = _load_dir("res://data/art/buildings")
 	fx = _load_dir("res://data/art/fx")
 	terrain = _read_json("res://data/art/terrain.json")
+	organic = _read_json("res://data/art/terrain_organic.json")
 	ui = _read_json("res://data/art/ui.json")
+	_index_terrain()
 
 
 func unit_spec(type_id: String) -> Dictionary:
@@ -126,28 +134,75 @@ func terrain_texture() -> Texture2D:
 
 
 func terrain_rect(tile_name: String) -> Rect2:
-	for tile in terrain.get("tiles", []):
-		if str(tile.get("name", "")) == tile_name:
-			return Rect2(float(tile["x"]), float(tile["y"]), float(tile["w"]), float(tile["h"]))
-	return Rect2()
+	var tile = _terrain_record(tile_name)
+	if tile.is_empty():
+		return Rect2()
+	return Rect2(float(tile["x"]), float(tile["y"]), float(tile["w"]), float(tile["h"]))
 
 
 func terrain_anchor(tile_name: String) -> String:
-	for tile in terrain.get("tiles", []):
-		if str(tile.get("name", "")) == tile_name:
-			return str(tile.get("anchor", "top"))
-	return "top"
+	var tile = _terrain_record(tile_name)
+	if tile.is_empty():
+		return "top"
+	return str(tile.get("anchor", "top"))
 
 
 func terrain_pivot(tile_name: String) -> Vector2:
+	var tile = _terrain_record(tile_name)
+	if tile.is_empty():
+		return Vector2.ZERO
+	if tile.has("pivot"):
+		var p = tile["pivot"]
+		return Vector2(float(p[0]), float(p[1]))
+	return Vector2(float(tile["w"]) * 0.5, float(tile["h"]))
+
+
+## Organic names win. Anything missing there still comes from the locked terrain sheet.
+func terrain_sheet_image(tile_name: String) -> Image:
+	if _organic_tiles.has(tile_name):
+		if _organic_image == null:
+			organic_texture()
+		return _organic_image
+	if _legacy_image == null:
+		var tex = terrain_texture()
+		if tex == null:
+			return null
+		_legacy_image = tex.get_image()
+		_ensure_rgba(_legacy_image)
+	return _legacy_image
+
+
+func organic_texture() -> Texture2D:
+	if _organic_tex != null:
+		return _organic_tex
+	var loaded = _load_png(str(organic.get("file", "")))
+	if loaded == null:
+		push_error("Organic terrain sheet missing: %s" % str(organic.get("file", "")))
+		return null
+	_ensure_rgba(loaded)
+	_organic_image = loaded
+	_organic_tex = ImageTexture.create_from_image(loaded)
+	return _organic_tex
+
+
+func _index_terrain() -> void:
+	_legacy_tiles.clear()
+	_organic_tiles.clear()
 	for tile in terrain.get("tiles", []):
-		if str(tile.get("name", "")) != tile_name:
-			continue
-		if tile.has("pivot"):
-			var p = tile["pivot"]
-			return Vector2(float(p[0]), float(p[1]))
-		return Vector2(float(tile["w"]) * 0.5, float(tile["h"]))
-	return Vector2.ZERO
+		_legacy_tiles[str(tile.get("name", ""))] = tile
+	for tile in organic.get("tiles", []):
+		_organic_tiles[str(tile.get("name", ""))] = tile
+
+
+func _terrain_record(tile_name: String) -> Dictionary:
+	if _organic_tiles.has(tile_name):
+		return _organic_tiles[tile_name]
+	return _legacy_tiles.get(tile_name, {})
+
+
+func _ensure_rgba(img: Image) -> void:
+	if img != null and img.get_format() != Image.FORMAT_RGBA8:
+		img.convert(Image.FORMAT_RGBA8)
 
 
 func ui_texture() -> Texture2D:

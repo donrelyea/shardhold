@@ -17,7 +17,9 @@ static func build(def: Dictionary) -> Dictionary:
 	var river: Dictionary = def.get("river", {})
 	if not river.is_empty():
 		var rx = int(river["x"])
-		var rw = int(river["width"])
+		# Shore pieces sit ~6.5 px inside each water tile, so a 1-tile river
+		# reads as a thin strip. Keep generated rivers at least two tiles wide.
+		var rw = maxi(2, int(river["width"]))
 		for y in h:
 			for x in range(rx, rx + rw):
 				if x >= 0 and x < w and terrain[y * w + x] != SimConst.TILE_WATER:
