@@ -87,6 +87,7 @@ var review_shots: bool = false
 var terrain_shots: bool = false
 var showcase_shots: bool = false
 var lan_ui_shots: bool = false
+var ranged_shots: bool = false
 var hide_chrome: bool = false
 var _join_sig: String = "\t"
 
@@ -113,6 +114,8 @@ func _ready() -> void:
 		_capture_showcase()
 	elif lan_ui_shots:
 		_capture_lan_ui()
+	elif ranged_shots:
+		_capture_ranged_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1966,6 +1969,65 @@ func _capture_phase4d() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
+	get_tree().quit(0)
+
+
+func _capture_ranged_shots() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 2:
+		sim.step()
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	var hall = null
+	for e in sim.entities:
+		if e.alive and e.owner == 1 and e.role == "town_hall":
+			hall = e
+			break
+	if hall == null:
+		get_tree().quit(1)
+		return
+	var throwers: Array = []
+	for i in 3:
+		var u = sim.debug_spawn(1, "orc_axe_thrower", hall.tile_x + i, hall.tile_y + hall.fh)
+		if u != null:
+			throwers.append(u.id)
+	var bows: Array = []
+	for i in 2:
+		var b = sim.debug_spawn(0, "human_longbowman", hall.tile_x + 1 + i, hall.tile_y - 2)
+		if b != null:
+			b.damage = 0
+			bows.append(b.id)
+	var keep = {}
+	for id in throwers:
+		keep[id] = true
+	for id in bows:
+		keep[id] = true
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.UNIT and not keep.has(e.id):
+			e.hp = 0
+			e.alive = false
+	sim._remove_dead()
+	if not throwers.is_empty() and not bows.is_empty():
+		sim.issue(1, SimCommand.Type.ATTACK, throwers, bows[0], 0, 0, "", 1)
+		sim.issue(0, SimCommand.Type.ATTACK, bows, throwers[0], 0, 0, "", 1)
+	for _n in 16:
+		sim.step()
+	camera.zoom = Vector2(2.1, 2.1)
+	center_camera(Vector2((hall.tile_x + 2) * SimConst.TILE_PX, (hall.tile_y + 2) * SimConst.TILE_PX))
+	for i in 8:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		_save_named("ranged-fight-%d" % i)
+		await get_tree().create_timer(0.08).timeout
 	get_tree().quit(0)
 
 

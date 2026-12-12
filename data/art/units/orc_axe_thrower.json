@@ -26,6 +26,7 @@
   "team_color": {
     "channel": "none"
   },
+  "release_frame": 1,
   "animations": {
     "idle": {
       "frames": 4,

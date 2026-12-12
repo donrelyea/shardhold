@@ -24,6 +24,10 @@ func _ready() -> void:
 		var code = LanTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--ranged-fire-test"):
+		var code = RangedFireTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--art-sheets-test"):
 		var code = ArtSheetsTest.new().run()
 		get_tree().quit(code)
@@ -53,6 +57,7 @@ func _ready() -> void:
 	session.terrain_shots = args.has("--terrain-shots")
 	session.showcase_shots = args.has("--showcase-shots")
 	session.lan_ui_shots = args.has("--lan-ui-shots")
+	session.ranged_shots = args.has("--ranged-shots")
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])

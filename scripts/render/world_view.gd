@@ -623,9 +623,20 @@ func _draw() -> void:
 	for e in list:
 		if not e.alive:
 			continue
+		if e.kind == SimEntity.Kind.PROJECTILE:
+			continue
 		if not _visible_to_local(e):
 			continue
 		_draw_entity(e)
+	# Shots draw after buildings so a javelin arcing over a roof is not hidden
+	# inside the hall sprite. That is what made every throw look like it landed
+	# on the shooter's own town hall.
+	for e in list:
+		if not e.alive or e.kind != SimEntity.Kind.PROJECTILE:
+			continue
+		if not _visible_to_local(e):
+			continue
+		_draw_projectile(e)
 	for fx in _fx:
 		_draw_fx(fx)
 	_draw_paths()
@@ -707,7 +718,14 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	var spec = sprites.unit_spec(e.type_id)
 	if spec.is_empty():
 		return
-	var dir_name = sprites.direction_name(e.x - e.prev_x, e.y - e.prev_y, str(_facing.get(e.id, "s")))
+	var aim_x = e.x - e.prev_x
+	var aim_y = e.y - e.prev_y
+	if e.order == SimEntity.Order.ATTACK:
+		var tgt = sim.entity_by_id(e.target_id)
+		if tgt != null and tgt.alive:
+			aim_x = tgt.x - e.x
+			aim_y = tgt.y - e.y
+	var dir_name = sprites.direction_name(aim_x, aim_y, str(_facing.get(e.id, "s")))
 	_facing[e.id] = dir_name
 	var anim = "idle"
 	if e.order == SimEntity.Order.ATTACK:
@@ -725,6 +743,8 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 			anim = carry
 	var fps = maxi(1, sprites.anim_fps(spec, anim))
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
+	if anim == "attack" and e.attack_range > 2000:
+		frame = _ranged_release_frame(spec, e, anim)
 	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
 	if tex == null:
 		return
@@ -743,6 +763,19 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	_draw_bar(foot.x - 12, top.y - 4, 24, e.hp, e.hp_max)
 
 
+## The shot leaves the hand on this frame of the attack sheet. The cooldown
+## plays the rest of the cycle and returns to the windup just before the next shot.
+func _ranged_release_frame(spec: Dictionary, e: SimEntity, anim: String) -> int:
+	var count = maxi(1, sprites.frame_count(spec, anim))
+	var release = clampi(int(spec.get("release_frame", 1)), 0, count - 1)
+	var cd = maxi(1, e.attack_cooldown)
+	var since = clampi(cd - e.attack_cd, 0, cd)
+	var slot = int(float(since) * float(count) / float(cd))
+	if slot >= count:
+		slot = count - 1
+	return (release + slot) % count
+
+
 func _draw_projectile(e: SimEntity) -> void:
 	var fx_id = "arrow"
 	if e.attack_type == "siege":
@@ -751,17 +784,43 @@ func _draw_projectile(e: SimEntity) -> void:
 		fx_id = "orb"
 	elif e.attack_type == "pierce" or e.line_attack:
 		fx_id = "bolt"
+	var pose = _projectile_pose(e)
 	var spec = sprites.fx_spec(fx_id)
 	if spec.is_empty():
-		draw_circle(_unit_px(e), 3.0, Color("f2d56a"))
+		draw_circle(pose["pos"], 3.0, Color("f2d56a"))
 		return
 	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
 	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
 	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
 	var size = sprites.frame_size_of(spec)
 	var pivot = sprites.pivot_of(spec)
-	var top = _unit_px(e) - pivot
-	draw_texture_rect_region(tex, Rect2(top, size), sprites.frame_region(spec, "idle", 0, frame))
+	draw_set_transform(pose["pos"], pose["rot"], Vector2.ONE)
+	draw_texture_rect_region(tex, Rect2(-pivot, size), sprites.frame_region(spec, "idle", 0, frame))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Straight sim flight, drawn as an arc that leaves the hand and comes down on
+## the enemy. The peak clears a roof, so a shot past one's own hall does not
+## look like it lands on that hall. t is 0 at the hand and 1 at the target.
+func _projectile_pose(e: SimEntity) -> Dictionary:
+	var t = 0.0
+	if session != null:
+		t = clampf(session.alpha, 0.0, 1.0)
+	var x = lerpf(float(e.prev_x), float(e.x), t)
+	var y = lerpf(float(e.prev_y), float(e.y), t)
+	var ox = float(e.proj_sx)
+	var oy = float(e.proj_sy)
+	var dx = float(e.proj_x) - ox
+	var dy = float(e.proj_y) - oy
+	var total = sqrt(dx * dx + dy * dy)
+	var done = sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy))
+	var along = 0.0
+	if total > 1.0:
+		along = clampf(done / total, 0.0, 1.0)
+	var lift = sin(along * PI) * minf(total / float(SimConst.FP) * SimConst.TILE_PX * 0.35, 56.0)
+	var pos = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX - lift)
+	var rot = atan2(dy, dx)
+	return {"pos": pos, "rot": rot}
 
 
 func _draw_hit(at: Vector2) -> void:

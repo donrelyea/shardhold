@@ -39,6 +39,8 @@ Default animations:
 | attack | 4 | 12 |
 | death | 5 | 8 |
 
+A ranged attack may set `release_frame` to the frame where the weapon leaves the hand. The view holds that frame on the tick the shot is spawned, then plays the rest of the cycle across the attack cooldown.
+
 The background is transparent. Playback uses the `fps` in the manifest, not a number in code.
 
 ## Camera for pre-renders
