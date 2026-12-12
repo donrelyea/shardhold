@@ -15,7 +15,7 @@ Each animation is its own PNG:
 - columns are frames, left to right, starting at 0
 - rows are directions, top to bottom
 
-Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character. An animation may set its own `frame_size` and `pivot`. The footman death cell is 72×64 with pivot `[36, 44]`, so the feet stay on the same point as the 48×48 poses and the fallen body has room inside the cell.
+Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character. An animation may set its own `frame_size` and `pivot`. The footman, ravager, longbowman, and axe thrower death cells are 72×64 with pivot `[36, 44]`, so the feet stay on the same point as the 48×48 poses and the fallen body has room inside the cell.
 
 Directions, in this order:
 
