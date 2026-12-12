@@ -68,7 +68,7 @@ Gold dropped at a completed drop-off building is multiplied by the band in `data
 
 JSON numbers come back as floats from the parser. The loader casts every stat to int before the simulation can see it. Colors are read by the view only.
 
-The map painter in `MapBuilder` is a straight loop over those rectangles. It does not use the match RNG, so the same file is the same grid on every machine.
+The map painter in `MapBuilder` turns each forest and rock rectangle into a deterministic blob with a ragged edge, then lays a visual road between the starts, mines, quarries, and bridge. It does not use the match RNG. The road mask is not part of the state hash, so the same file is the same grid on every machine.
 
 ## Replay
 
