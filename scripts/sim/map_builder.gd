@@ -24,7 +24,9 @@ static func build(def: Dictionary) -> Dictionary:
 	var river: Dictionary = def.get("river", {})
 	if not river.is_empty():
 		var rx = int(river["x"])
-		var rw = int(river["width"])
+		# Shore pieces sit ~6.5 px inside each water tile, so a 1-tile river
+		# reads as a thin strip. Keep generated rivers at least two tiles wide.
+		var rw = maxi(2, int(river["width"]))
 		for y in h:
 			for x in range(rx, rx + rw):
 				if x >= 0 and x < w:
@@ -40,6 +42,9 @@ static func build(def: Dictionary) -> Dictionary:
 				if x < border or y < border or x >= w - border or y >= h - border:
 					continue
 				terrain[y * w + x] = SimConst.TILE_GRASS
+	var course: Dictionary = def.get("river_course", {})
+	if not course.is_empty():
+		_paint_river_course(terrain, w, h, course)
 	for pond in def.get("ponds", []):
 		_fill_rect(terrain, w, h, int(pond[0]), int(pond[1]), int(pond[2]), int(pond[3]), SimConst.TILE_WATER, false)
 	var blobs: Array = []
@@ -69,7 +74,12 @@ static func build(def: Dictionary) -> Dictionary:
 		_clear_pad(terrain, w, h, int(start["hall_x"]), int(start["hall_y"]), int(start.get("hall_w", 3)), int(start.get("hall_h", 3)))
 	_apply_fringe(terrain, w, h, blobs, halls, pads)
 	_break_straights(terrain, lock, w, h)
-	var road := _build_roads(terrain, w, h, def, halls, mines, stones, river)
+	var authored: Array = def.get("road_course", [])
+	var road: PackedByteArray
+	if authored.size() > 1:
+		road = _paint_road_course(terrain, w, h, authored)
+	else:
+		road = _build_roads(terrain, w, h, def, halls, mines, stones, river)
 	return {
 		"width": w,
 		"height": h,
@@ -691,3 +701,116 @@ static func _grass(terrain: PackedByteArray, w: int, h: int, x: int, y: int) -> 
 	if x < 0 or y < 0 or x >= w or y >= h:
 		return false
 	return terrain[y * w + x] == SimConst.TILE_GRASS
+
+
+## Optional showcase river. Existing maps omit river_course, so they are unchanged.
+## width is the thickness in tiles. bridge_segment cuts a grass span across the
+## channel; bridge_width is how many tiles that span runs along the channel.
+static func _paint_river_course(terrain: PackedByteArray, w: int, h: int, course: Dictionary) -> void:
+	var pts: Array = course.get("points", [])
+	if pts.size() < 2:
+		return
+	var thick = maxf(2.0, float(course.get("width", 2)))
+	var rad = thick * 0.5
+	var segs: Array = []
+	for i in range(pts.size() - 1):
+		var a: Array = pts[i]
+		var b: Array = pts[i + 1]
+		segs.append([float(a[0]) + 0.5, float(a[1]) + 0.5, float(b[0]) + 0.5, float(b[1]) + 0.5])
+	for y in h:
+		for x in w:
+			var d = _dist_to_segs(float(x) + 0.5, float(y) + 0.5, segs)
+			if d <= rad:
+				terrain[y * w + x] = SimConst.TILE_WATER
+	var seg_i = clampi(int(course.get("bridge_segment", 0)), 0, segs.size() - 1)
+	var bw = maxi(3, int(course.get("bridge_width", 3)))
+	_cut_bridge(terrain, w, h, segs[seg_i], bw, rad)
+
+
+static func _cut_bridge(terrain: PackedByteArray, w: int, h: int, seg: Array, bridge_w: int, rad: float) -> void:
+	var ax = float(seg[0])
+	var ay = float(seg[1])
+	var bx = float(seg[2])
+	var by = float(seg[3])
+	var vx = bx - ax
+	var vy = by - ay
+	var length = sqrt(vx * vx + vy * vy)
+	if length < 0.001:
+		return
+	vx /= length
+	vy /= length
+	var mx = (ax + bx) * 0.5
+	var my = (ay + by) * 0.5
+	var half = float(bridge_w - 1) * 0.5
+	for y in h:
+		for x in w:
+			var dx = float(x) + 0.5 - mx
+			var dy = float(y) + 0.5 - my
+			var along = dx * vx + dy * vy
+			var across = dx * -vy + dy * vx
+			if absf(along) <= half and absf(across) <= rad + 0.55:
+				if terrain[y * w + x] == SimConst.TILE_WATER or terrain[y * w + x] == SimConst.TILE_GRASS:
+					terrain[y * w + x] = SimConst.TILE_GRASS
+
+
+static func _dist_to_segs(px: float, py: float, segs: Array) -> float:
+	var best = 1000000.0
+	for seg in segs:
+		var s: Array = seg
+		best = minf(best, _dist_point_seg(px, py, float(s[0]), float(s[1]), float(s[2]), float(s[3])))
+	return best
+
+
+static func _dist_point_seg(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+	var vx = bx - ax
+	var vy = by - ay
+	var len2 = vx * vx + vy * vy
+	if len2 < 0.0001:
+		var dx0 = px - ax
+		var dy0 = py - ay
+		return sqrt(dx0 * dx0 + dy0 * dy0)
+	var t = clampf(((px - ax) * vx + (py - ay) * vy) / len2, 0.0, 1.0)
+	var qx = ax + t * vx
+	var qy = ay + t * vy
+	var dx = px - qx
+	var dy = py - qy
+	return sqrt(dx * dx + dy * dy)
+
+
+static func _paint_road_course(terrain: PackedByteArray, w: int, h: int, points: Array) -> PackedByteArray:
+	var road := PackedByteArray()
+	road.resize(w * h)
+	for i in range(points.size() - 1):
+		var a: Array = points[i]
+		var b: Array = points[i + 1]
+		_stamp_line(terrain, road, w, h, int(a[0]), int(a[1]), int(b[0]), int(b[1]))
+	return road
+
+
+static func _stamp_line(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int, x0: int, y0: int, x1: int, y1: int) -> void:
+	var dx = absi(x1 - x0)
+	var dy = absi(y1 - y0)
+	var sx = 1 if x0 < x1 else -1
+	var sy = 1 if y0 < y1 else -1
+	var err = dx - dy
+	var guard = 0
+	while guard < w * h:
+		guard += 1
+		_stamp_road_tile(terrain, road, w, h, x0, y0)
+		if x0 == x1 and y0 == y1:
+			return
+		var e2 = err * 2
+		if e2 > -dy:
+			err -= dy
+			x0 += sx
+		if e2 < dx:
+			err += dx
+			y0 += sy
+
+
+static func _stamp_road_tile(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int, x: int, y: int) -> void:
+	if x < 0 or y < 0 or x >= w or y >= h:
+		return
+	if terrain[y * w + x] != SimConst.TILE_GRASS:
+		return
+	road[y * w + x] = 1

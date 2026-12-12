@@ -12,6 +12,12 @@ var sprites: SpriteLib
 var _facing: Dictionary = {}
 var _known: Dictionary = {}
 var _fx: Array = []
+var _bridge_row: PackedByteArray = PackedByteArray()
+var _road_row: PackedByteArray = PackedByteArray()
+var _shore_mask: PackedInt32Array = PackedInt32Array()
+
+const TREE_EDGE := ["tree_round_0", "tree_round_1", "tree_round_2", "tree_round_3", "tree_round_4", "tree_small_0", "tree_small_1", "tree_big_0"]
+const ROCK_BOULDER := [0, 1, 3, 5]
 
 
 func _ready() -> void:
@@ -35,37 +41,197 @@ func _rebuild_terrain() -> void:
 	var w = sim.map_w * SimConst.TILE_PX
 	var h = sim.map_h * SimConst.TILE_PX
 	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var sheet = sprites.terrain_texture().get_image()
-	for y in sim.map_h:
-		for x in sim.map_w:
-			var tile: int = sim.terrain[y * sim.map_w + x]
-			var name = _ground_name(tile, x, y)
-			_blit_tile(img, sheet, name, x, y)
-			var soft = _soft_overlay(tile, x, y)
-			if soft != "":
-				_blit_feathered(img, sheet, soft, x, y)
-	for y in sim.map_h:
-		for x in sim.map_w:
-			var tile: int = sim.terrain[y * sim.map_w + x]
-			if tile == SimConst.TILE_WATER:
-				continue
-			if tile != SimConst.TILE_ROCK:
-				_blit_shores(img, sheet, x, y)
-				if _is_bridge(x, y):
-					_blit_tile(img, sheet, "bridge", x, y, true)
-			if tile == SimConst.TILE_ROCK:
-				_blit_tile(img, sheet, "boulder_%d" % (_vis_hash(x, y) % 4), x, y, true)
-			if tile == SimConst.TILE_TREE:
-				var hsh = _vis_hash(x, y)
-				var which = "tree_wide_%d" % (hsh % 5)
-				if sprites.terrain_rect(which).size.x < 1.0:
-					which = "tree_%d" % (hsh % 3)
-				# Crowns are wider than a tile. Nudge them so the forest edge is not one cut.
-				_blit_tile(img, sheet, which, x, y, true, (hsh % 11) - 5)
+	_cache_terrain_flags()
+	_pass_ground(img)
+	_pass_rock(img)
+	_pass_road(img)
+	_pass_fillets(img)
+	_pass_shores(img)
+	_pass_bridges(img)
+	_pass_decorations(img)
 	if terrain_tex == null:
 		terrain_tex = ImageTexture.create_from_image(img)
 	else:
 		terrain_tex.update(img)
+
+
+func _cache_terrain_flags() -> void:
+	var n = sim.map_w * sim.map_h
+	_bridge_row = PackedByteArray()
+	_bridge_row.resize(n)
+	_road_row = PackedByteArray()
+	_road_row.resize(n)
+	_shore_mask = PackedInt32Array()
+	_shore_mask.resize(n)
+	_shore_mask.fill(-1)
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var i = y * sim.map_w + x
+			_bridge_row[i] = 1 if _is_bridge(x, y) else 0
+			_road_row[i] = 1 if _road_at(x, y) else 0
+	_flare_bridge_approaches()
+
+
+func _pass_ground(img: Image) -> void:
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var hsh = _vis_hash(x, y)
+			var tile: int = sim.terrain[y * sim.map_w + x]
+			if tile == SimConst.TILE_WATER or _flag(_bridge_row, x, y):
+				_blit_tile(img, "water_%d" % (hsh % 3), x, y)
+				continue
+			_blit_tile(img, "grass_%d" % (hsh % 5), x, y)
+			# Dirt stays on open grass. Skip tiles that touch water so it does not sit on the bank.
+			if tile != SimConst.TILE_GRASS or _flag(_road_row, x, y):
+				continue
+			if hsh % 13 != 0 or _touches_water(x, y):
+				continue
+			_blit_tile(img, "dirt", x, y)
+
+
+func _pass_rock(img: Image) -> void:
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if sim.terrain[y * sim.map_w + x] != SimConst.TILE_ROCK:
+				continue
+			var mask = _autoblock_mask(x, y, "rock")
+			var suffix = ""
+			if mask == 255:
+				var which = (_vis_hash(x, y) >> 5) % 4
+				if which == 1:
+					suffix = "_b"
+				elif which == 2:
+					suffix = "_c"
+				elif which == 3:
+					suffix = "_d"
+			_blit_tile(img, "rock_%03d%s" % [mask, suffix], x, y)
+
+
+func _pass_road(img: Image) -> void:
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if not _flag(_road_row, x, y):
+				continue
+			var side = _bridge_side(x, y)
+			# A wide deck is one span. The single-tile flare piece would stamp a
+			# post on every approach tile, so a wide bridge uses the autotile.
+			if side != "" and not _bridge_span_wide(x, y, side):
+				_blit_tile(img, "road_bridge_%s" % side, x, y)
+			else:
+				_blit_tile(img, "road_%03d" % _autoblock_mask(x, y, "road"), x, y)
+
+
+func _pass_fillets(img: Image) -> void:
+	# Inside corner of a road bend, drawn on the grass or tree tile. The 64x64
+	# piece is centred on the shared corner. Skip a corner that touches a bridge.
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var tile: int = sim.terrain[y * sim.map_w + x]
+			if tile != SimConst.TILE_GRASS and tile != SimConst.TILE_TREE:
+				continue
+			if _flag(_road_row, x, y) or _flag(_bridge_row, x, y):
+				continue
+			_try_fillet(img, x, y, "ne", 0, -1, 1, 0, x + 1, y)
+			_try_fillet(img, x, y, "nw", 0, -1, -1, 0, x, y)
+			_try_fillet(img, x, y, "se", 0, 1, 1, 0, x + 1, y + 1)
+			_try_fillet(img, x, y, "sw", 0, 1, -1, 0, x, y + 1)
+
+
+func _try_fillet(img: Image, x: int, y: int, corner: String, ax: int, ay: int, bx: int, by: int, cx: int, cy: int) -> void:
+	var ax2 = x + ax
+	var ay2 = y + ay
+	var bx2 = x + bx
+	var by2 = y + by
+	if not _roadish(ax2, ay2) or not _roadish(bx2, by2):
+		return
+	if _flag(_bridge_row, ax2, ay2) or _flag(_bridge_row, bx2, by2):
+		return
+	var piece = "road_fillet_%s" % corner
+	var rect = sprites.terrain_rect(piece)
+	if rect.size.x < 1.0:
+		return
+	var px = cx * SimConst.TILE_PX - int(rect.size.x) / 2
+	var py = cy * SimConst.TILE_PX - int(rect.size.y) / 2
+	_blit_top_left(img, piece, px, py)
+
+
+func _pass_shores(img: Image) -> void:
+	for y in sim.map_h:
+		for x in sim.map_w:
+			var tile: int = sim.terrain[y * sim.map_w + x]
+			var bridge = _flag(_bridge_row, x, y)
+			if tile != SimConst.TILE_WATER and not bridge:
+				continue
+			var mask = _autoblock_mask(x, y, "shore")
+			_shore_mask[y * sim.map_w + x] = mask
+			if mask == 255:
+				continue
+			_blit_tile(img, "shore_%03d" % mask, x, y)
+
+
+func _pass_bridges(img: Image) -> void:
+	var seen: Dictionary = {}
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if not _flag(_bridge_row, x, y):
+				continue
+			var key = Vector2i(x, y)
+			if seen.has(key):
+				continue
+			var cells: Array = []
+			_gather_bridge(x, y, seen, cells)
+			_paint_deck(img, cells)
+
+
+func _pass_decorations(img: Image) -> void:
+	# Row-major so a tile lower on the screen overlaps the one above it.
+	# Loose boulders, then the tree, on each tile.
+	var chosen: Dictionary = {}
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if sim.terrain[y * sim.map_w + x] == SimConst.TILE_WATER or _flag(_bridge_row, x, y):
+				continue
+			_blit_loose_boulder(img, x, y)
+			_blit_tree(img, x, y, chosen)
+
+
+func _blit_loose_boulder(img: Image, x: int, y: int) -> void:
+	var hsh = _vis_hash(x, y)
+	if hsh % 3 != 0:
+		return
+	var tile: int = sim.terrain[y * sim.map_w + x]
+	var variant = -1
+	if tile == SimConst.TILE_ROCK:
+		variant = int(ROCK_BOULDER[(hsh >> 4) % 4])
+	elif tile == SimConst.TILE_GRASS and not _flag(_road_row, x, y) and _rock_nearby(x, y):
+		variant = 2 + ((hsh >> 3) % 3)
+	if variant < 0:
+		return
+	_blit_tile(img, "boulder_loose_%d" % variant, x, y, (hsh % 9) - 4, 0)
+
+
+func _blit_tree(img: Image, x: int, y: int, chosen: Dictionary) -> void:
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_TREE:
+		return
+	var hsh = _vis_hash(x, y)
+	# Off-map is not a tree, so a forest against the border stays an edge.
+	var interior = _tree_at(x, y - 1) and _tree_at(x + 1, y) and _tree_at(x, y + 1) and _tree_at(x - 1, y)
+	if interior:
+		_blit_tile(img, "canopy_fill_%d" % ((hsh >> 3) % 4), x, y, (hsh % 11) - 5, 0)
+		return
+	var v = (hsh >> 2) % 8
+	if v >= 5 and ((hsh >> 9) % 2) == 1:
+		v = hsh % 5
+	var left = int(chosen.get(Vector2i(x - 1, y), -1))
+	var up = int(chosen.get(Vector2i(x, y - 1), -1))
+	for _step in 8:
+		if left != v and up != v:
+			break
+		v = (v + 1) % 8
+	chosen[Vector2i(x, y)] = v
+	var ox = ((hsh >> 7) % 17) - 8
+	var oy = ((hsh >> 12) % 7) - 3
+	_blit_tile(img, str(TREE_EDGE[v]), x, y, ox, oy)
 
 
 func _vis_hash(x: int, y: int) -> int:
@@ -74,35 +240,8 @@ func _vis_hash(x: int, y: int) -> int:
 	return absi(n)
 
 
-func _ground_name(tile: int, x: int, y: int) -> String:
-	var h = _vis_hash(x, y)
-	match tile:
-		SimConst.TILE_WATER:
-			return "water_%d" % (h % 3)
-		SimConst.TILE_ROCK:
-			return "rock_1" if h % 2 == 0 else "rock"
-		SimConst.TILE_GOLD:
-			return "gold"
-		SimConst.TILE_STONE:
-			return "stone"
-		SimConst.TILE_TREE:
-			return "grass_%d" % (h % 5)
-		_:
-			return "grass_%d" % (h % 5)
-
-
-func _soft_overlay(tile: int, x: int, y: int) -> String:
-	if tile != SimConst.TILE_GRASS:
-		return ""
-	if _road_at(x, y):
-		return "road"
-	if _dirt_at(x, y):
-		return "dirt"
-	return ""
-
-
 func _road_at(x: int, y: int) -> bool:
-	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+	if sim == null or x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
 		return false
 	if sim.road.is_empty():
 		return false
@@ -112,82 +251,142 @@ func _road_at(x: int, y: int) -> bool:
 	return sim.road[i] != 0
 
 
-func _dirt_at(x: int, y: int) -> bool:
-	if not _grass_tile(x, y) or _road_at(x, y):
-		return false
-	var h := _vis_hash(x, y)
-	if _touches_road(x, y) and h % 5 == 0:
-		return true
-	return h % 13 == 0
+func _flare_bridge_approaches() -> void:
+	# One tile of road on each bank, across the whole deck, so the path widens
+	# into the bridge. Render only: sim.road and movement are left alone.
+	var seen: Dictionary = {}
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if not _flag(_bridge_row, x, y):
+				continue
+			var key = Vector2i(x, y)
+			if seen.has(key):
+				continue
+			var cells: Array = []
+			_gather_bridge(x, y, seen, cells)
+			if cells.is_empty():
+				continue
+			var min_x: int = int(cells[0].x)
+			var max_x: int = min_x
+			var min_y: int = int(cells[0].y)
+			var max_y: int = min_y
+			for c in cells:
+				var p: Vector2i = c
+				min_x = mini(min_x, p.x)
+				max_x = maxi(max_x, p.x)
+				min_y = mini(min_y, p.y)
+				max_y = maxi(max_y, p.y)
+			var travel_x: bool = _crossing_east_west(cells)
+			if travel_x:
+				for ty in range(min_y, max_y + 1):
+					_mark_approach(min_x - 1, ty)
+					_mark_approach(max_x + 1, ty)
+			else:
+				for tx in range(min_x, max_x + 1):
+					_mark_approach(tx, min_y - 1)
+					_mark_approach(tx, max_y + 1)
 
 
-func _touches_road(x: int, y: int) -> bool:
-	return _road_at(x - 1, y) or _road_at(x + 1, y) or _road_at(x, y - 1) or _road_at(x, y + 1)
-
-
-func _grass_tile(x: int, y: int) -> bool:
+func _mark_approach(x: int, y: int) -> void:
 	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
-		return false
-	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_GRASS
-
-
-func _surface(x: int, y: int) -> String:
-	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
-		return "solid"
-	var tile: int = sim.terrain[y * sim.map_w + x]
-	if tile == SimConst.TILE_WATER or tile == SimConst.TILE_ROCK or tile == SimConst.TILE_GOLD or tile == SimConst.TILE_STONE:
-		return "solid"
-	if tile == SimConst.TILE_TREE:
-		return "grass"
-	if _road_at(x, y):
-		return "road"
-	if _dirt_at(x, y):
-		return "dirt"
-	return "grass"
-
-
-func _blit_feathered(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int) -> void:
-	var rect = sprites.terrain_rect(tile_name)
-	if rect.size.x < 1.0:
 		return
-	var src = Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y))
-	var stamp := Image.create(src.size.x, src.size.y, false, Image.FORMAT_RGBA8)
-	stamp.blit_rect(sheet, src, Vector2i.ZERO)
-	var feather := 7
-	var fade_n := _feather_side(tx, ty - 1)
-	var fade_e := _feather_side(tx + 1, ty)
-	var fade_s := _feather_side(tx, ty + 1)
-	var fade_w := _feather_side(tx - 1, ty)
-	if fade_n or fade_e or fade_s or fade_w:
-		for py in stamp.get_height():
-			for px in stamp.get_width():
-				var alpha := 255
-				if fade_n:
-					alpha = mini(alpha, _feather_alpha(py, feather))
-				if fade_s:
-					alpha = mini(alpha, _feather_alpha(stamp.get_height() - 1 - py, feather))
-				if fade_w:
-					alpha = mini(alpha, _feather_alpha(px, feather))
-				if fade_e:
-					alpha = mini(alpha, _feather_alpha(stamp.get_width() - 1 - px, feather))
-				if alpha < 255:
-					var c := stamp.get_pixel(px, py)
-					c.a = c.a * (float(alpha) / 255.0)
-					stamp.set_pixel(px, py, c)
-	dest.blend_rect(stamp, Rect2i(0, 0, stamp.get_width(), stamp.get_height()), Vector2i(tx * SimConst.TILE_PX, ty * SimConst.TILE_PX))
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+		return
+	if _flag(_bridge_row, x, y):
+		return
+	_road_row[y * sim.map_w + x] = 1
 
 
-func _feather_side(x: int, y: int) -> bool:
-	var surface := _surface(x, y)
-	return surface == "grass"
+func _gather_bridge(x: int, y: int, seen: Dictionary, cells: Array) -> void:
+	var stack: Array = [Vector2i(x, y)]
+	while stack.size() > 0:
+		var p: Vector2i = stack.pop_back()
+		if seen.has(p):
+			continue
+		if not _flag(_bridge_row, p.x, p.y):
+			continue
+		seen[p] = true
+		cells.append(p)
+		stack.append(Vector2i(p.x + 1, p.y))
+		stack.append(Vector2i(p.x - 1, p.y))
+		stack.append(Vector2i(p.x, p.y + 1))
+		stack.append(Vector2i(p.x, p.y - 1))
 
 
-func _feather_alpha(dist: int, feather: int) -> int:
-	if dist >= feather:
-		return 255
-	var t := float(dist) / float(feather)
-	t = t * t * (3.0 - 2.0 * t)
-	return int(48.0 + 207.0 * t)
+func _crossing_east_west(cells: Array) -> bool:
+	if cells.is_empty():
+		return true
+	var p: Vector2i = cells[0]
+	return _bridge_gap(p.x, p.y, 0, 1)
+
+
+func _bridge_span_wide(x: int, y: int, side: String) -> bool:
+	var bx = x
+	var by = y
+	if side == "n":
+		by -= 1
+	elif side == "s":
+		by += 1
+	elif side == "e":
+		bx += 1
+	elif side == "w":
+		bx -= 1
+	if side == "e" or side == "w":
+		return _flag(_bridge_row, bx, by - 1) or _flag(_bridge_row, bx, by + 1)
+	return _flag(_bridge_row, bx - 1, by) or _flag(_bridge_row, bx + 1, by)
+
+
+func _paint_deck(img: Image, cells: Array) -> void:
+	if cells.is_empty():
+		return
+	var min_x: int = int(cells[0].x)
+	var max_x: int = min_x
+	var min_y: int = int(cells[0].y)
+	var max_y: int = min_y
+	for c in cells:
+		var p: Vector2i = c
+		min_x = mini(min_x, p.x)
+		max_x = maxi(max_x, p.x)
+		min_y = mini(min_y, p.y)
+		max_y = maxi(max_y, p.y)
+	# Troops walk from bank to bank. A north-south channel means an east-west crossing.
+	var travel_x: bool = _crossing_east_west(cells)
+	var x0 = min_x * SimConst.TILE_PX
+	var y0 = min_y * SimConst.TILE_PX
+	var x1 = (max_x + 1) * SimConst.TILE_PX
+	var y1 = (max_y + 1) * SimConst.TILE_PX
+	# Match the locked bridge cell: boards run bank to bank, rails only on the
+	# two sides, posts only at the four corners. Seams do not follow the 32px grid.
+	var plank = Color(126.0 / 255.0, 80.0 / 255.0, 48.0 / 255.0)
+	var gap = Color(92.0 / 255.0, 58.0 / 255.0, 34.0 / 255.0)
+	var rail = Color(84.0 / 255.0, 54.0 / 255.0, 32.0 / 255.0)
+	var post = Color(90.0 / 255.0, 88.0 / 255.0, 84.0 / 255.0)
+	for py in range(y0, y1):
+		for px in range(x0, x1):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			var across = (py - y0) if travel_x else (px - x0)
+			var col = plank if across % 9 >= 2 else gap
+			img.set_pixel(px, py, col)
+	var rail_px = 3
+	if travel_x:
+		_fill_bar(img, x0, y0, x1 - x0, rail_px, rail)
+		_fill_bar(img, x0, y1 - rail_px, x1 - x0, rail_px, rail)
+	else:
+		_fill_bar(img, x0, y0, rail_px, y1 - y0, rail)
+		_fill_bar(img, x1 - rail_px, y0, rail_px, y1 - y0, rail)
+	var posts = [Vector2i(x0, y0), Vector2i(x1 - 6, y0), Vector2i(x0, y1 - 6), Vector2i(x1 - 6, y1 - 6)]
+	for origin in posts:
+		var o: Vector2i = origin
+		_fill_bar(img, o.x, o.y, 6, 6, post)
+
+
+func _fill_bar(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
+	for py in range(y, y + h):
+		for px in range(x, x + w):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			img.set_pixel(px, py, col)
 
 
 func _draw_water_shimmer() -> void:
@@ -195,15 +394,41 @@ func _draw_water_shimmer() -> void:
 		return
 	var shift = int(Time.get_ticks_msec() / 160) % 32
 	var tick = int(Time.get_ticks_msec() / 160)
+	var col = Color(0.78, 0.92, 0.96, 0.38)
 	for y in sim.map_h:
 		for x in sim.map_w:
-			if sim.terrain[y * sim.map_w + x] != SimConst.TILE_WATER:
+			var streak = shimmer_rect(x, y, shift, tick)
+			if streak.size.x < 1.0:
 				continue
-			if (x + y + tick) % 5 != 0:
-				continue
-			var px = x * SimConst.TILE_PX + (x * 5 + shift) % 22
-			var py = y * SimConst.TILE_PX + (y * 3 + shift / 2) % 22
-			draw_rect(Rect2(px, py, 10, 2), Color(0.78, 0.92, 0.96, 0.38))
+			draw_rect(streak, col)
+
+
+## One shimmer streak for this water tile, or an empty rect. Interior water
+## (shore mask 255) may use the whole tile. Any other water tile is clipped to
+## the inner 18x18 so the streak stays off the sand.
+func shimmer_rect(x: int, y: int, shift: int, tick: int) -> Rect2:
+	if sim == null:
+		return Rect2()
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return Rect2()
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_WATER:
+		return Rect2()
+	if (x + y + tick) % 5 != 0:
+		return Rect2()
+	var px = x * SimConst.TILE_PX + (x * 5 + shift) % 22
+	var py = y * SimConst.TILE_PX + (y * 3 + shift / 2) % 22
+	var streak = Rect2(px, py, 10, 2)
+	var mask = -1
+	if _shore_mask.size() == sim.map_w * sim.map_h:
+		mask = _shore_mask[y * sim.map_w + x]
+	if mask == 255:
+		return streak
+	var inset = (SimConst.TILE_PX - 18) / 2
+	var inner = Rect2(x * SimConst.TILE_PX + inset, y * SimConst.TILE_PX + inset, 18, 18)
+	streak = streak.intersection(inner)
+	if streak.size.x < 1.0 or streak.size.y < 1.0:
+		return Rect2()
+	return streak
 
 
 func _is_bridge(x: int, y: int) -> bool:
@@ -246,59 +471,140 @@ func _water(x: int, y: int) -> bool:
 	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_WATER
 
 
-func _blit_tile(dest: Image, sheet: Image, tile_name: String, tx: int, ty: int, blend: bool = false, nudge_x: int = 0) -> void:
+func _blit_tile(dest: Image, tile_name: String, tx: int, ty: int, nudge_x: int = 0, nudge_y: int = 0) -> void:
 	var rect = sprites.terrain_rect(tile_name)
 	if rect.size.x < 1.0:
 		return
-	var src = Rect2i(int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y))
+	var sw = int(rect.size.x)
+	var sh = int(rect.size.y)
 	var dx = tx * SimConst.TILE_PX + nudge_x
-	var dy = ty * SimConst.TILE_PX
-	if src.size.x != SimConst.TILE_PX:
-		dx += int((float(SimConst.TILE_PX) - float(src.size.x)) / 2.0)
+	var dy = ty * SimConst.TILE_PX + nudge_y
+	if sw != SimConst.TILE_PX:
+		dx += int((float(SimConst.TILE_PX) - float(sw)) / 2.0)
 	if sprites.terrain_anchor(tile_name) == "bottom":
-		dy = (ty + 1) * SimConst.TILE_PX - src.size.y
-	if blend:
-		dest.blend_rect(sheet, src, Vector2i(dx, dy))
-	else:
-		dest.blit_rect(sheet, src, Vector2i(dx, dy))
+		dy = (ty + 1) * SimConst.TILE_PX - sh + nudge_y
+	_blend_piece(dest, tile_name, int(rect.position.x), int(rect.position.y), sw, sh, dx, dy)
 
 
-func _blit_shores(dest: Image, sheet: Image, x: int, y: int) -> void:
-	var n = _water(x, y - 1)
-	var e = _water(x + 1, y)
-	var s = _water(x, y + 1)
-	var w = _water(x - 1, y)
-	if n or e or s or w:
-		var name = "shore_"
-		if n:
-			name += "n"
-		if s:
-			name += "s"
-		if w:
-			name += "w"
-		if e:
-			name += "e"
-		if sprites.terrain_rect(name).size.x < 1.0:
-			if n:
-				_blit_tile(dest, sheet, "shore_n", x, y, true)
-			if s:
-				_blit_tile(dest, sheet, "shore_s", x, y, true)
-			if w:
-				_blit_tile(dest, sheet, "shore_w", x, y, true)
-			if e:
-				_blit_tile(dest, sheet, "shore_e", x, y, true)
-		else:
-			_blit_tile(dest, sheet, name, x, y, true)
-	# Water that only touches on a diagonal. Cardinal shores do not cover it,
-	# so the beach would end in a square step.
-	if _water(x + 1, y - 1) and not n and not e:
-		_blit_tile(dest, sheet, "shore_outer_ne", x, y, true)
-	if _water(x - 1, y - 1) and not n and not w:
-		_blit_tile(dest, sheet, "shore_outer_nw", x, y, true)
-	if _water(x + 1, y + 1) and not s and not e:
-		_blit_tile(dest, sheet, "shore_outer_se", x, y, true)
-	if _water(x - 1, y + 1) and not s and not w:
-		_blit_tile(dest, sheet, "shore_outer_sw", x, y, true)
+func _blit_top_left(dest: Image, tile_name: String, dx: int, dy: int) -> void:
+	var rect = sprites.terrain_rect(tile_name)
+	if rect.size.x < 1.0:
+		return
+	_blend_piece(dest, tile_name, int(rect.position.x), int(rect.position.y), int(rect.size.x), int(rect.size.y), dx, dy)
+
+
+func _blend_piece(dest: Image, tile_name: String, sx: int, sy: int, sw: int, sh: int, dx: int, dy: int) -> void:
+	var sheet = sprites.terrain_sheet_image(tile_name)
+	if sheet == null:
+		return
+	# Clip to the map image. Fillets and nudged trees hang off the edge.
+	if dx < 0:
+		sx -= dx
+		sw += dx
+		dx = 0
+	if dy < 0:
+		sy -= dy
+		sh += dy
+		dy = 0
+	if dx + sw > dest.get_width():
+		sw = dest.get_width() - dx
+	if dy + sh > dest.get_height():
+		sh = dest.get_height() - dy
+	if sw < 1 or sh < 1:
+		return
+	if sx < 0 or sy < 0 or sx + sw > sheet.get_width() or sy + sh > sheet.get_height():
+		return
+	dest.blend_rect(sheet, Rect2i(sx, sy, sw, sh), Vector2i(dx, dy))
+
+
+func _flag(row: PackedByteArray, x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return false
+	return row[y * sim.map_w + x] != 0
+
+
+func _roadish(x: int, y: int) -> bool:
+	return _flag(_road_row, x, y) or _flag(_bridge_row, x, y)
+
+
+func _bridge_side(x: int, y: int) -> String:
+	if _flag(_bridge_row, x, y - 1):
+		return "n"
+	if _flag(_bridge_row, x + 1, y):
+		return "e"
+	if _flag(_bridge_row, x, y + 1):
+		return "s"
+	if _flag(_bridge_row, x - 1, y):
+		return "w"
+	return ""
+
+
+func _tree_at(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return false
+	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_TREE
+
+
+func _rock_nearby(x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nx = x + dx
+			var ny = y + dy
+			if nx < 0 or ny < 0 or nx >= sim.map_w or ny >= sim.map_h:
+				continue
+			if sim.terrain[ny * sim.map_w + nx] == SimConst.TILE_ROCK:
+				return true
+	return false
+
+
+func _touches_water(x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			if _water(x + dx, y + dy):
+				return true
+	return false
+
+
+## 8-bit blob mask. A diagonal bit is set only when both adjacent cardinals are.
+## Tiles outside the map count as the same material.
+func _autoblock_mask(x: int, y: int, kind: String) -> int:
+	var n = _neighbor_same(x, y - 1, kind)
+	var e = _neighbor_same(x + 1, y, kind)
+	var s = _neighbor_same(x, y + 1, kind)
+	var w = _neighbor_same(x - 1, y, kind)
+	var mask = 0
+	if n:
+		mask |= 1
+	if e:
+		mask |= 2
+	if s:
+		mask |= 4
+	if w:
+		mask |= 8
+	if n and e and _neighbor_same(x + 1, y - 1, kind):
+		mask |= 16
+	if e and s and _neighbor_same(x + 1, y + 1, kind):
+		mask |= 32
+	if s and w and _neighbor_same(x - 1, y + 1, kind):
+		mask |= 64
+	if w and n and _neighbor_same(x - 1, y - 1, kind):
+		mask |= 128
+	return mask
+
+
+func _neighbor_same(x: int, y: int, kind: String) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return true
+	var tile: int = sim.terrain[y * sim.map_w + x]
+	if kind == "rock":
+		return tile == SimConst.TILE_ROCK
+	if kind == "road":
+		return _flag(_road_row, x, y) or _flag(_bridge_row, x, y)
+	return tile == SimConst.TILE_WATER or _flag(_bridge_row, x, y)
 
 
 func _draw() -> void:

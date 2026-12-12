@@ -8,6 +8,14 @@ func _ready() -> void:
 		var code = DeterminismTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--organic-shots"):
+		var code = OrganicShots.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--organic-move"):
+		var code = OrganicMoveTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--smoke"):
 		var code = DeterminismTest.new().smoke()
 		get_tree().quit(code)
