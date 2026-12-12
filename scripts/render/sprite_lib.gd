@@ -87,8 +87,9 @@ func anim_fps(spec: Dictionary, anim: String) -> int:
 
 
 func frame_region(spec: Dictionary, anim: String, dir_index: int, frame: int) -> Rect2:
-	var fw = int(spec["frame_size"][0])
-	var fh = int(spec["frame_size"][1])
+	var size = frame_size_of(spec, anim)
+	var fw = int(size.x)
+	var fh = int(size.y)
 	var count = frame_count(spec, anim)
 	var f = frame % maxi(1, count)
 	if f < 0:
@@ -96,14 +97,24 @@ func frame_region(spec: Dictionary, anim: String, dir_index: int, frame: int) ->
 	return Rect2(f * fw, dir_index * fh, fw, fh)
 
 
-func pivot_of(spec: Dictionary) -> Vector2:
-	var p = spec.get("pivot", [0, 0])
+## Unit-wide frame_size and pivot apply to every animation. An animation may
+## override either, so a larger death cell can keep the same foot point.
+func pivot_of(spec: Dictionary, anim: String = "") -> Vector2:
+	var p = _anim_metric(spec, anim, "pivot", spec.get("pivot", [0, 0]))
 	return Vector2(float(p[0]), float(p[1]))
 
 
-func frame_size_of(spec: Dictionary) -> Vector2:
-	var s = spec.get("frame_size", [32, 32])
+func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
+	var s = _anim_metric(spec, anim, "frame_size", spec.get("frame_size", [32, 32]))
 	return Vector2(float(s[0]), float(s[1]))
+
+
+func _anim_metric(spec: Dictionary, anim: String, key: String, fallback):
+	if anim != "":
+		var info: Dictionary = spec.get("animations", {}).get(anim, {})
+		if info.has(key):
+			return info[key]
+	return fallback
 
 
 func sheet_texture(spec: Dictionary, anim: String, team: Color) -> Texture2D:
@@ -279,8 +290,9 @@ func _anim_images(spec: Dictionary, anim: String) -> Dictionary:
 
 
 func _blank_fallback(spec: Dictionary, anim: String) -> Image:
-	var fw = int(spec["frame_size"][0])
-	var fh = int(spec["frame_size"][1])
+	var size = frame_size_of(spec, anim)
+	var fw = int(size.x)
+	var fh = int(size.y)
 	var frames = frame_count(spec, anim)
 	var rows = spec.get("directions", ["s"]).size()
 	var img = Image.create(fw * frames, fh * rows, false, Image.FORMAT_RGBA8)

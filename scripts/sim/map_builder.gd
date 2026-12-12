@@ -435,6 +435,7 @@ static func _build_roads(terrain: PackedByteArray, w: int, h: int, def: Dictiona
 	for leg in legs:
 		_route_leg(terrain, road, w, h, halls, leg["a"], leg["b"])
 	_bulge_roads(terrain, road, w, h, halls)
+	_seal_diagonal_roads(terrain, road, w, h)
 	return road
 
 
@@ -527,9 +528,13 @@ static func _stamp(terrain: PackedByteArray, road: PackedByteArray, w: int, h: i
 			road[start.y * w + start.x] = 1
 		return
 	var path := _road_astar(terrain, road, w, h, halls, start, goal)
+	var prev := Vector2i(-1000, -1000)
 	for p in path:
 		var t: Vector2i = p
+		if prev.x > -100:
+			_bridge_diagonal(terrain, road, w, h, prev.x, prev.y, t.x, t.y)
 		road[t.y * w + t.x] = 1
+		prev = t
 
 
 static func _road_astar(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int, halls: Array, start: Vector2i, goal: Vector2i) -> Array:
@@ -784,6 +789,7 @@ static func _paint_road_course(terrain: PackedByteArray, w: int, h: int, points:
 		var a: Array = points[i]
 		var b: Array = points[i + 1]
 		_stamp_line(terrain, road, w, h, int(a[0]), int(a[1]), int(b[0]), int(b[1]))
+	_seal_diagonal_roads(terrain, road, w, h)
 	return road
 
 
@@ -799,13 +805,23 @@ static func _stamp_line(terrain: PackedByteArray, road: PackedByteArray, w: int,
 		_stamp_road_tile(terrain, road, w, h, x0, y0)
 		if x0 == x1 and y0 == y1:
 			return
+		var ox = x0
+		var oy = y0
 		var e2 = err * 2
+		var step_x = false
+		var step_y = false
 		if e2 > -dy:
 			err -= dy
 			x0 += sx
+			step_x = true
 		if e2 < dx:
 			err += dx
 			y0 += sy
+			step_y = true
+		# A pure diagonal step leaves each tile with no cardinal neighbour,
+		# so the road autotile draws a dot. Insert one elbow tile.
+		if step_x and step_y:
+			_bridge_diagonal(terrain, road, w, h, ox, oy, x0, y0)
 
 
 static func _stamp_road_tile(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int, x: int, y: int) -> void:
@@ -814,3 +830,41 @@ static func _stamp_road_tile(terrain: PackedByteArray, road: PackedByteArray, w:
 	if terrain[y * w + x] != SimConst.TILE_GRASS:
 		return
 	road[y * w + x] = 1
+
+
+## One cardinal tile between a diagonal pair, so the mask is 4-connected.
+## Horizontal elbow first. Skips a pair that already shares a cardinal road tile.
+static func _bridge_diagonal(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int, x0: int, y0: int, x1: int, y1: int) -> void:
+	if absi(x1 - x0) != 1 or absi(y1 - y0) != 1:
+		return
+	if _road_at(road, w, h, x1, y0) or _road_at(road, w, h, x0, y1):
+		return
+	if _grass(terrain, w, h, x1, y0):
+		_stamp_road_tile(terrain, road, w, h, x1, y0)
+	elif _grass(terrain, w, h, x0, y1):
+		_stamp_road_tile(terrain, road, w, h, x0, y1)
+
+
+## Catch diagonal touches left by a later bulge or by two routes meeting at a corner.
+static func _seal_diagonal_roads(terrain: PackedByteArray, road: PackedByteArray, w: int, h: int) -> void:
+	for _round in 4:
+		var added := 0
+		for y in h:
+			for x in w:
+				if road[y * w + x] == 0:
+					continue
+				for d in [Vector2i(1, 1), Vector2i(1, -1)]:
+					var nx := x + int(d.x)
+					var ny := y + int(d.y)
+					if not _road_at(road, w, h, nx, ny):
+						continue
+					if _road_at(road, w, h, nx, y) or _road_at(road, w, h, x, ny):
+						continue
+					if _grass(terrain, w, h, nx, y):
+						_stamp_road_tile(terrain, road, w, h, nx, y)
+						added += 1
+					elif _grass(terrain, w, h, x, ny):
+						_stamp_road_tile(terrain, road, w, h, x, ny)
+						added += 1
+		if added == 0:
+			return
