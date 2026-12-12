@@ -15,7 +15,7 @@ Each animation is its own PNG:
 - columns are frames, left to right, starting at 0
 - rows are directions, top to bottom
 
-Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character.
+Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character. An animation may set its own `frame_size` and `pivot`. The footman death cell is 72×64 with pivot `[36, 44]`, so the feet stay on the same point as the 48×48 poses and the fallen body has room inside the cell.
 
 Directions, in this order:
 
@@ -45,7 +45,7 @@ The background is transparent. Playback uses the `fps` in the manifest, not a nu
 
 Match the game's top-down 3/4 view, the Warcraft II / StarCraft pitch: about 50 to 60 degrees down from horizontal, looking toward north, so south faces the camera. Use an orthographic camera, or a very long lens, so a unit does not change size as it crosses the frame.
 
-One tile is 32 pixels on the ground. Frame the character so the foot pivot lands on that grid. Keep the same frame size and pivot for every direction and every frame of a unit, including death.
+One tile is 32 pixels on the ground. Frame the character so the foot pivot lands on that grid. Keep one frame size and pivot for every direction of an animation. A different animation, such as death, may use a larger cell if its pivot puts the feet on the same ground point.
 
 Render all 8 directions as real views. The procedural stand-in mirrors three of them. A pre-render should not. The renderer indexes the row by direction name and does not mirror.
 

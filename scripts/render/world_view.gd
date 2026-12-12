@@ -684,8 +684,8 @@ func _draw_building(e: SimEntity, selected: bool) -> void:
 	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
 	if tex == null:
 		return
-	var size = sprites.frame_size_of(spec)
-	var pivot = sprites.pivot_of(spec)
+	var size = sprites.frame_size_of(spec, anim)
+	var pivot = sprites.pivot_of(spec, anim)
 	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
 	var top = foot - pivot
 	var region = sprites.frame_region(spec, anim, 0, frame)
@@ -726,8 +726,8 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 	var tex = sprites.sheet_texture(spec, anim, _owner_color(e.owner))
 	if tex == null:
 		return
-	var size = sprites.frame_size_of(spec)
-	var pivot = sprites.pivot_of(spec)
+	var size = sprites.frame_size_of(spec, anim)
+	var pivot = sprites.pivot_of(spec, anim)
 	var foot = _unit_px(e) + Vector2(0, 10)
 	var top = foot - pivot
 	var region = sprites.frame_region(spec, anim, sprites.direction_index(spec, dir_name), frame)
@@ -785,8 +785,8 @@ func _draw_fx(fx: Dictionary) -> void:
 	var tex = sprites.sheet_texture(spec, anim, fx.get("color", Color.WHITE))
 	if tex == null:
 		return
-	var size = sprites.frame_size_of(spec)
-	var pivot = sprites.pivot_of(spec)
+	var size = sprites.frame_size_of(spec, anim)
+	var pivot = sprites.pivot_of(spec, anim)
 	var top = fx["pos"] - pivot
 	var alpha = 1.0
 	if age > 0.8:
@@ -801,10 +801,10 @@ func _track_fx(delta: float) -> void:
 			continue
 		now[e.id] = true
 		if _known.has(e.id):
-			_known[e.id]["pos"] = _unit_px(e) if e.kind != SimEntity.Kind.BUILDING else Vector2((e.tile_x + e.fw) * SimConst.TILE_PX, (e.tile_y + e.fh) * SimConst.TILE_PX)
+			_known[e.id]["pos"] = _tracked_pos(e)
 		else:
 			_known[e.id] = {
-				"pos": _unit_px(e),
+				"pos": _tracked_pos(e),
 				"type_id": e.type_id,
 				"kind": e.kind,
 				"owner": e.owner,
@@ -952,6 +952,18 @@ func _unit_px(e: SimEntity) -> Vector2:
 	var x = lerpf(float(e.prev_x), float(e.x), t)
 	var y = lerpf(float(e.prev_y), float(e.y), t)
 	return Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX)
+
+
+## Living units are drawn 10 px below the sim point so the feet sit on the tile.
+## A corpse has to start on that same point, or the body jumps when death begins.
+## Buildings and projectiles do not use the nudge.
+func _tracked_pos(e: SimEntity) -> Vector2:
+	if e.kind == SimEntity.Kind.BUILDING:
+		return Vector2((e.tile_x + e.fw) * SimConst.TILE_PX, (e.tile_y + e.fh) * SimConst.TILE_PX)
+	var at = _unit_px(e)
+	if e.kind == SimEntity.Kind.UNIT:
+		at.y += 10.0
+	return at
 
 
 func _tile_center(tx: int, ty: int) -> Vector2:

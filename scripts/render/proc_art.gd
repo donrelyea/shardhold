@@ -39,9 +39,10 @@ func paint_ui(spec: Dictionary) -> Image:
 
 
 func _paint_anim(spec: Dictionary, anim: String, kind: String) -> Dictionary:
-	var fw = int(spec["frame_size"][0])
-	var fh = int(spec["frame_size"][1])
 	var info: Dictionary = spec["animations"][anim]
+	var size = info.get("frame_size", spec["frame_size"])
+	var fw = int(size[0])
+	var fh = int(size[1])
 	var frames = int(info["frames"])
 	var dirs: Array = spec.get("directions", ["s"])
 	var rows = dirs.size()

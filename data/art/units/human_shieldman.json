@@ -48,6 +48,14 @@
     "death": {
       "frames": 5,
       "fps": 8,
+      "frame_size": [
+        72,
+        64
+      ],
+      "pivot": [
+        36,
+        44
+      ],
       "file": "res://art/sheets/units/human_shieldman_death.png",
       "mask": "res://art/sheets/units/human_shieldman_death_mask.png"
     }
