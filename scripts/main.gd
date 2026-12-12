@@ -58,6 +58,7 @@ func _ready() -> void:
 	session.showcase_shots = args.has("--showcase-shots")
 	session.lan_ui_shots = args.has("--lan-ui-shots")
 	session.ranged_shots = args.has("--ranged-shots")
+	session.gather_shots = args.has("--gather-shots")
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])

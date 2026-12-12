@@ -727,20 +727,7 @@ func _draw_unit(e: SimEntity, selected: bool) -> void:
 			aim_y = tgt.y - e.y
 	var dir_name = sprites.direction_name(aim_x, aim_y, str(_facing.get(e.id, "s")))
 	_facing[e.id] = dir_name
-	var anim = "idle"
-	if e.order == SimEntity.Order.ATTACK:
-		anim = "attack"
-	elif e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN or e.order == SimEntity.Order.BUILD:
-		if e.x != e.prev_x or e.y != e.prev_y:
-			anim = "walk"
-	if e.cargo > 0 and e.role == "worker" and anim != "death":
-		var carry = "carry_gold"
-		if e.cargo_type == SimConst.RES_TIMBER:
-			carry = "carry_timber"
-		elif e.cargo_type == SimConst.RES_STONE:
-			carry = "carry_stone"
-		if spec.get("animations", {}).has(carry):
-			anim = carry
+	var anim = _unit_anim(e, spec)
 	var fps = maxi(1, sprites.anim_fps(spec, anim))
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
 	if anim == "attack" and e.attack_range > 2000:
@@ -774,6 +761,42 @@ func _ranged_release_frame(spec: Dictionary, e: SimEntity, anim: String) -> int:
 	if slot >= count:
 		slot = count - 1
 	return (release + slot) % count
+
+
+func _unit_anim(e: SimEntity, spec: Dictionary) -> String:
+	var moving = e.x != e.prev_x or e.y != e.prev_y
+	var anim = "idle"
+	if e.order == SimEntity.Order.ATTACK:
+		anim = "attack"
+	elif moving and (e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN or e.order == SimEntity.Order.BUILD):
+		anim = "walk"
+	if e.cargo > 0 and e.role == "worker" and anim != "death":
+		var carry = "carry_gold"
+		if e.cargo_type == SimConst.RES_TIMBER:
+			carry = "carry_timber"
+		elif e.cargo_type == SimConst.RES_STONE:
+			carry = "carry_stone"
+		if spec.get("animations", {}).has(carry):
+			anim = carry
+	elif anim == "idle" and _gathering_in_place(e) and spec.get("animations", {}).has("work"):
+		anim = "work"
+	return anim
+
+
+## A worker chopping, mining, or quarrying stands still on a gather order.
+## Units with no work sheet keep idle. Cargo still uses the carry sheets.
+func _gathering_in_place(e: SimEntity) -> bool:
+	if e.role != "worker" or e.order != SimEntity.Order.GATHER:
+		return false
+	if e.x != e.prev_x or e.y != e.prev_y:
+		return false
+	var node = sim.entity_by_id(e.target_id)
+	if node == null or not node.alive or node.kind != SimEntity.Kind.RESOURCE or node.resource_left <= 0:
+		return false
+	var kind = node.resource_type
+	if kind != SimConst.RES_GOLD and kind != SimConst.RES_TIMBER and kind != SimConst.RES_STONE:
+		return false
+	return sim._adjacent_to_entity(e, node)
 
 
 func _draw_projectile(e: SimEntity) -> void:

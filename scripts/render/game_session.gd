@@ -88,6 +88,7 @@ var terrain_shots: bool = false
 var showcase_shots: bool = false
 var lan_ui_shots: bool = false
 var ranged_shots: bool = false
+var gather_shots: bool = false
 var hide_chrome: bool = false
 var _join_sig: String = "\t"
 
@@ -116,6 +117,8 @@ func _ready() -> void:
 		_capture_lan_ui()
 	elif ranged_shots:
 		_capture_ranged_shots()
+	elif gather_shots:
+		_capture_gather_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1970,6 +1973,83 @@ func _capture_phase4d() -> void:
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
 	get_tree().quit(0)
+
+
+func _capture_gather_shots() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 2:
+		sim.step()
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	var gold = _nearest_resource(SimConst.RES_GOLD, Vector2i(16, 40))
+	var tree = _nearest_resource(SimConst.RES_TIMBER, Vector2i(gold.tile_x, gold.tile_y)) if gold != null else null
+	if gold == null or tree == null:
+		get_tree().quit(1)
+		return
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.UNIT:
+			e.hp = 0
+			e.alive = false
+	sim._remove_dead()
+	_park_workers(0, "human_peasant", gold, 3)
+	_park_workers(1, "orc_drudge", tree, 3)
+	for _n in 8:
+		sim.step()
+	var mid_x = (gold.tile_x + tree.tile_x) * 0.5
+	var mid_y = (gold.tile_y + tree.tile_y) * 0.5
+	var span = maxi(absi(gold.tile_x - tree.tile_x), absi(gold.tile_y - tree.tile_y))
+	var zoom = 1.6 if span > 10 else 2.2
+	camera.zoom = Vector2(zoom, zoom)
+	center_camera(Vector2(mid_x * SimConst.TILE_PX, mid_y * SimConst.TILE_PX))
+	for i in 8:
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		_save_named("gather-work-%d" % i)
+		await get_tree().create_timer(0.1).timeout
+	get_tree().quit(0)
+
+
+func _nearest_resource(kind: int, around: Vector2i):
+	var best = null
+	var best_d = 1 << 30
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.RESOURCE or e.resource_type != kind:
+			continue
+		var d = absi(e.tile_x - around.x) + absi(e.tile_y - around.y)
+		if d < best_d:
+			best = e
+			best_d = d
+	return best
+
+
+func _park_workers(owner: int, type_id: String, node: SimEntity, count: int) -> void:
+	var spots: Array = []
+	for y in range(node.tile_y - 1, node.tile_y + node.fh + 1):
+		for x in range(node.tile_x - 1, node.tile_x + node.fw + 1):
+			var inside = x >= node.tile_x and x < node.tile_x + node.fw and y >= node.tile_y and y < node.tile_y + node.fh
+			if inside or not sim.is_walkable(x, y):
+				continue
+			spots.append(Vector2i(x, y))
+	var n = 0
+	for spot in spots:
+		if n >= count:
+			break
+		var u = sim.debug_spawn(owner, type_id, spot.x, spot.y)
+		if u == null:
+			continue
+		u.order = SimEntity.Order.GATHER
+		u.target_id = node.id
+		u.cargo = 0
+		n += 1
 
 
 func _capture_ranged_shots() -> void:
