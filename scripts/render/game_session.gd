@@ -92,6 +92,7 @@ var preview_lock: bool = false
 var preview_turn: int = 0
 var preview_sel: String = ""
 var forced_tip: String = ""
+var force_tree: bool = false
 var phase4d_shots: bool = false
 var art_shots: bool = false
 var review_shots: bool = false
@@ -1247,7 +1248,7 @@ func _single_building():
 
 func _say(text: String) -> void:
 	status_text = text
-	status_until = Time.get_ticks_msec() / 1000.0 + 3.0
+	status_until = Time.get_ticks_msec() / 1000.0 + 5.0
 
 
 func _prune_selection() -> void:
@@ -3341,13 +3342,20 @@ func _capture_build_ui() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	forced_tip = ""
-	_save_named("build-menu")
 	forced_tip = "human_mage_tower"
+	force_tree = false
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	_save_named("mage-tower-tooltip")
+	print("MENU HEIGHT ", hud._panel_h)
+	_save_named("build-menu")
+	force_tree = true
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("mage-tower-tree")
 	forced_tip = ""
+	force_tree = false
+	if hud != null:
+		hud._tree_id = ""
 	build_type = "human_mage_tower"
 	arming = "build"
 	_order_build(get_viewport().get_visible_rect().size * 0.5)

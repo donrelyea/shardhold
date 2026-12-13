@@ -2895,6 +2895,83 @@ func requirement_card(player: int, data) -> String:
 	return "\n".join(lines)
 
 
+## One line for the HUD row. Missing steps come first, then the building itself.
+func requirement_line(player: int, data) -> String:
+	var steps: PackedStringArray = PackedStringArray()
+	for req in data.requires:
+		if not _has_role(player, str(req)):
+			steps.append(_need_phrase(player, str(req)))
+	if data.requires_any.size() > 0:
+		var any_met = false
+		var opts: PackedStringArray = PackedStringArray()
+		for req2 in data.requires_any:
+			if _has_role(player, str(req2)):
+				any_met = true
+			var b2 = _role_building(player, str(req2))
+			opts.append(b2.display_name if b2 != null else str(req2).replace("_", " "))
+		if not any_met:
+			steps.append("one of %s (build with a worker)" % ", ".join(opts))
+	if data.tier > player_tier(player) and data.role != "town_hall" and data.upgrade_of == "":
+		steps.append("hall tier %d (select Town Hall > Upgrade)" % data.tier)
+	var gap = resource_gap(player, data.gold, data.timber, data.stone)
+	if steps.is_empty():
+		var cost = "%d gold" % data.gold
+		if data.timber > 0:
+			cost += ", %d lumber" % timber_price(player, data.timber)
+		if data.stone > 0:
+			cost += ", %d stone" % data.stone
+		var line = "%s: %s" % [data.display_name, cost]
+		var unlocks = _unlock_text(player, data)
+		if unlocks != "":
+			line += ". Unlocks: " + unlocks
+		if gap != "":
+			line += ". " + gap
+		return line
+	var chain = "%s needs: %s > then %s" % [data.display_name, " > ".join(steps), data.display_name]
+	if gap != "":
+		chain += ". " + gap
+	return chain
+
+
+func _need_phrase(player: int, role: String) -> String:
+	var data = _role_building(player, role)
+	var name = data.display_name if data != null else role.replace("_", " ")
+	var how = "build with a worker"
+	if data != null and data.upgrade_of != "":
+		var from = _role_building(player, data.upgrade_of)
+		var from_name = from.display_name if from != null else data.upgrade_of.replace("_", " ")
+		how = "select %s > Upgrade" % from_name
+	var nested: PackedStringArray = PackedStringArray()
+	if data != null:
+		for req in data.requires:
+			if not _has_role(player, str(req)):
+				var child = _role_building(player, str(req))
+				nested.append(child.display_name if child != null else str(req).replace("_", " "))
+	var phrase = "%s (%s" % [name, how]
+	if not nested.is_empty():
+		phrase += "; %s needs %s" % [name, ", ".join(nested)]
+	return phrase + ")"
+
+
+func train_line(building_id: int, unit_id: String) -> String:
+	var u = lib.unit(unit_id)
+	if u == null:
+		return "Unknown unit."
+	var b = entity_by_id(building_id)
+	var owner = b.owner if b != null else 0
+	var reason = train_block_reason(building_id, unit_id)
+	var cost = "%d gold" % gold_price(owner, unit_id)
+	if u.timber > 0:
+		cost += ", %d lumber" % timber_price(owner, u.timber)
+	if reason == "":
+		return "Train %s: %s" % [u.display_name, cost]
+	if reason == "Need more farms.":
+		return "Train %s needs: food (build a Farm). %s" % [u.display_name, cost]
+	if u.tier > player_tier(owner):
+		return "Train %s needs: hall tier %d (select Town Hall > Upgrade). %s" % [u.display_name, u.tier, cost]
+	return "Train %s: %s. %s" % [u.display_name, reason, cost]
+
+
 func train_card(building_id: int, unit_id: String) -> String:
 	var u = lib.unit(unit_id)
 	if u == null:
