@@ -5,16 +5,16 @@
   "role": "farm",
   "faction": "human",
   "footprint": [
-    2,
-    2
+    3,
+    3
   ],
   "frame_size": [
-    80,
-    92
+    256,
+    320
   ],
   "pivot": [
-    40,
-    86
+    128,
+    308
   ],
   "directions": [
     "s"
@@ -42,5 +42,6 @@
       "file": "res://art/sheets/buildings/human_farm_damaged.png",
       "mask": "res://art/sheets/buildings/human_farm_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5
 }

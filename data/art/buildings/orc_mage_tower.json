@@ -9,12 +9,12 @@
     2
   ],
   "frame_size": [
-    80,
-    92
+    160,
+    272
   ],
   "pivot": [
-    40,
-    86
+    80,
+    260
   ],
   "directions": [
     "s"
@@ -42,5 +42,46 @@
       "file": "res://art/sheets/buildings/orc_mage_tower_damaged.png",
       "mask": "res://art/sheets/buildings/orc_mage_tower_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5,
+  "fx": [
+    {
+      "id": "flame",
+      "blend": "mix",
+      "frames": 6,
+      "fps": 10,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "file": "res://art/sheets/buildings/fx/orc_mage_tower_flame.png",
+      "frame_size": [
+        160,
+        272
+      ]
+    },
+    {
+      "id": "glow",
+      "blend": "add",
+      "frames": 6,
+      "fps": 10,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "file": "res://art/sheets/buildings/fx/orc_mage_tower_glow.png",
+      "frame_size": [
+        160,
+        272
+      ]
+    }
+  ]
 }

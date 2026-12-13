@@ -5,6 +5,17 @@ extends Node
 
 const STEP := 1.0 / 20.0
 const MAP := "res://data/map_skirmish.json"
+## Item ids are the faction. Both the player list and the opponent list use
+## these ids, so a row labeled Orcs is always "orc". Index 0 is human.
+const FACTION_IDS := ["human", "orc", "elf", "dwarf", "goblin"]
+const FACTION_LABELS := [
+	"Humans (Vellmark Kingdoms)",
+	"Orcs (Gorrak Clans)",
+	"Elves (The Sylvaran Courts)",
+	"Dwarves (The Durnhold Deepfolk)",
+	"Goblins (The Snagtooth Warband)",
+]
+const FACTION_SHORT := ["Humans", "Orcs", "Elves", "Dwarves", "Goblins"]
 const TEAM_COLORS := [
 	[64, 118, 196],
 	[176, 48, 42],
@@ -89,8 +100,10 @@ var showcase_shots: bool = false
 var lan_ui_shots: bool = false
 var ranged_shots: bool = false
 var gather_shots: bool = false
+var painted_bases: bool = false
 var hide_chrome: bool = false
 var _join_sig: String = "\t"
+var _fullscreen_at: int = -1000
 
 
 func _ready() -> void:
@@ -98,6 +111,7 @@ func _ready() -> void:
 		groups.append([])
 		group_at.append(0)
 	scenario = ScenarioDriver.new()
+	_install_app_menu()
 	_build_view()
 	if replay_path != "":
 		_start_replay(replay_path)
@@ -119,6 +133,8 @@ func _ready() -> void:
 		_capture_ranged_shots()
 	elif gather_shots:
 		_capture_gather_shots()
+	elif painted_bases:
+		_capture_painted_bases()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -381,6 +397,76 @@ func _capture(tick: int, finish: bool) -> void:
 			note.store_string("tick=%d\nhash=%s\n" % [sim.tick, StateHash.hex(sim.last_hash)])
 			note.close()
 		get_tree().quit(0)
+
+
+func _install_app_menu() -> void:
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_GLOBAL_MENU):
+		return
+	if NativeMenu.has_system_menu(NativeMenu.APPLICATION_MENU_ID):
+		var app := NativeMenu.get_system_menu(NativeMenu.APPLICATION_MENU_ID)
+		if not _menu_has(app, "Quit"):
+			NativeMenu.add_separator(app)
+			NativeMenu.add_item(app, "Quit Shardhold", _quit_game, Callable(), "quit", KEY_MASK_META | KEY_Q)
+	if NativeMenu.has_system_menu(NativeMenu.WINDOW_MENU_ID):
+		var window := NativeMenu.get_system_menu(NativeMenu.WINDOW_MENU_ID)
+		if not _menu_has(window, "Minimize"):
+			NativeMenu.add_item(window, "Close", _quit_game, Callable(), "close", KEY_MASK_META | KEY_W)
+			NativeMenu.add_item(window, "Minimize", _minimize_window, Callable(), "min", KEY_MASK_META | KEY_M)
+			NativeMenu.add_item(window, "Toggle Full Screen", _toggle_fullscreen, Callable(), "full", KEY_MASK_META | KEY_F)
+			NativeMenu.add_item(window, "Full Screen", _toggle_fullscreen, Callable(), "full2", KEY_MASK_CTRL | KEY_MASK_META | KEY_F)
+
+
+func _menu_has(menu: RID, label: String) -> bool:
+	var count = NativeMenu.get_item_count(menu)
+	for i in count:
+		if NativeMenu.get_item_text(menu, i) == label:
+			return true
+	return false
+
+
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key := event as InputEventKey
+	if key.echo or not key.pressed:
+		return
+	var action = MacKeys.action_for(key.keycode, key.meta_pressed, key.ctrl_pressed, _window_is_fullscreen())
+	if action == MacKeys.Action.GAME:
+		return
+	if action == MacKeys.Action.QUIT or action == MacKeys.Action.CLOSE:
+		_quit_game()
+	elif action == MacKeys.Action.MINIMIZE:
+		_minimize_window()
+	elif action == MacKeys.Action.TOGGLE_FULLSCREEN:
+		_toggle_fullscreen()
+	elif action == MacKeys.Action.LEAVE_FULLSCREEN:
+		# Esc in full screen only changes the window mode. Pause and the menu stay as they are.
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	get_viewport().set_input_as_handled()
+
+
+func _window_is_fullscreen() -> bool:
+	var mode = DisplayServer.window_get_mode()
+	return mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+
+
+func _quit_game() -> void:
+	get_tree().quit()
+
+
+func _minimize_window() -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MINIMIZED)
+
+
+func _toggle_fullscreen() -> void:
+	var now = Time.get_ticks_msec()
+	if now - _fullscreen_at < 80:
+		return
+	_fullscreen_at = now
+	if _window_is_fullscreen():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _drain_input() -> void:
@@ -1141,20 +1227,13 @@ func _open_skirmish() -> void:
 	box.add_child(title)
 	box.add_child(_menu_label("Your kingdom"))
 	menu_race = OptionButton.new()
-	menu_race.add_item("Humans (Vellmark Kingdoms)", 0)
-	menu_race.add_item("Orcs (Gorrak Clans)", 1)
-	menu_race.add_item("Elves (The Sylvaran Courts)", 2)
-	menu_race.add_item("Dwarves (The Durnhold Deepfolk)", 3)
-	menu_race.add_item("Goblins (The Snagtooth Warband)", 4)
+	_fill_factions(menu_race, false)
 	menu_race.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_race)
 	box.add_child(_menu_label("Opponent"))
 	menu_enemy = OptionButton.new()
-	menu_enemy.add_item("Orcs (Gorrak Clans)", 0)
-	menu_enemy.add_item("Humans (Vellmark Kingdoms)", 1)
-	menu_enemy.add_item("Elves (The Sylvaran Courts)", 2)
-	menu_enemy.add_item("Dwarves (The Durnhold Deepfolk)", 3)
-	menu_enemy.add_item("Goblins (The Snagtooth Warband)", 4)
+	_fill_factions(menu_enemy, false)
+	menu_enemy.select(1)
 	menu_enemy.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_enemy)
 	box.add_child(_menu_label("Map"))
@@ -1251,13 +1330,15 @@ func _menu_button(box: VBoxContainer, text: String, callback: Callable) -> Butto
 
 func _faction_button() -> OptionButton:
 	var pick = OptionButton.new()
-	pick.add_item("Humans", 0)
-	pick.add_item("Orcs", 1)
-	pick.add_item("Elves", 2)
-	pick.add_item("Dwarves", 3)
-	pick.add_item("Goblins", 4)
+	_fill_factions(pick, true)
 	pick.focus_mode = Control.FOCUS_NONE
 	return pick
+
+
+func _fill_factions(button: OptionButton, short_names: bool) -> void:
+	var labels = FACTION_SHORT if short_names else FACTION_LABELS
+	for i in FACTION_IDS.size():
+		button.add_item(labels[i], i)
 
 
 func _color_button() -> OptionButton:
@@ -1369,7 +1450,7 @@ func _confirm_host() -> void:
 	if not lan.host_lobby(who, label, path, parsed, players):
 		_say(lan.status)
 		return
-	lan.pick_faction = _faction_choice(menu_race.selected if menu_race != null else 0)
+	lan.pick_faction = _faction_choice(menu_race.get_selected_id() if menu_race != null else 0)
 	lan.set_pick(lan.pick_faction, 0, true)
 	_show_lobby()
 
@@ -1659,7 +1740,7 @@ func _show_lobby() -> void:
 	var push = func():
 		if lan == null:
 			return
-		lan.set_pick(_faction_choice(menu_race.selected), colors.selected, ready.button_pressed)
+		lan.set_pick(_faction_choice(menu_race.get_selected_id()), colors.selected, ready.button_pressed)
 	menu_race.item_selected.connect(func(_i): push.call())
 	colors.item_selected.connect(func(_i): push.call())
 	ready.toggled.connect(func(_v): push.call())
@@ -1771,21 +1852,19 @@ func _entity_at(tile: Vector2i):
 	return null
 
 
+static func faction_id_for_item(item_id: int) -> String:
+	if item_id < 0 or item_id >= FACTION_IDS.size():
+		return "human"
+	return FACTION_IDS[item_id]
+
+
 func _faction_choice(which: int) -> String:
-	if which == 1:
-		return "orc"
-	if which == 2:
-		return "elf"
-	if which == 3:
-		return "dwarf"
-	if which == 4:
-		return "goblin"
-	return "human"
+	return faction_id_for_item(which)
 
 
 func _begin_from_menu() -> void:
-	p1_faction = _faction_choice(menu_race.selected)
-	p2_faction = _faction_choice(menu_enemy.selected)
+	p1_faction = _faction_choice(menu_race.get_selected_id())
+	p2_faction = _faction_choice(menu_enemy.get_selected_id())
 	match_map = "res://data/map_crossroads.json" if menu_map.selected == 1 else "res://data/map_skirmish.json"
 	ai_profile = "easy" if menu_diff.selected == 1 else "very_easy"
 	sandbox_mode = menu_sandbox.button_pressed
@@ -2297,6 +2376,169 @@ func _place_lineup(origin: Vector2i) -> void:
 	sim.debug_spawn(1, "orc_axe_thrower", x + 8, y + 15)
 	for _i in 2:
 		sim.step()
+
+
+func _base_slots() -> Array:
+	return [
+		["watchtower", 0, 0],
+		["arrow_tower", 2, 0],
+		["bombard_tower", 4, 0],
+		["arcane_tower", 6, 0],
+		["town_hall", 0, 3],
+		["keep", 6, 3],
+		["citadel", 12, 3],
+		["barracks", 0, 9],
+		["archery", 5, 9],
+		["stable", 10, 9],
+		["mage_tower", 15, 8],
+		["farm", 0, 14],
+		["lumber_mill", 5, 14],
+		["blacksmith", 10, 14],
+		["temple", 15, 14],
+		["market", 0, 19],
+		["storehouse", 5, 19],
+		["siege", 10, 19],
+		["elite_hall", 15, 19],
+	]
+
+
+func _spawn_building_at(player: int, building_id: String, tx: int, ty: int):
+	if tx < 2 or ty < 2 or not sim.can_place(player, building_id, tx, ty):
+		return null
+	return sim.debug_spawn_building(player, building_id, tx, ty)
+
+
+func _spiral_building(player: int, building_id: String, origin: Vector2i, radius: int):
+	var built = _spawn_building_at(player, building_id, origin.x, origin.y)
+	if built != null:
+		return built
+	for r in range(1, radius + 1):
+		for y in range(origin.y - r, origin.y + r + 1):
+			for x in range(origin.x - r, origin.x + r + 1):
+				if absi(x - origin.x) != r and absi(y - origin.y) != r:
+					continue
+				built = _spawn_building_at(player, building_id, x, y)
+				if built != null:
+					return built
+	return null
+
+
+func _focus_buildings(buildings: Array) -> Vector2:
+	var min_x = 999
+	var min_y = 999
+	var max_x = 0
+	var max_y = 0
+	for e in buildings:
+		min_x = mini(min_x, e.tile_x)
+		min_y = mini(min_y, e.tile_y)
+		max_x = maxi(max_x, e.tile_x + e.fw)
+		max_y = maxi(max_y, e.tile_y + e.fh)
+	# Roofs and spires stand above the footprint, so bias the frame north.
+	var cx = (float(min_x + max_x) * 0.5) * SimConst.TILE_PX
+	var cy = (float(min_y + max_y) * 0.5) * SimConst.TILE_PX - 48.0
+	return Vector2(cx, cy)
+
+
+func _plant_base(player: int, faction_id: String, prefer: Vector2i) -> Vector2:
+	var faction = sim.lib.faction(faction_id)
+	if faction == null:
+		return Vector2.ZERO
+	var placed: Array = []
+	var mage = null
+	for row in _base_slots():
+		var role = str(row[0])
+		var bid = str(faction.buildings_by_role.get(role, ""))
+		var origin = Vector2i(prefer.x + int(row[1]), prefer.y + int(row[2]))
+		var built = _spiral_building(player, bid, origin, 10)
+		if built == null:
+			push_error("No tile for " + bid)
+			continue
+		placed.append(built)
+		if role == "mage_tower":
+			mage = built
+		print("PLACED ", bid, " ", built.tile_x, ",", built.tile_y, " ", built.fw, "x", built.fh)
+	var soldier = "human_shieldman" if faction_id == "human" else "orc_ravager"
+	if mage != null:
+		var ahead = _spiral_unit(player, soldier, mage.tile_x + mage.fw / 2, mage.tile_y + mage.fh)
+		var behind = _spiral_unit(player, soldier, mage.tile_x + mage.fw / 2, mage.tile_y - 1)
+		if ahead != null:
+			ahead.auto_acquire = false
+		if behind != null:
+			behind.auto_acquire = false
+	if placed.is_empty():
+		push_error("No open ground for the " + faction_id + " base")
+		return Vector2.ZERO
+	return _focus_buildings(placed)
+
+
+func _spiral_unit(player: int, type_id: String, tx: int, ty: int):
+	for r in range(0, 4):
+		for y in range(ty - r, ty + r + 1):
+			for x in range(tx - r, tx + r + 1):
+				if r > 0 and absi(x - tx) != r and absi(y - ty) != r:
+					continue
+				if not sim.is_walkable(x, y):
+					continue
+				var unit = sim.debug_spawn(player, type_id, x, y)
+				if unit != null:
+					return unit
+	return null
+
+
+func _capture_painted_bases() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	sim.step()
+	paused = true
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	# East meadow holds one organized base. The other faction takes the north-west grass.
+	var human_at = _plant_base(0, "human", Vector2i(41, 28))
+	var orc_at = _plant_base(1, "orc", Vector2i(10, 8))
+	var vp = get_viewport().get_visible_rect().size
+	get_viewport().warp_mouse(vp * 0.5)
+	camera.zoom = Vector2(0.78, 0.78)
+	center_camera(human_at)
+	await get_tree().process_frame
+	center_camera(human_at)
+	await get_tree().create_timer(0.45).timeout
+	await RenderingServer.frame_post_draw
+	_save_named("human-base")
+	center_camera(orc_at)
+	await get_tree().process_frame
+	center_camera(orc_at)
+	await get_tree().create_timer(0.35).timeout
+	await RenderingServer.frame_post_draw
+	_save_named("orc-base")
+	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-pan")
+	var hold = 14
+	var travel = 36
+	var frames = hold + travel + hold
+	for i in frames:
+		var t = 0.0
+		if i >= hold and i < hold + travel:
+			var u = float(i - hold) / float(travel - 1)
+			t = u * u * (3.0 - 2.0 * u)
+		elif i >= hold + travel:
+			t = 1.0
+		var at = human_at.lerp(orc_at, t)
+		get_viewport().warp_mouse(vp * 0.5)
+		center_camera(at)
+		await get_tree().create_timer(1.0 / 12.0).timeout
+		center_camera(at)
+		await RenderingServer.frame_post_draw
+		var img = get_viewport().get_texture().get_image()
+		img.save_png("/tmp/shardhold-pan/%04d.png" % i)
+	print("PAN frames ", frames)
+	get_tree().quit(0)
 
 
 func _capture_review_shots() -> void:

@@ -15,6 +15,7 @@ var organic: Dictionary = {}
 var ui: Dictionary = {}
 var _sheets: Dictionary = {}
 var _tinted: Dictionary = {}
+var _fx_tex: Dictionary = {}
 var _terrain_tex: Texture2D
 var _organic_tex: Texture2D
 var _ui_tex: Texture2D
@@ -107,6 +108,53 @@ func pivot_of(spec: Dictionary, anim: String = "") -> Vector2:
 func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
 	var s = _anim_metric(spec, anim, "frame_size", spec.get("frame_size", [32, 32]))
 	return Vector2(float(s[0]), float(s[1]))
+
+
+## 1.0 draws the sheet at its pixel size. Painted 2x buildings use 0.5 so the
+## same PNGs work when the engine is still on a 32 px tile. The pivot stays in
+## source pixels; the view multiplies it by this scale.
+func render_scale_of(spec: Dictionary) -> float:
+	if spec.is_empty():
+		return 1.0
+	var s = float(spec.get("render_scale", 1.0))
+	if s <= 0.0:
+		return 1.0
+	return s
+
+
+func fx_frame(layer: Dictionary, time_sec: float) -> int:
+	var fps = maxi(1, int(layer.get("fps", 10)))
+	var step = int(time_sec * float(fps))
+	if step < 0:
+		step = 0
+	var order: Array = layer.get("order", [])
+	if not order.is_empty():
+		return int(order[posmod(step, order.size())])
+	var frames = maxi(1, int(layer.get("frames", 1)))
+	return step % frames
+
+
+func fx_region(layer: Dictionary, frame: int) -> Rect2:
+	var size = layer.get("frame_size", [32, 32])
+	var fw = int(size[0])
+	var fh = int(size[1])
+	var frames = maxi(1, int(layer.get("frames", 1)))
+	var f = posmod(frame, frames)
+	return Rect2(f * fw, 0, fw, fh)
+
+
+func fx_texture(layer: Dictionary) -> Texture2D:
+	var path = str(layer.get("file", ""))
+	if path == "":
+		return null
+	if _fx_tex.has(path):
+		return _fx_tex[path]
+	var img = _load_png(path)
+	if img == null:
+		return null
+	var tex = ImageTexture.create_from_image(img)
+	_fx_tex[path] = tex
+	return tex
 
 
 func _anim_metric(spec: Dictionary, anim: String, key: String, fallback):

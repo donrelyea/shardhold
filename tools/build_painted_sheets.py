@@ -12,8 +12,12 @@ What it writes:
   in the empty space and along the bottom: outer-corner shores, boulder
   overlays, the gold mine and quarry, and five wider tree sprites.
 - Building idle / construct / damaged sheets (and red-channel masks) for
-  the eight painted Human and Orc buildings. Construct keeps the bottom of
-  the idle sprite; damaged is a darkened copy, with a few embers on frame 2.
+  every Human and Orc building listed in art/approved/buildings_2x.json.
+  Walls, palisades, and gates are not in that pack. Construct keeps the
+  bottom of the idle sprite (no painted construct frames exist yet);
+  damaged is a darkened copy, with a few embers on frame 2.
+- Fire, smoke, and glow strips for the lit buildings. Overlay strips in
+  the pack are the flattened alternative and are not copied into the sheets.
 - Unit sheets for the six painted unit types. Each direction and frame is
   the south-facing still. Workers also get carry_gold / carry_timber /
   carry_stone sheets from the carry stills.
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 
 from PIL import Image
@@ -36,6 +41,8 @@ ROOT = Path(__file__).resolve().parents[1]
 APPROVED = ROOT / "art" / "approved"
 SHEETS = ROOT / "art" / "sheets"
 TERRAIN_JSON = ROOT / "data" / "art" / "terrain.json"
+PACK_JSON = APPROVED / "buildings_2x.json"
+BUILDING_ART = ROOT / "data" / "art" / "buildings"
 
 DIRS = 8
 # Wider than a tile so neighboring crowns overlap. Taller than a tile so a
@@ -234,30 +241,105 @@ def mask_hstack(frames: list[Image.Image]) -> Image.Image:
     return hstack(frames)
 
 
-def build_buildings() -> None:
+def _save_building(name: str, src: Image.Image, faction: str) -> int:
     out_dir = SHEETS / "buildings"
     out_dir.mkdir(parents=True, exist_ok=True)
-    for name in BUILDINGS:
-        src = Image.open(APPROVED / "buildings" / f"{name}.png").convert("RGBA")
+    idle_mask = make_mask(src, faction)
+    src.save(out_dir / f"{name}_idle.png")
+    idle_mask.save(out_dir / f"{name}_idle_mask.png")
+    # No painted construct frames. Reveal the idle sprite from the ground up,
+    # the same three steps the first eight buildings already used.
+    parts = [
+        crop_bottom(src, 0.38, 0.86),
+        crop_bottom(src, 0.70, 0.94),
+        src,
+    ]
+    hstack(parts).save(out_dir / f"{name}_construct.png")
+    mask_hstack([make_mask(p, faction) for p in parts]).save(out_dir / f"{name}_construct_mask.png")
+    scorched = scorch(src, (0.78, 0.68, 0.58), False)
+    burning = scorch(src, (0.66, 0.54, 0.46), True)
+    hstack([scorched, burning]).save(out_dir / f"{name}_damaged.png")
+    mask_hstack([make_mask(scorched, faction), make_mask(burning, faction)]).save(
+        out_dir / f"{name}_damaged_mask.png"
+    )
+    return sum(1 for p in idle_mask.getdata() if p[0] > 0)
+
+
+def _fx_layers(entry: dict) -> list:
+    fx = entry.get("fx")
+    if not fx:
+        return []
+    anim = fx.get("animation") or {}
+    order = list(anim.get("order") or [])
+    fps = int(anim.get("fps") or 10)
+    folder = APPROVED / fx["folder"]
+    out = []
+    # Flame and smoke are normal blends. Glow is additive. The pack's
+    # overlay is a flattened stand-in and is not shipped as its own layer.
+    for layer_name in ("flame", "smoke", "glow"):
+        info = (fx.get("layers") or {}).get(layer_name)
+        if not info:
+            continue
+        blend = str(info.get("blend") or "mix")
+        if layer_name == "glow" and blend != "add":
+            raise SystemExit(f"{entry['id']} glow blend is {blend}, expected add")
+        if layer_name != "glow" and blend != "mix":
+            raise SystemExit(f"{entry['id']} {layer_name} blend is {blend}, expected mix")
+        frames = []
+        for rel in info["files"]:
+            frame = Image.open(folder / rel).convert("RGBA")
+            if list(frame.size) != list(entry["canvas"]):
+                raise SystemExit(f"{entry['id']} {rel} is {frame.size}, canvas is {entry['canvas']}")
+            frames.append(frame)
+        if len(frames) != int(info["frames"]):
+            raise SystemExit(f"{entry['id']} {layer_name} frame count")
+        dest_dir = SHEETS / "buildings" / "fx"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        hstack(frames).save(dest_dir / f"{entry['id']}_{layer_name}.png")
+        out.append({
+            "id": layer_name,
+            "blend": blend,
+            "frames": int(info["frames"]),
+            "fps": fps,
+            "order": order,
+            "file": f"res://art/sheets/buildings/fx/{entry['id']}_{layer_name}.png",
+            "frame_size": list(entry["canvas"]),
+        })
+    return out
+
+
+def _patch_building_manifest(entry: dict, layers: list) -> None:
+    path = BUILDING_ART / f"{entry['id']}.json"
+    data = json.loads(path.read_text())
+    data["footprint"] = list(entry["footprint"])
+    data["frame_size"] = list(entry["canvas"])
+    data["pivot"] = list(entry["pivot"])
+    # Source pixels stay at 2x. The view scales the draw by this factor.
+    data["render_scale"] = 0.5
+    if layers:
+        data["fx"] = layers
+    elif "fx" in data:
+        del data["fx"]
+    path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def build_buildings() -> None:
+    if PACK_JSON.exists():
+        pack = json.loads(PACK_JSON.read_text())
+        entries = pack["buildings"]
+    else:
+        entries = [{"id": name, "file": f"buildings/{name}.png", "canvas": None, "footprint": None, "pivot": None, "fx": None} for name in BUILDINGS]
+    for entry in entries:
+        name = entry["id"]
+        src = Image.open(APPROVED / entry["file"]).convert("RGBA")
+        if entry.get("canvas") and list(src.size) != list(entry["canvas"]):
+            raise SystemExit(f"{name} is {src.size}, manifest canvas is {entry['canvas']}")
         faction = "orc" if name.startswith("orc_") else "human"
-        idle_mask = make_mask(src, faction)
-        src.save(out_dir / f"{name}_idle.png")
-        idle_mask.save(out_dir / f"{name}_idle_mask.png")
-        parts = [
-            crop_bottom(src, 0.38, 0.86),
-            crop_bottom(src, 0.70, 0.94),
-            src,
-        ]
-        hstack(parts).save(out_dir / f"{name}_construct.png")
-        mask_hstack([make_mask(p, faction) for p in parts]).save(out_dir / f"{name}_construct_mask.png")
-        scorched = scorch(src, (0.78, 0.68, 0.58), False)
-        burning = scorch(src, (0.66, 0.54, 0.46), True)
-        hstack([scorched, burning]).save(out_dir / f"{name}_damaged.png")
-        mask_hstack([make_mask(scorched, faction), make_mask(burning, faction)]).save(
-            out_dir / f"{name}_damaged_mask.png"
-        )
-        covered = sum(1 for p in idle_mask.getdata() if p[0] > 0)
-        print(f"building {name} {src.size} mask_px={covered}")
+        covered = _save_building(name, src, faction)
+        layers = _fx_layers(entry) if entry.get("canvas") else []
+        if entry.get("canvas"):
+            _patch_building_manifest(entry, layers)
+        print(f"building {name} {src.size} mask_px={covered} fx={','.join(layer['id'] for layer in layers) or '-'}")
 
 
 def build_units() -> None:
@@ -448,9 +530,14 @@ def _patch_terrain_json() -> None:
 
 
 def main() -> None:
-    build_terrain()
-    build_buildings()
-    build_units()
+    # Optional names limit the pass: `buildings`, `terrain`, `units`.
+    only = [arg for arg in sys.argv[1:] if not arg.startswith("-")]
+    if not only or "terrain" in only:
+        build_terrain()
+    if not only or "buildings" in only:
+        build_buildings()
+    if not only or "units" in only:
+        build_units()
 
 
 if __name__ == "__main__":

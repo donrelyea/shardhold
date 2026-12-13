@@ -9,12 +9,12 @@
     3
   ],
   "frame_size": [
-    112,
-    124
+    256,
+    320
   ],
   "pivot": [
-    56,
-    118
+    128,
+    308
   ],
   "directions": [
     "s"
@@ -42,5 +42,6 @@
       "file": "res://art/sheets/buildings/orc_storehouse_damaged.png",
       "mask": "res://art/sheets/buildings/orc_storehouse_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5
 }

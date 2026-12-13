@@ -46,6 +46,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var key = event as InputEventKey
 		if key.echo:
 			return
+		# Command shortcuts belong to the menu bar: Quit, Close, Minimize, Full Screen, Hide.
+		# Leaving them unhandled lets macOS and the native menu do the usual thing, and
+		# keeps Cmd+W from panning the camera.
+		if key.meta_pressed and (key.keycode == KEY_Q or key.keycode == KEY_W or key.keycode == KEY_M or key.keycode == KEY_F or key.keycode == KEY_H):
+			return
 		if key.pressed:
 			held[key.keycode] = true
 		else:
