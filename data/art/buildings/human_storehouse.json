@@ -43,5 +43,5 @@
       "mask": "res://art/sheets/buildings/human_storehouse_damaged_mask.png"
     }
   },
-  "render_scale": 0.5
+  "render_scale": 1.0
 }

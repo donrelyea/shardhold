@@ -314,8 +314,8 @@ def _patch_building_manifest(entry: dict, layers: list) -> None:
     data["footprint"] = list(entry["footprint"])
     data["frame_size"] = list(entry["canvas"])
     data["pivot"] = list(entry["pivot"])
-    # Source pixels stay at 2x. The view scales the draw by this factor.
-    data["render_scale"] = 0.5
+    # Source pixels are the 64 px visual tile. Draw them 1:1.
+    data["render_scale"] = 1.0
     if layers:
         data["fx"] = layers
     elif "fx" in data:
