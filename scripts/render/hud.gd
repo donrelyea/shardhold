@@ -18,6 +18,7 @@ var stone_label: Label
 var supply_label: Label
 var upkeep_label: Label
 var debug_label: Label
+var debug_panel: Panel
 var select_label: Label
 var info_label: Label
 var hint_label: Label
@@ -140,25 +141,24 @@ func _build() -> void:
 	_fit_command_panel()
 
 	var dbg = Panel.new()
+	debug_panel = dbg
 	dbg.anchor_left = 0.0
 	dbg.anchor_top = 0.0
 	dbg.anchor_right = 0.0
 	dbg.anchor_bottom = 0.0
 	dbg.offset_left = 8
 	dbg.offset_top = 50
-	dbg.offset_right = 196
-	dbg.offset_bottom = 128
 	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dbg)
 	debug_label = Label.new()
-	_fill(debug_label)
-	debug_label.offset_left = 4
-	debug_label.offset_top = 3
-	debug_label.offset_right = -4
-	debug_label.offset_bottom = -3
+	debug_label.position = Vector2(5, 4)
 	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	debug_label.clip_text = false
 	debug_label.add_theme_font_size_override("font_size", 11)
+	debug_label.add_theme_constant_override("line_spacing", 1)
 	dbg.add_child(debug_label)
+	_size_debug_panel()
 
 	banner = Label.new()
 	banner.anchor_left = 0.5
@@ -221,6 +221,7 @@ func sync(session) -> void:
 		sim.lib.upkeep_label(p.supply),
 		ping,
 	]
+	_fit_debug_height()
 	select_label.text = _selection_text(session)
 	status_label.text = _status_text(session)
 	_sync_buttons(session)
@@ -872,6 +873,23 @@ func command_band_height() -> float:
 	if _panel_h > 40.0:
 		return _panel_h
 	return 168.0
+
+
+func _size_debug_panel() -> void:
+	if debug_label == null or debug_panel == null:
+		return
+	# Width stays on the longest line the box can show, so a later upkeep band still fits.
+	debug_label.text = "Tithe (keep 40% gold)"
+	var wide = debug_label.get_minimum_size().x
+	debug_panel.offset_right = debug_panel.offset_left + wide + 10.0
+	_fit_debug_height()
+
+
+func _fit_debug_height() -> void:
+	if debug_label == null or debug_panel == null:
+		return
+	var tall = debug_label.get_minimum_size().y
+	debug_panel.offset_bottom = debug_panel.offset_top + tall + 8.0
 
 
 func _build_hotkey(role: String) -> String:
