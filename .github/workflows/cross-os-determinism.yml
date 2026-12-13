@@ -48,19 +48,24 @@ jobs:
                 "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_win64.exe.zip"
               ;;
           esac
-          unzip -q -o "$ROOT/godot.zip" -d "$ROOT"
+          tar -xf "$ROOT/godot.zip" -C "$ROOT"
+          set +o pipefail
           if [ "${RUNNER_OS}" = "Windows" ]; then
-            BIN="$(find "$ROOT" -type f -name '*console*.exe' | head -n 1)"
+            BIN="$(find "$ROOT" -type f -name '*console*.exe' | awk 'NR==1{print; exit}')"
             if [ -z "$BIN" ]; then
-              BIN="$(find "$ROOT" -type f -name 'Godot*.exe' | head -n 1)"
+              BIN="$(find "$ROOT" -type f -name 'Godot*.exe' | awk 'NR==1{print; exit}')"
             fi
           elif [ "${RUNNER_OS}" = "macOS" ]; then
             xattr -dr com.apple.quarantine "$ROOT/Godot.app" || true
             BIN="$ROOT/Godot.app/Contents/MacOS/Godot"
           else
-            BIN="$(find "$ROOT" -type f -name 'Godot*' ! -name '*.zip' | head -n 1)"
+            BIN="$(find "$ROOT" -type f -name 'Godot*' ! -name '*.zip' | awk 'NR==1{print; exit}')"
             chmod +x "$BIN"
           fi
+          set -o pipefail
+          echo "Godot binary: $BIN"
+          find "$ROOT" -type f | awk 'NR<=30{print}'
+          test -n "$BIN"
           echo "GODOT=$BIN" >> "$GITHUB_ENV"
           "$BIN" --version
 
@@ -84,6 +89,7 @@ jobs:
 
   compare:
     needs: sim
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
