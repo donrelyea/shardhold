@@ -35,6 +35,7 @@ var _org: Vector2 = Vector2.ZERO
 var detail_grass_tiles: int = 0
 var open_grass_tiles: int = 0
 var decal_placed: int = 0
+var decal_hosts: int = 0
 var decal_rejected: int = 0
 
 const TREE_EDGE := ["tree_round_0", "tree_round_1", "tree_round_2", "tree_round_3", "tree_round_4", "tree_small_0", "tree_small_1", "tree_big_0"]
@@ -262,6 +263,7 @@ func _pass_decals(img: Image) -> void:
 	# Render only. Seeded from the tile, so every client draws the same litter.
 	# Trees and buildings are painted after this and cover anything they overlap.
 	decal_placed = 0
+	decal_hosts = 0
 	decal_rejected = 0
 	var sheet = sprites.decal_image()
 	var catalog: Array = sprites.decal_list()
@@ -280,12 +282,17 @@ func _pass_decals(img: Image) -> void:
 			var pools = _decal_pools(catalog, tags)
 			var spec: Array = pools[0]
 			var open: Array = pools[1]
+			decal_hosts += 1
 			var dens = _lf_noise(x, y)
 			var jitter = float(_vis_hash(x + 3, y + 5) % 100) / 100.0
-			var n = int(maxf(0.0, dens - 0.22) * 8.0 + jitter * 0.8)
+			# Same noise and the same 0.22 floor, at about half the old
+			# slope, capped at 2. Clusters stay where the noise peaks.
+			# Forest edges still get one extra, so open steppe is the
+			# part that opens up.
+			var n = int(maxf(0.0, dens - 0.22) * 3.5 + jitter * 0.8)
 			if tags.has("near_forest") and _vis_hash(x + 11, y + 23) % 100 < 60:
 				n += 1
-			n = mini(n, 3)
+			n = mini(n, 2)
 			for k in n:
 				var h = _vis_hash(x * 31 + k * 7, y * 17 + k * 3)
 				var pool: Array = open

@@ -2975,38 +2975,26 @@ func _capture_ochre() -> void:
 		sim.step()
 	world._rebuild_terrain()
 	world.seen_rev = sim.terrain_rev
-	print("DETAIL %d/%d DECALS %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_rejected])
+	print("DETAIL %d/%d DECALS %d hosts %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_hosts, world.decal_rejected])
 	var feature = _ochre_center()
 	_plant_ochre_outpost(feature)
 	world._rebuild_terrain()
 	world.seen_rev = sim.terrain_rev
-	print("DETAIL %d/%d DECALS %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_rejected])
+	print("DETAIL %d/%d DECALS %d hosts %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_hosts, world.decal_rejected])
 	hide_chrome = true
 	if hud != null:
 		hud.visible = false
 	camera.zoom = Vector2.ONE
 	var center = _ochre_center()
 	print("OCHRE CENTER %s" % center)
-	# Open grass is bright. Nudge among frames that still hold the bridge
-	# and pick the one whose mean luma sits nearest the 140-150 grade.
-	var best_off = Vector2.ZERO
-	var best_gap = 1000.0
-	var best_luma = 0.0
-	for off in [Vector2(0, 0), Vector2(0, 2), Vector2(-1, 2), Vector2(1, 1), Vector2(0, 3), Vector2(-2, 1)]:
-		center_camera(Vector2((center.x + off.x) * SimConst.TILE_PX, (center.y + off.y) * SimConst.TILE_PX))
-		await get_tree().process_frame
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		var luma = _frame_luma()
-		var gap = absf(luma - 145.0)
-		print("OCHRE LUMA off %s = %.2f" % [off, luma])
-		if gap < best_gap:
-			best_gap = gap
-			best_off = off
-			best_luma = luma
-	center = center + best_off
-	print("OCHRE PICK %s luma %.2f" % [center, best_luma])
+	# Same camera as the first still: that search landed on (24, 34).
+	# Lock it so a thinner scatter does not slide the frame.
+	center = Vector2(24, 34)
 	center_camera(Vector2(center.x * SimConst.TILE_PX, center.y * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("OCHRE LUMA %.2f" % _frame_luma())
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("ochre-default-zoom")
