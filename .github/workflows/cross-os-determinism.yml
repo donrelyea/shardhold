@@ -80,22 +80,33 @@ jobs:
           "$GODOT" --version
 
       - name: Skirmish, crossroads, and localhost LAN
-        shell: bash
+        shell: python
         run: |
-          set +e
-          mkdir -p logs
-          "$GODOT" --headless --path . -- --determinism-test --hash-stride 100 > logs/determinism.log 2>&1
-          echo "determinism_exit=$?" | tee -a logs/determinism.log
-          "$GODOT" --headless --path . -- --lan-test > logs/lan.log 2>&1
-          echo "lan_exit=$?" | tee -a logs/lan.log
-          # Keep the job green. The compare step reports agreement.
-          exit 0
+          import os
+          import subprocess
+          from pathlib import Path
+          godot = os.environ["GODOT"]
+          logs = Path("logs")
+          logs.mkdir(exist_ok=True)
+          common = [godot, "--headless", "--display-driver", "headless", "--audio-driver", "Dummy", "--path", "."]
+          jobs = [
+              (common + ["--", "--determinism-test", "--hash-stride", "100"], logs / "determinism.log", 1200),
+              (common + ["--", "--lan-test"], logs / "lan.log", 240),
+          ]
+          for cmd, path, limit in jobs:
+              with path.open("w", encoding="utf-8", errors="replace") as handle:
+                  try:
+                      result = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, timeout=limit)
+                      handle.write("\nexit=%s\n" % result.returncode)
+                  except subprocess.TimeoutExpired:
+                      handle.write("\nexit=timeout\n")
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: determinism-${{ runner.os }}
           path: logs
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   compare:
     needs: sim

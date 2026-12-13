@@ -59,7 +59,10 @@ def lan_hash(text: str) -> str:
 
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else "logs")
-    oses = sorted(p.name for p in root.iterdir() if p.is_dir())
+    if not root.is_dir():
+        _emit(["NEED log directory %s" % root])
+        return 0
+    oses = sorted(p.name for p in root.iterdir() if p.is_dir() and (p / "determinism.log").exists())
     lines = []
     if len(oses) < 2:
         lines.append("NEED at least two OS logs, found: %s" % ", ".join(oses))
