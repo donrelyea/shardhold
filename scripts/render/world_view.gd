@@ -1357,7 +1357,10 @@ func _draw_building(e: SimEntity) -> void:
 	var size: Vector2 = placed["size"]
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
 	if _team_channel(spec) == "none":
-		_draw_team_flag(Vector2(top.x + size.x - 10.0, top.y + 2.0), _marker_color(e.owner))
+		var pole = _building_flag_pole(e)
+		var planted = _building_flag_spot(e, spec, anim, placed)
+		# Cloth sits just above the roof. The pole foot stays on the paint.
+		_draw_team_flag(planted - Vector2(0, pole * 0.42), _marker_color(e.owner), pole)
 	if e.complete:
 		_draw_fx_layers(e, spec, placed, "mix")
 
@@ -1874,8 +1877,60 @@ func _marker_color(owner: int) -> Color:
 	return palette[owner % palette.size()]
 
 
-func _draw_team_flag(at: Vector2, team: Color) -> void:
+## Where the pole is planted. A thin spire is not the roof: the first row
+## with a real run of paint is. The empty sky above that row shows the grass.
+func _building_flag_spot(e: SimEntity, spec: Dictionary, anim: String, placed: Dictionary) -> Vector2:
+	var top: Vector2 = placed["top"]
+	var foot: Vector2 = placed["foot"]
+	var roof = top.y + _frame_roof(spec, anim) * float(placed["scale"])
+	var left = float(e.tile_x) * float(SimConst.TILE_PX)
+	var span = float(maxi(e.fw, 1)) * float(SimConst.TILE_PX)
+	var x = clampf(foot.x + span * 0.16, left + 10.0, left + span - 12.0)
+	return Vector2(x, roof + 4.0)
+
+
+func _frame_roof(spec: Dictionary, anim: String) -> float:
+	var key = "%s|%s|roof" % [str(spec.get("id", "")), anim]
+	if _art_top.has(key):
+		return float(_art_top[key])
+	var found = _frame_art_top(spec, anim)
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, 0, 0)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		var need = maxi(6, int(float(w) * 0.06))
+		for yy in h:
+			var run = 0
+			var best = 0
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a > 0.08:
+					run += 1
+					if run > best:
+						best = run
+				else:
+					run = 0
+			if best >= need:
+				found = float(yy)
+				break
+	_art_top[key] = found
+	return found
+
+
+## At least a 26 px pole. A wider footprint gets a slightly taller flag.
+func _building_flag_pole(e: SimEntity) -> float:
+	var bulk = clampf(float(e.fw + e.fh) / 5.0, 1.0, 1.4)
+	return 26.0 * bulk
+
+
+func _draw_team_flag(at: Vector2, team: Color, pole_h: float = 13.0) -> void:
 	if _pen == null:
+		return
+	if pole_h > 14.0:
+		_draw_building_flag(at, team, pole_h)
 		return
 	var pole_top = _p(at)
 	var pole_bot = _p(at + Vector2(0, 13))
@@ -1892,6 +1947,37 @@ func _draw_team_flag(at: Vector2, team: Color) -> void:
 	])
 	_pen.draw_colored_polygon(shadow, Color(0, 0, 0, 0.88))
 	_pen.draw_colored_polygon(cloth, team)
+
+
+## House style for the building mark. pole_h is the on-screen pole at zoom 1.
+## The body stays the saturated team colour. Light comes from the top left.
+func _draw_building_flag(at: Vector2, team: Color, pole_h: float) -> void:
+	var k = pole_h / 26.0
+	var ink = Color("2b1a12")
+	var wood = Color("6b4228")
+	var wood_lit = Color("c49262")
+	var top = _p(at)
+	var bot = _p(at + Vector2(0, pole_h))
+	_pen.draw_line(top, bot, ink, 5.0 * k)
+	_pen.draw_line(top + Vector2(-0.7 * k, 0), bot + Vector2(-0.7 * k, 0), wood_lit, 1.8 * k)
+	_pen.draw_line(top + Vector2(0.8 * k, 0), bot + Vector2(0.8 * k, 0), wood, 1.6 * k)
+	# Pennant about 16 by 15 px when the pole is 26.
+	var hoist_top = at + Vector2(2.0 * k, 0.4 * k)
+	var fly = at + Vector2(16.0 * k, 6.2 * k)
+	var hoist_bot = at + Vector2(2.0 * k, 14.6 * k)
+	var drop = Vector2(2.0 * k, 2.2 * k)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		_p(hoist_top + drop), _p(fly + drop), _p(hoist_bot + drop),
+	]), Color(ink.r, ink.g, ink.b, 0.4))
+	var outline = PackedVector2Array([_p(hoist_top), _p(fly), _p(hoist_bot), _p(hoist_top)])
+	_pen.draw_polyline(outline, ink, 2.4 * k)
+	_pen.draw_colored_polygon(PackedVector2Array([_p(hoist_top), _p(fly), _p(hoist_bot)]), team)
+	var lit = team.lerp(Color(1, 1, 1), 0.38)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		_p(hoist_top),
+		_p(hoist_top.lerp(fly, 0.5)),
+		_p(hoist_top.lerp(hoist_bot, 0.45)),
+	]), lit)
 
 
 func _owner_color(owner: int) -> Color:
