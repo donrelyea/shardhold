@@ -1,0 +1,111 @@
+name: Cross-OS determinism
+
+# Manual only. A mismatch must not show up as a required check on pull requests.
+on:
+  workflow_dispatch:
+
+jobs:
+  sim:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 headless
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="4.7.2"
+          ROOT="${RUNNER_TEMP}/godot"
+          mkdir -p "$ROOT"
+          case "${RUNNER_OS}" in
+            Linux)
+              sudo apt-get update
+              sudo apt-get install -y libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libfontconfig1
+              curl -fsSL -o "$ROOT/godot.zip" \
+                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip"
+              ;;
+            macOS)
+              curl -fsSL -o "$ROOT/godot.zip" \
+                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_macos.universal.zip"
+              ;;
+            Windows)
+              curl -fsSL -o "$ROOT/godot.zip" \
+                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_win64.exe.zip"
+              ;;
+          esac
+          unzip -q -o "$ROOT/godot.zip" -d "$ROOT"
+          if [ "${RUNNER_OS}" = "Windows" ]; then
+            BIN="$(find "$ROOT" -type f -name '*console*.exe' | head -n 1)"
+            if [ -z "$BIN" ]; then
+              BIN="$(find "$ROOT" -type f -name 'Godot*.exe' | head -n 1)"
+            fi
+          elif [ "${RUNNER_OS}" = "macOS" ]; then
+            xattr -dr com.apple.quarantine "$ROOT/Godot.app" || true
+            BIN="$ROOT/Godot.app/Contents/MacOS/Godot"
+          else
+            BIN="$(find "$ROOT" -type f -name 'Godot*' ! -name '*.zip' | head -n 1)"
+            chmod +x "$BIN"
+          fi
+          echo "GODOT=$BIN" >> "$GITHUB_ENV"
+          "$BIN" --version
+
+      - name: Skirmish, crossroads, and localhost LAN
+        shell: bash
+        run: |
+          set +e
+          mkdir -p logs
+          "$GODOT" --headless --path . -- --determinism-test --hash-stride 100 > logs/determinism.log 2>&1
+          echo "determinism_exit=$?" | tee -a logs/determinism.log
+          "$GODOT" --headless --path . -- --lan-test > logs/lan.log 2>&1
+          echo "lan_exit=$?" | tee -a logs/lan.log
+          # Keep the job green. The compare step reports agreement.
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-${{ runner.os }}
+          path: logs
+          if-no-files-found: error
+
+  compare:
+    needs: sim
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: determinism-*
+          path: os-logs
+          merge-multiple: false
+
+      - name: Compare hash traces
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          for dir in os-logs/determinism-*; do
+            name="$(basename "$dir")"
+            name="${name#determinism-}"
+            mkdir -p "logs/$name"
+            cp -R "$dir"/. "logs/$name/"
+          done
+          python3 scripts/ci/compare_os_hashes.py logs | tee compare.txt
+          {
+            echo "## Cross-OS determinism"
+            echo
+            echo '```'
+            cat compare.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-compare
+          path: compare.txt
+          if-no-files-found: error
