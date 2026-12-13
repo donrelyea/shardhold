@@ -33,6 +33,7 @@ var research_tip: Label
 var research_bar: ProgressBar
 var tip_layer: CanvasLayer
 var tip_panel: PanelContainer
+var _panel_h: float = 168.0
 
 
 func _notification(what: int) -> void:
@@ -108,13 +109,21 @@ func _build() -> void:
 	status_label = Label.new()
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(status_label)
+	hint_label = Label.new()
+	hint_label.add_theme_font_size_override("font_size", 12)
+	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
+	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	hint_label.clip_text = true
+	hint_label.text = "LMB select   RMB order   A attack   S stop   B barracks   V watchtower   T/R train   P pause"
+	box.add_child(hint_label)
 	button_scroll = ScrollContainer.new()
-	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	button_scroll.custom_minimum_size = Vector2(0, 56)
-	button_scroll.clip_contents = true
+	button_scroll.clip_contents = false
 	box.add_child(button_scroll)
 	button_row = GridContainer.new()
 	button_row.columns = 6
@@ -122,13 +131,6 @@ func _build() -> void:
 	button_row.add_theme_constant_override("h_separation", 6)
 	button_row.add_theme_constant_override("v_separation", 4)
 	button_scroll.add_child(button_row)
-	hint_label = Label.new()
-	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_label.add_theme_font_size_override("font_size", 12)
-	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
-	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_label.text = "LMB select  ·  drag box  ·  RMB move (gold front, blue back, comma/period rotate)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
-	box.add_child(hint_label)
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
 	_fit_command_panel()
@@ -138,20 +140,20 @@ func _build() -> void:
 	dbg.anchor_top = 0.0
 	dbg.anchor_right = 0.0
 	dbg.anchor_bottom = 0.0
-	dbg.offset_left = 10
-	dbg.offset_top = 54
-	dbg.offset_right = 280
-	dbg.offset_bottom = 196
+	dbg.offset_left = 8
+	dbg.offset_top = 50
+	dbg.offset_right = 196
+	dbg.offset_bottom = 128
 	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dbg)
 	debug_label = Label.new()
 	_fill(debug_label)
-	debug_label.offset_left = 8
-	debug_label.offset_top = 6
-	debug_label.offset_right = -8
-	debug_label.offset_bottom = -6
+	debug_label.offset_left = 4
+	debug_label.offset_top = 3
+	debug_label.offset_right = -4
+	debug_label.offset_bottom = -3
 	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	debug_label.add_theme_font_size_override("font_size", 13)
+	debug_label.add_theme_font_size_override("font_size", 11)
 	dbg.add_child(debug_label)
 
 	banner = Label.new()
@@ -402,10 +404,10 @@ func _sync_buttons(session) -> void:
 			var btn = Button.new()
 			btn.text = str(spec["text"])
 			btn.focus_mode = Control.FOCUS_NONE
-			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-			btn.clip_text = true
-			btn.add_theme_font_size_override("font_size", 12)
-			btn.custom_minimum_size = Vector2(108, 46)
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			btn.clip_text = false
+			btn.add_theme_font_size_override("font_size", 13)
+			btn.custom_minimum_size = Vector2(108, 32)
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			btn.set_meta("tip", str(spec.get("tip", "")))
@@ -454,7 +456,11 @@ func _sync_buttons(session) -> void:
 			continue
 		var spec = specs[i]
 		_buttons[i]["spec"] = spec
-		btn.disabled = not bool(spec["enabled"])
+		# Disabled buttons do not receive hover, so locked items stay clickable
+		# and the tooltip can explain the requirement. The action checks the flag.
+		btn.disabled = false
+		btn.set_meta("allowed", bool(spec["enabled"]))
+		btn.modulate = Color.WHITE if bool(spec["enabled"]) else Color(0.62, 0.6, 0.55)
 		btn.set_meta("tip", str(spec.get("tip", "")))
 		var pct = int(spec.get("progress", -1))
 		for child in btn.get_children():
@@ -466,7 +472,8 @@ func _signature_of(specs: Array) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	for spec in specs:
 		var bar = "1" if int(spec.get("progress", -1)) >= 0 else "0"
-		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]) + ":" + bar)
+		var flag = "1" if bool(spec.get("enabled", true)) else "0"
+		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]) + ":" + bar + ":" + flag)
 	return "|".join(parts)
 
 
@@ -493,7 +500,8 @@ func _button_specs(session) -> Array:
 			seen_ability[u.ability] = true
 			specs.append({"kind": "ability", "id": u.ability, "text": str(labels[u.ability]), "enabled": true})
 	if not workers.is_empty():
-		var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
+		var slot = int(session.local_slot)
+		var faction = sim.lib.faction(sim.players[slot].faction)
 		if faction != null:
 			var roles = faction.buildings_by_role.keys()
 			roles.sort()
@@ -502,22 +510,23 @@ func _button_specs(session) -> Array:
 				var b = sim.lib.building(bid)
 				if b == null or not b.buildable:
 					continue
-				if b.role == "town_hall" and sim._hall_count(0) > 0:
+				if b.role == "town_hall" and sim._hall_count(slot) > 0:
 					continue
-				var need = sim.requirement_text(0, b)
-				var afford = need == "" and sim.can_afford_building(0, b.id)
-				var label = "%s %dg" % [b.display_name, b.gold]
-				var tip = need
-				if need != "":
-					label = "%s (locked)" % b.display_name
-				elif not sim.can_afford_building(0, b.id):
-					tip = "Not enough resources."
+				var gate = sim.build_gate(slot, b.id)
+				var letter = _build_hotkey(b.role)
+				var label = b.display_name
+				if letter != "":
+					label = letter + "  " + label
+				var short = sim.short_block(slot, b)
+				if short != "":
+					label += "\n" + short
 				specs.append({
 					"kind": "build",
 					"id": b.id,
 					"text": label,
-					"enabled": afford,
-					"tip": tip,
+					"enabled": gate == "",
+					"tip": sim.requirement_card(slot, b),
+					"hotkey": letter,
 				})
 	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
@@ -532,16 +541,18 @@ func _button_specs(session) -> Array:
 				if u == null:
 					continue
 				var reason = sim.train_block_reason(only.id, u.id)
-				var cost = "%dg" % sim.gold_price(only.owner, u.id)
-				var timber = sim.timber_price(only.owner, u.timber)
-				if timber > 0:
-					cost += " %dt" % timber
+				var hot = "T" if b.trains.find(unit_id) == 0 else ("R" if b.trains.find(unit_id) == 1 else "")
+				var label = "Train " + u.display_name
+				if hot != "":
+					label = hot + "  " + label
+				if reason != "":
+					label += "\n" + reason
 				specs.append({
 					"kind": "train",
 					"id": u.id,
-					"text": "Train %s  %s" % [u.display_name, cost],
+					"text": label,
 					"enabled": reason == "",
-					"tip": reason,
+					"tip": sim.train_card(only.id, u.id),
 				})
 			var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 			if faction != null:
@@ -549,22 +560,17 @@ func _button_specs(session) -> Array:
 					var nid = str(faction.buildings_by_role[role])
 					var nxt = sim.lib.building(nid)
 					if nxt != null and nxt.upgrade_of == b.role:
-						var need = sim.requirement_text(only.owner, nxt)
-						var tip = "Cost %dg" % nxt.gold
-						if nxt.timber > 0:
-							tip += "  %dt" % sim.timber_price(only.owner, nxt.timber)
-						if nxt.stone > 0:
-							tip += "  %ds" % nxt.stone
-						if need != "":
-							tip += "\nMISSING: " + need
-						else:
-							tip += "\nRequirements met"
+						var gate = sim.build_gate(only.owner, nxt.id)
+						var label = "Upgrade to " + nxt.display_name
+						var short = sim.short_block(only.owner, nxt)
+						if short != "":
+							label += "\n" + short
 						specs.append({
 							"kind": "upgrade",
 							"id": nxt.id,
-							"text": "Upgrade %s" % nxt.display_name,
-							"enabled": sim.can_afford_building(only.owner, nxt.id) and sim._requirements_met(only.owner, nxt),
-							"tip": tip,
+							"text": label,
+							"enabled": gate == "",
+							"tip": sim.requirement_card(only.owner, nxt),
 						})
 			for tid in sim.lib.techs.keys():
 				var tech = sim.lib.techs[tid]
@@ -624,8 +630,8 @@ func _build_tip_layer() -> void:
 	research_tip = Label.new()
 	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	research_tip.custom_minimum_size = Vector2(260, 0)
-	research_tip.add_theme_font_size_override("font_size", 13)
+	research_tip.custom_minimum_size = Vector2(420, 0)
+	research_tip.add_theme_font_size_override("font_size", 15)
 	research_tip.add_theme_color_override("font_color", Color("fff6df"))
 	tip_box.add_child(research_tip)
 	research_bar = ProgressBar.new()
@@ -656,6 +662,12 @@ func _show_research_tip(session) -> void:
 				if str(entry["spec"].get("id", "")) == forced and is_instance_valid(entry["button"]):
 					anchor = entry["button"]
 					break
+	if text == "" and forced != "":
+		for entry in _buttons:
+			if str(entry["spec"].get("id", "")) == forced and is_instance_valid(entry["button"]):
+				text = str(entry["spec"].get("tip", ""))
+				anchor = entry["button"]
+				break
 	if text == "":
 		var hovered = get_viewport().gui_get_hovered_control()
 		if hovered is Button and hovered.has_meta("tip"):
@@ -801,32 +813,34 @@ func _fit_command_panel() -> void:
 	var vp = get_viewport_rect().size
 	if vp.x < 64 or vp.y < 64:
 		return
-	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
-	panel_h = minf(panel_h, vp.y - 56.0)
-	_pin_bottom(bottom_panel, panel_h)
+	var btn_h = 30.0
+	var gap = 3.0
+	var chrome = 156.0
+	var n = maxi(1, _buttons.size())
 	var usable = vp.x - 220.0
 	if usable < 160.0:
 		usable = maxf(80.0, vp.x - 24.0)
-	var btn_w = 128.0
-	var btn_h = 46.0
-	if usable < 1100.0:
-		btn_w = 112.0
-	if usable < 860.0:
+	var min_w = 148.0
+	var max_cols = int(usable / (min_w + 6.0))
+	if max_cols < 2:
+		max_cols = 2
+	var panel_h = minf(280.0, maxf(150.0, vp.y * 0.34))
+	var rows_fit = int((panel_h - chrome) / (btn_h + gap))
+	if rows_fit < 1:
+		rows_fit = 1
+	var cols = int((n + rows_fit - 1) / float(rows_fit))
+	if cols < 2 and n > 1:
+		cols = 2
+	if cols > max_cols:
+		cols = max_cols
+	var rows = int((n + cols - 1) / float(cols))
+	panel_h = chrome + float(rows) * (btn_h + gap) + 10.0
+	panel_h = minf(panel_h, vp.y * 0.5)
+	_panel_h = panel_h
+	_pin_bottom(bottom_panel, panel_h)
+	var btn_w = usable / float(cols) - 6.0
+	if btn_w < 96.0:
 		btn_w = 96.0
-	if usable < 640.0:
-		btn_w = 84.0
-	var cols = int(usable / (btn_w + 6.0))
-	if cols < 1:
-		cols = 1
-	var rows_needed = 1
-	if _buttons.size() > 0:
-		rows_needed = (int(_buttons.size()) + cols - 1) / cols
-	var scroll_h = button_scroll.size.y
-	if scroll_h < 40.0:
-		scroll_h = panel_h - 78.0
-	var fit_rows = int(scroll_h / (btn_h + 4.0))
-	if fit_rows < 1:
-		fit_rows = 1
 	button_row.columns = cols
 	for entry in _buttons:
 		var btn: Button = entry["button"]
@@ -835,11 +849,31 @@ func _fit_command_panel() -> void:
 
 
 func command_band_height() -> float:
-	var vp = get_viewport_rect().size
-	if vp.y < 64.0:
-		return 168.0
-	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
-	return minf(panel_h, vp.y - 56.0)
+	if _panel_h > 40.0:
+		return _panel_h
+	return 168.0
+
+
+func _build_hotkey(role: String) -> String:
+	var keys = {
+		"barracks": "B",
+		"farm": "F",
+		"lumber_mill": "L",
+		"watchtower": "V",
+		"mage_tower": "M",
+		"blacksmith": "K",
+		"archery": "Y",
+		"stable": "H",
+		"temple": "C",
+		"siege": "G",
+		"storehouse": "U",
+		"market": "O",
+		"elite_hall": "N",
+		"palisade": "X",
+		"stone_wall": "Z",
+		"gate": "J",
+	}
+	return str(keys.get(role, ""))
 
 
 func _fill(c: Control) -> void:

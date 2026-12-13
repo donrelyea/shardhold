@@ -101,6 +101,7 @@ var lan_ui_shots: bool = false
 var ranged_shots: bool = false
 var gather_shots: bool = false
 var ochre_stills: bool = false
+var build_ui_shots: bool = false
 var painted_bases: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
@@ -137,6 +138,8 @@ func _ready() -> void:
 		_capture_gather_shots()
 	elif ochre_stills:
 		_capture_ochre()
+	elif build_ui_shots:
+		_capture_build_ui()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif scale_stills != "":
@@ -292,6 +295,8 @@ func _process(delta: float) -> void:
 	if not shot_busy:
 		_drain_input()
 		_advance(delta)
+		_read_reject()
+		_guard_build_arm()
 	if hud != null:
 		hud.sync(self)
 	var box = get_node_or_null("CanvasLayer/DragBox")
@@ -556,10 +561,7 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 			preview_turn += -1 if key == KEY_COMMA else 1
 			_refresh_move_preview()
 		return
-	if key == KEY_B:
-		var faction = sim.lib.faction(sim.players[local_slot].faction)
-		if faction != null:
-			_arm_build(faction.barracks)
+	if _build_hotkey(key):
 		return
 	if key == KEY_T:
 		_hotkey_train(0)
@@ -807,13 +809,16 @@ func _order_build(pos: Vector2) -> void:
 	var workers = _selected_role("worker")
 	if workers.is_empty():
 		_say("Select a worker to build.")
+		arming = ""
+		return
+	var gate = sim.build_gate(local_slot, build_type)
+	if gate != "":
+		_say(gate)
+		arming = ""
 		return
 	var tile = _tile_at(pos)
 	if not sim.can_place(local_slot, build_type, tile.x, tile.y):
-		_say("Can't build there.")
-		return
-	if not sim.can_afford_building(local_slot, build_type):
-		_say("Not enough resources.")
+		_say("No valid spot.")
 		return
 	workers.sort()
 	sim.issue(local_slot, SimCommand.Type.BUILD, [workers[0]], 0, tile.x, tile.y, build_type)
@@ -868,8 +873,71 @@ func _arm_build(type_id: String) -> void:
 	if _selected_role("worker").is_empty():
 		_say("Select a worker first.")
 		return
+	var gate = sim.build_gate(local_slot, type_id)
+	if gate != "":
+		arming = ""
+		_say(gate)
+		return
 	build_type = type_id
 	arming = "build"
+
+
+func _build_hotkey(key: int) -> bool:
+	if sim == null or ctrl_down():
+		return false
+	var role = {
+		KEY_B: "barracks",
+		KEY_F: "farm",
+		KEY_L: "lumber_mill",
+		KEY_V: "watchtower",
+		KEY_M: "mage_tower",
+		KEY_K: "blacksmith",
+		KEY_Y: "archery",
+		KEY_H: "stable",
+		KEY_C: "temple",
+		KEY_G: "siege",
+		KEY_U: "storehouse",
+		KEY_O: "market",
+		KEY_N: "elite_hall",
+		KEY_X: "palisade",
+		KEY_Z: "stone_wall",
+		KEY_J: "gate",
+	}.get(key, "")
+	if role == "":
+		return false
+	if _selected_role("worker").is_empty():
+		_say("Select a worker first.")
+		return true
+	var fac = sim.lib.faction(sim.players[local_slot].faction)
+	if fac == null:
+		return true
+	var bid = str(fac.buildings_by_role.get(role, ""))
+	if bid != "":
+		_arm_build(bid)
+	return true
+
+
+func ctrl_down() -> bool:
+	return Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)
+
+
+func _guard_build_arm() -> void:
+	if arming != "build" or sim == null:
+		return
+	var gate = sim.build_gate(local_slot, build_type)
+	if gate == "":
+		return
+	arming = ""
+	_say(gate)
+
+
+func _read_reject() -> void:
+	if sim == null or sim.reject_tick != sim.tick or sim.reject_player != local_slot:
+		return
+	if sim.reject_note == "":
+		return
+	arming = ""
+	_say(sim.reject_note)
 
 
 func _recall_group(slot: int, additive: bool) -> void:
@@ -3253,9 +3321,50 @@ func _seed_showcase() -> void:
 			break
 
 
+func _capture_build_ui() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[0].gold = 40
+		sim.players[0].timber = 20
+		sim.players[0].stone = 0
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			selected = [e.id]
+			break
+	hide_chrome = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	forced_tip = ""
+	_save_named("build-menu")
+	forced_tip = "human_mage_tower"
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("mage-tower-tooltip")
+	forced_tip = ""
+	build_type = "human_mage_tower"
+	arming = "build"
+	_order_build(get_viewport().get_visible_rect().size * 0.5)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("build-failed")
+	get_tree().quit(0)
+
+
 func _order_upgrade(type_id: String) -> void:
 	var building = _single_building()
 	if building == null:
+		_say("Select the building to upgrade.")
+		return
+	var gate = sim.build_gate(local_slot, type_id)
+	if gate != "":
+		_say(gate)
 		return
 	sim.issue(local_slot, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
 
