@@ -90,6 +90,7 @@ jobs:
           logs.mkdir(exist_ok=True)
           common = [godot, "--headless", "--display-driver", "headless", "--audio-driver", "Dummy", "--path", "."]
           jobs = [
+              (common + ["--import", "--quit"], logs / "import.log", 900),
               (common + ["--", "--determinism-test", "--hash-stride", "100"], logs / "determinism.log", 1200),
               (common + ["--", "--lan-test"], logs / "lan.log", 240),
           ]
