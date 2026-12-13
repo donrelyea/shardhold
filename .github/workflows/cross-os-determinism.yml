@@ -1,8 +1,17 @@
 name: Cross-OS determinism
 
-# Manual only. A mismatch must not show up as a required check on pull requests.
+# Not a pull_request workflow, so it is not one of the PR checks that can block
+# merge. It runs only when this file changes on the playable branch. The compare
+# step always exits 0; the verdict is in the log.
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - cursor/lan-art-playable-9543
+    paths:
+      - .github/workflows/cross-os-determinism.yml
+      - scripts/ci/compare_os_hashes.py
+      - scripts/test/determinism_test.gd
 
 jobs:
   sim:
