@@ -2998,6 +2998,15 @@ func _capture_ochre() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("ochre-default-zoom")
+	# Same camp, framed so a Human hall and an Orc barracks are both on screen.
+	# Flags stay tinted; the sheets do not.
+	camera.zoom = Vector2(1.15, 1.15)
+	center_camera(Vector2(24 * SimConst.TILE_PX, 31 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("ochre-team-flags")
+	camera.zoom = Vector2.ONE
+	center_camera(Vector2(center.x * SimConst.TILE_PX, center.y * SimConst.TILE_PX))
 	hide_chrome = false
 	if hud != null:
 		hud.visible = true
