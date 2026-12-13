@@ -73,12 +73,20 @@ func _smoke_once() -> int:
 	return sim.last_hash
 
 
+func _hash_stride() -> int:
+	var args = OS.get_cmdline_user_args()
+	var at = args.find("--hash-stride")
+	if at >= 0 and at + 1 < args.size():
+		return maxi(1, int(args[at + 1]))
+	return 1000
+
+
 func _play(map_path: String, record: bool) -> Dictionary:
 	var sim = _make(map_path, record)
 	var h0 = sim.last_hash
 	while sim.tick < TICKS:
 		sim.step()
-		if sim.tick % 1000 == 0:
+		if sim.tick % _hash_stride() == 0:
 			print("  tick %d hash %s" % [sim.tick, StateHash.hex(sim.last_hash)])
 		if _match_over(sim) and sim.tick > 30:
 			break

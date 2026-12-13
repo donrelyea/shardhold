@@ -1,0 +1,148 @@
+name: Cross-OS determinism
+
+# Not a pull_request workflow, so it is not one of the PR checks that can block
+# merge. It runs only when this file changes on the playable branch. The compare
+# step always exits 0; the verdict is in the log.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - cursor/lan-art-playable-9543
+    paths:
+      - .github/workflows/cross-os-determinism.yml
+      - scripts/ci/compare_os_hashes.py
+      - scripts/test/determinism_test.gd
+
+jobs:
+  sim:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libfontconfig1
+
+      - name: Install Godot 4.7.2 headless
+        shell: python
+        run: |
+          import os
+          import stat
+          import urllib.request
+          import zipfile
+          from pathlib import Path
+          version = "4.7.2"
+          runner = os.environ["RUNNER_OS"]
+          root = Path(os.environ["RUNNER_TEMP"]) / "godot"
+          root.mkdir(parents=True, exist_ok=True)
+          names = {
+              "Linux": f"Godot_v{version}-stable_linux.x86_64.zip",
+              "macOS": f"Godot_v{version}-stable_macos.universal.zip",
+              "Windows": f"Godot_v{version}-stable_win64.exe.zip",
+          }
+          url = f"https://github.com/godotengine/godot/releases/download/{version}-stable/{names[runner]}"
+          archive = root / "godot.zip"
+          urllib.request.urlretrieve(url, archive)
+          with zipfile.ZipFile(archive) as packed:
+              packed.extractall(root)
+          files = [path for path in root.rglob("*") if path.is_file()]
+          for path in files:
+              print(path)
+          if runner == "Windows":
+              chosen = [path for path in files if "console" in path.name.lower() and path.suffix.lower() == ".exe"]
+              if not chosen:
+                  chosen = [path for path in files if path.suffix.lower() == ".exe" and "godot" in path.name.lower()]
+          elif runner == "macOS":
+              chosen = [root / "Godot.app" / "Contents" / "MacOS" / "Godot"]
+          else:
+              chosen = [path for path in files if path.name.startswith("Godot") and path.suffix != ".zip"]
+          binary = chosen[0]
+          if runner != "Windows":
+              binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+          print("BIN", binary)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("GODOT=" + binary.as_posix() + "\n")
+
+      - name: Show Godot version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${RUNNER_OS}" = "macOS" ]; then
+            xattr -dr com.apple.quarantine "${RUNNER_TEMP}/godot/Godot.app" || true
+          fi
+          echo "Using $GODOT"
+          "$GODOT" --version
+
+      - name: Skirmish, crossroads, and localhost LAN
+        shell: python
+        run: |
+          import os
+          import subprocess
+          from pathlib import Path
+          godot = os.environ["GODOT"]
+          logs = Path("logs")
+          logs.mkdir(exist_ok=True)
+          common = [godot, "--headless", "--display-driver", "headless", "--audio-driver", "Dummy", "--path", "."]
+          jobs = [
+              (common + ["--import", "--quit"], logs / "import.log", 900),
+              (common + ["--", "--determinism-test", "--hash-stride", "100"], logs / "determinism.log", 1200),
+              (common + ["--", "--lan-test"], logs / "lan.log", 240),
+          ]
+          for cmd, path, limit in jobs:
+              with path.open("w", encoding="utf-8", errors="replace") as handle:
+                  try:
+                      result = subprocess.run(cmd, stdout=handle, stderr=subprocess.STDOUT, timeout=limit)
+                      handle.write("\nexit=%s\n" % result.returncode)
+                  except subprocess.TimeoutExpired:
+                      handle.write("\nexit=timeout\n")
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: determinism-${{ runner.os }}
+          path: logs
+          if-no-files-found: ignore
+
+  compare:
+    needs: sim
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: determinism-*
+          path: os-logs
+          merge-multiple: false
+
+      - name: Compare hash traces
+        run: |
+          set -euo pipefail
+          mkdir -p logs
+          for dir in os-logs/determinism-*; do
+            name="$(basename "$dir")"
+            name="${name#determinism-}"
+            mkdir -p "logs/$name"
+            cp -R "$dir"/. "logs/$name/"
+          done
+          python3 scripts/ci/compare_os_hashes.py logs | tee compare.txt
+          {
+            echo "## Cross-OS determinism"
+            echo
+            echo '```'
+            cat compare.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: determinism-compare
+          path: compare.txt
+          if-no-files-found: error

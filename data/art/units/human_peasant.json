@@ -24,7 +24,7 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {

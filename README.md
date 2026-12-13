@@ -65,9 +65,11 @@ Two maps ship: River skirmish, and Crossroads, which has four start corners and 
 
 From the front menu, one Mac hosts and the others join. The host picks the map, the seed, and 2 or 4 players (4 only on Crossroads, which has four starts). Each player picks a faction and a color, readies, and the host starts.
 
-Games on the same Wi-Fi show up in the join list. The host broadcasts a UDP beacon on port 24765. The match itself is ENet on UDP port 24766. If the list stays empty, type the host's address. The manual field is the fallback.
+Games on the same Wi-Fi show up in the join list. The host sends a UDP beacon on port 24765, one copy to each interface's subnet broadcast (and to this computer, so a second instance on the same machine can see it). The match itself is ENet on UDP port 24766.
 
-macOS may ask to allow incoming connections the first time you host. That prompt is the firewall. Allow Godot, or the other Mac will not see the game.
+The host screen says HOSTING and shows the game name, the LAN address, the port, how many players have joined, and that the beacon is broadcasting. The name starts as the computer's name and can be edited. The join screen lists each host's name, address, map, and player count, and it shows this computer's own address. While the list is empty it says it is searching. If nothing appears after about ten seconds, it points at Join by IP. That field connects straight to the address on the host screen, so a missed beacon cannot block the game.
+
+macOS may ask to allow Local Network access, and it may ask to allow incoming connections the first time you host. Allow both. The incoming-connections prompt is the firewall. The Local Network prompt is privacy: without it, discovery packets are dropped and the list stays empty. A packaged Mac build includes a short note for the right-click Open step and that permission.
 
 The match is the same command queue as a skirmish, with a 4-tick delay that grows with the lobby ping (up to 12). The debug panel shows ping and delay. If a packet is late the game pauses on "Waiting for player". If someone leaves, it waits about 15 seconds and then ends. A hash mismatch stops on "Desync detected" and writes both digests under `user://desync/` (`local.txt` and `remote.txt`).
 

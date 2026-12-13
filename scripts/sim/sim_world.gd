@@ -3054,6 +3054,8 @@ func _banner_bonus(tgt: SimEntity) -> int:
 
 
 func _queue_hit(att: SimEntity, tgt: SimEntity, dmg: int) -> void:
+	if not _is_enemy(att.owner, tgt):
+		return
 	_add_damage(tgt.id, dmg, att.id)
 	if tgt.kind == SimEntity.Kind.BUILDING and att.owner >= 0 and lib.has_tech(players[att.owner].techs, "pillage") and att.attack_range <= 2000:
 		players[att.owner].gold += 1
@@ -3097,6 +3099,8 @@ func _spawn_projectile(att: SimEntity, tx: int, ty: int, target_id: int) -> void
 	shot.y = att.y
 	shot.prev_x = att.x
 	shot.prev_y = att.y
+	shot.proj_sx = att.x
+	shot.proj_sy = att.y
 	shot.proj_x = tx
 	shot.proj_y = ty
 	shot.target_id = target_id
@@ -3124,6 +3128,10 @@ func _spawn_projectile(att: SimEntity, tx: int, ty: int, target_id: int) -> void
 	damage_events += 1
 
 
+func _is_enemy(owner: int, tgt: SimEntity) -> bool:
+	return tgt.owner >= 0 and tgt.owner != owner
+
+
 func _shot_target(target_id: int, tx: int, ty: int) -> SimEntity:
 	var tgt = entity_by_id(target_id)
 	if tgt != null and tgt.alive:
@@ -3147,11 +3155,14 @@ func _update_projectiles() -> void:
 		var dest_y = e.proj_y
 		if e.target_id != 0:
 			var tgt = entity_by_id(e.target_id)
-			if tgt != null and tgt.alive:
+			if tgt != null and tgt.alive and _is_enemy(e.owner, tgt):
 				dest_x = tgt.x
 				dest_y = tgt.y
 				e.proj_x = dest_x
 				e.proj_y = dest_y
+			elif tgt != null and tgt.alive:
+				# A shot must not steer into its own town hall or any other friend.
+				e.target_id = 0
 		var dx = dest_x - e.x
 		var dy = dest_y - e.y
 		var dist2 = dx * dx + dy * dy
@@ -3190,7 +3201,7 @@ func _impact(shot: SimEntity) -> void:
 	var hit_id = 0
 	if shot.target_id != 0:
 		var tgt = entity_by_id(shot.target_id)
-		if tgt != null and tgt.alive:
+		if tgt != null and tgt.alive and _is_enemy(shot.owner, tgt):
 			hit_id = tgt.id
 			var hit_dmg = shot.damage
 			if shot.ability == "skewer" and tgt.role == "siege":

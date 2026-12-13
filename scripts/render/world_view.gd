@@ -774,6 +774,8 @@ func _sync_actors() -> void:
 			var spec = sprites.building_spec(e.type_id)
 			filt = _filter_for_scale(sprites.render_scale_of(spec))
 		node.texture_filter = filt
+		# Shots sit above the y-sort so an arc over a tall hall is not buried in the roof.
+		node.z_index = 8 if e.kind == SimEntity.Kind.PROJECTILE else 0
 		if node.glow != null:
 			node.glow.texture_filter = filt
 		node.queue_redraw()
@@ -916,7 +918,11 @@ func _draw_building(e: SimEntity) -> void:
 		return
 	var placed = _placed_building(e, spec, anim)
 	var region = sprites.frame_region(spec, anim, 0, frame)
-	_pen.draw_texture_rect_region(tex, Rect2(_p(placed["top"]), placed["size"]), region)
+	var top: Vector2 = placed["top"]
+	var size: Vector2 = placed["size"]
+	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
+	if _team_channel(spec) == "none":
+		_draw_team_flag(Vector2(top.x + size.x - 10.0, top.y + 2.0), _marker_color(e.owner))
 	if e.complete:
 		_draw_fx_layers(e, spec, placed, "mix")
 
@@ -976,11 +982,20 @@ func _unit_pose(e: SimEntity) -> Dictionary:
 	var spec = sprites.unit_spec(e.type_id)
 	if spec.is_empty():
 		return {}
-	var dir_name = sprites.direction_name(e.x - e.prev_x, e.y - e.prev_y, str(_facing.get(e.id, "s")))
+	var aim_x = e.x - e.prev_x
+	var aim_y = e.y - e.prev_y
+	if e.order == SimEntity.Order.ATTACK:
+		var tgt = sim.entity_by_id(e.target_id)
+		if tgt != null and tgt.alive:
+			aim_x = tgt.x - e.x
+			aim_y = tgt.y - e.y
+	var dir_name = sprites.direction_name(aim_x, aim_y, str(_facing.get(e.id, "s")))
 	_facing[e.id] = dir_name
 	var anim = _unit_anim(e, spec)
 	var fps = maxi(1, sprites.anim_fps(spec, anim))
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
+	if anim == "attack" and e.attack_range > 2000:
+		frame = _ranged_release_frame(spec, e, anim)
 	var s = float(SimConst.VISUAL_SCALE)
 	var size = sprites.frame_size_of(spec, anim) * s
 	var pivot = sprites.pivot_of(spec, anim) * s
@@ -1004,8 +1019,12 @@ func _draw_unit(e: SimEntity) -> void:
 	var tex = sprites.sheet_texture(spec, str(pose["anim"]), _owner_color(e.owner))
 	if tex == null:
 		return
+	var top: Vector2 = pose["top"]
+	var size: Vector2 = pose["size"]
 	var region = sprites.frame_region(spec, str(pose["anim"]), sprites.direction_index(spec, str(pose["dir"])), int(pose["frame"]))
-	_pen.draw_texture_rect_region(tex, Rect2(_p(pose["top"]), pose["size"]), region)
+	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
+	if _team_channel(spec) == "none":
+		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), _marker_color(e.owner))
 	if e.was_hit:
 		_draw_hit(_unit_px(e))
 
@@ -1020,6 +1039,19 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 	if selected:
 		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s, 0.0, TAU, 24, Color("f0d56a"), 2.0 * s)
 	_draw_bar(foot.x - 12.0 * s, top.y - 4.0 * s, 24.0 * s, e.hp, e.hp_max)
+
+
+## The shot leaves the hand on this frame of the attack sheet. The cooldown
+## plays the rest of the cycle and returns to the windup just before the next shot.
+func _ranged_release_frame(spec: Dictionary, e: SimEntity, anim: String) -> int:
+	var count = maxi(1, sprites.frame_count(spec, anim))
+	var release = clampi(int(spec.get("release_frame", 1)), 0, count - 1)
+	var cd = maxi(1, e.attack_cooldown)
+	var since = clampi(cd - e.attack_cd, 0, cd)
+	var slot = int(float(since) * float(count) / float(cd))
+	if slot >= count:
+		slot = count - 1
+	return (release + slot) % count
 
 
 func _unit_anim(e: SimEntity, spec: Dictionary) -> String:
@@ -1066,9 +1098,10 @@ func _draw_projectile(e: SimEntity) -> void:
 		fx_id = "orb"
 	elif e.attack_type == "pierce" or e.line_attack:
 		fx_id = "bolt"
+	var pose = _projectile_pose(e)
 	var spec = sprites.fx_spec(fx_id)
 	if spec.is_empty():
-		_pen.draw_circle(_p(_unit_px(e)), 3.0 * float(SimConst.VISUAL_SCALE), Color("f2d56a"))
+		_pen.draw_circle(_p(pose["pos"]), 3.0 * float(SimConst.VISUAL_SCALE), Color("f2d56a"))
 		return
 	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
 	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
@@ -1076,8 +1109,34 @@ func _draw_projectile(e: SimEntity) -> void:
 	var s = float(SimConst.VISUAL_SCALE)
 	var size = sprites.frame_size_of(spec) * s
 	var pivot = sprites.pivot_of(spec) * s
-	var top = _unit_px(e) - pivot
-	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), sprites.frame_region(spec, "idle", 0, frame))
+	_pen.draw_set_transform(_p(pose["pos"]), pose["rot"], Vector2.ONE)
+	_pen.draw_texture_rect_region(tex, Rect2(-pivot, size), sprites.frame_region(spec, "idle", 0, frame))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Straight sim flight, drawn as an arc that leaves the hand and comes down on
+## the enemy. The peak clears a roof, so a shot past one's own hall does not
+## look like it lands on that hall. t is 0 at the hand and 1 at the target.
+func _projectile_pose(e: SimEntity) -> Dictionary:
+	var t = 0.0
+	if session != null:
+		t = clampf(session.alpha, 0.0, 1.0)
+	var x = lerpf(float(e.prev_x), float(e.x), t)
+	var y = lerpf(float(e.prev_y), float(e.y), t)
+	var ox = float(e.proj_sx)
+	var oy = float(e.proj_sy)
+	var dx = float(e.proj_x) - ox
+	var dy = float(e.proj_y) - oy
+	var total = sqrt(dx * dx + dy * dy)
+	var done = sqrt((x - ox) * (x - ox) + (y - oy) * (y - oy))
+	var along = 0.0
+	if total > 1.0:
+		along = clampf(done / total, 0.0, 1.0)
+	var cap = 56.0 * float(SimConst.VISUAL_SCALE)
+	var lift = sin(along * PI) * minf(total / float(SimConst.FP) * SimConst.TILE_PX * 0.35, cap)
+	var pos = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX - lift)
+	var rot = atan2(dy, dx)
+	return {"pos": pos, "rot": rot}
 
 
 func _draw_hit(at: Vector2) -> void:
@@ -1114,6 +1173,8 @@ func _draw_fx(fx: Dictionary) -> void:
 	if age > 0.8:
 		alpha = clampf(1.0 - (age - 0.8) / 0.9, 0.0, 1.0)
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), sprites.frame_region(spec, anim, int(fx.get("dir", 0)), frame), Color(1, 1, 1, alpha))
+	if bool(fx.get("teamless", false)):
+		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), fx.get("marker", Color.WHITE))
 
 
 func _track_fx(delta: float) -> void:
@@ -1139,6 +1200,7 @@ func _track_fx(delta: float) -> void:
 			continue
 		var snap = _known[id]
 		if int(snap["kind"]) == SimEntity.Kind.UNIT:
+			var dead_spec = sprites.unit_spec(str(snap["type_id"]))
 			_fx.append({
 				"kind": "death",
 				"type_id": snap["type_id"],
@@ -1146,6 +1208,8 @@ func _track_fx(delta: float) -> void:
 				"dir": snap["dir"],
 				"age": 0.0,
 				"color": _owner_color(int(snap["owner"])),
+				"teamless": _team_channel(dead_spec) == "none",
+				"marker": _marker_color(int(snap["owner"])),
 			})
 		elif int(snap["kind"]) == SimEntity.Kind.PROJECTILE:
 			_fx.append({
@@ -1354,6 +1418,45 @@ func _ally_near(e: SimEntity, reach: int, slot: int) -> bool:
 		if dx * dx + dy * dy <= reach * reach:
 			return true
 	return false
+
+
+func _team_channel(spec: Dictionary) -> String:
+	return str(spec.get("team_color", {}).get("channel", "r"))
+
+
+## Painted and 3D sheets keep their own colours. A small flag is the team mark
+## so two humans, or two orcs, can still be told apart.
+func _marker_color(owner: int) -> Color:
+	var palette = [
+		Color("4076c4"), Color("b0302a"), Color("2e8c46"), Color("d4b030"),
+		Color("7840a8"), Color("c4702a"), Color("2a96a0"), Color("dcdcdc"),
+	]
+	if sim == null or owner < 0 or owner >= sim.players.size():
+		return palette[0]
+	var p = sim.players[owner]
+	if int(p.team_r) >= 0:
+		return Color(float(p.team_r) / 255.0, float(p.team_g) / 255.0, float(p.team_b) / 255.0)
+	return palette[owner % palette.size()]
+
+
+func _draw_team_flag(at: Vector2, team: Color) -> void:
+	if _pen == null:
+		return
+	var pole_top = _p(at)
+	var pole_bot = _p(at + Vector2(0, 13))
+	_pen.draw_line(pole_top, pole_bot, Color(0.05, 0.04, 0.03, 0.95), 2.0)
+	var shadow = PackedVector2Array([
+		_p(at + Vector2(1, 0)),
+		_p(at + Vector2(12, 4)),
+		_p(at + Vector2(1, 9)),
+	])
+	var cloth = PackedVector2Array([
+		_p(at + Vector2(2, 1)),
+		_p(at + Vector2(10, 4)),
+		_p(at + Vector2(2, 8)),
+	])
+	_pen.draw_colored_polygon(shadow, Color(0, 0, 0, 0.88))
+	_pen.draw_colored_polygon(cloth, team)
 
 
 func _owner_color(owner: int) -> Color:

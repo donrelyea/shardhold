@@ -39,6 +39,8 @@ Default animations:
 | attack | 4 | 12 |
 | death | 5 | 8 |
 
+A ranged attack may set `release_frame` to the frame where the weapon leaves the hand. The view holds that frame on the tick the shot is spawned, then plays the rest of the cycle across the attack cooldown.
+
 The background is transparent. Playback uses the `fps` in the manifest, not a number in code.
 
 ## Camera for pre-renders
@@ -51,9 +53,11 @@ Render all 8 directions as real views. The procedural stand-in mirrors three of 
 
 ## Team color
 
-Each animation has a sibling mask PNG, same width, height, and grid. `team_color.channel` is `r`. The red channel is the mix: 0 leaves the color pixel unchanged, 255 replaces it with the player color. Green, blue, and alpha on the mask are ignored.
+Each animation has a sibling mask PNG, same width, height, and grid. `team_color.channel` is `r` for a procedural stand-in. The red channel is the mix: 0 leaves the color pixel unchanged, 255 replaces it with the player color. Green, blue, and alpha on the mask are ignored.
 
 Paint the mask on tabards, shields, banners, pennants, and trim that should follow the player. Do not put it on skin, weapons, or roofs unless that surface is meant to change with the team.
+
+A finished painted or 3D sheet sets `team_color.channel` to `none`. The renderer leaves those pixels alone and draws a small team flag beside the sprite, so a human-versus-human or orc-versus-orc match still reads. The flag uses the LAN color when one was picked, otherwise a color per player slot. The minimap uses that same color. Procedural stand-ins keep `"channel": "r"`.
 
 ## Buildings
 

@@ -1,0 +1,91 @@
+name: macOS
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  signed:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          VERSION="4.7.2"
+          ROOT="${RUNNER_TEMP}/godot"
+          mkdir -p "$ROOT"
+          curl -fsSL -o "$ROOT/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_macos.universal.zip"
+          unzip -q -o "$ROOT/godot.zip" -d "$ROOT"
+          xattr -dr com.apple.quarantine "$ROOT/Godot.app" || true
+          curl -fsSL -o "$ROOT/templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_export_templates.tpz"
+          unzip -q -o "$ROOT/templates.tpz" -d "$ROOT/templates-src"
+          DEST="${HOME}/Library/Application Support/Godot/export_templates/${VERSION}.stable"
+          mkdir -p "$DEST"
+          cp -R "$ROOT/templates-src/templates/." "$DEST/"
+          echo "GODOT=${ROOT}/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+          "$ROOT/Godot.app/Contents/MacOS/Godot" --version
+
+      - name: Export universal macOS app
+        run: |
+          set -euo pipefail
+          mkdir -p build/macos
+          "$GODOT" --headless --path . --export-release "macOS" "build/macos/Shardhold.app"
+          test -d build/macos/Shardhold.app
+          # LAN privacy prompt text has to be in the exported Info.plist.
+          grep -q "NSLocalNetworkUsageDescription" "build/macos/Shardhold.app/Contents/Info.plist"
+
+      - name: Check signing secrets
+        id: sign
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$MACOS_CERT_P12_BASE64" ] && [ -n "$MACOS_CERT_PASSWORD" ] && [ -n "$APPLE_API_KEY_P8_BASE64" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER_ID" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are not all present. Uploading an unsigned build."
+          fi
+
+      - name: Sign and notarize
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: bash scripts/sign-and-notarize.sh
+
+      - name: Zip signed app
+        if: steps.sign.outputs.enabled == 'true'
+        run: ditto -c -k --keepParent build/macos/Shardhold.app Shardhold-macos-signed.zip
+
+      - name: Zip unsigned app
+        if: steps.sign.outputs.enabled != 'true'
+        run: ditto -c -k --keepParent build/macos/Shardhold.app Shardhold-macos-unsigned.zip
+
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.enabled == 'true'
+        with:
+          name: Shardhold-macos-signed
+          path: Shardhold-macos-signed.zip
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.enabled != 'true'
+        with:
+          name: Shardhold-macos-unsigned
+          path: Shardhold-macos-unsigned.zip
+          if-no-files-found: error

@@ -24,6 +24,28 @@ func _ready() -> void:
 		var code = LanTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--ranged-fire-test"):
+		var code = RangedFireTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--faction-test"):
+		var code = FactionPickTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--art-sheets-test"):
+		var code = ArtSheetsTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--lan-discover-test"):
+		var test = LanDiscoverTest.new()
+		test.name = "LanDiscover"
+		add_child(test)
+		return
+	if args.has("--lan-beacon"):
+		var beacon = LanBeaconPeer.new()
+		beacon.name = "LanBeacon"
+		add_child(beacon)
+		return
 	if args.has("--lan-peer"):
 		var peer = LanPeer.new()
 		peer.name = "LanPeer"
@@ -37,6 +59,10 @@ func _ready() -> void:
 	session.art_shots = args.has("--art-shots")
 	session.review_shots = args.has("--review-shots")
 	session.terrain_shots = args.has("--terrain-shots")
+	session.showcase_shots = args.has("--showcase-shots")
+	session.lan_ui_shots = args.has("--lan-ui-shots")
+	session.ranged_shots = args.has("--ranged-shots")
+	session.gather_shots = args.has("--gather-shots")
 	session.painted_bases = args.has("--painted-bases")
 	var stills_at = args.find("--scale-stills")
 	if stills_at >= 0:

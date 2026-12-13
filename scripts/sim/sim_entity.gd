@@ -100,3 +100,6 @@ var research_progress: int = 0
 var proj_x: int = 0
 var proj_y: int = 0
 var proj_life: int = 0
+## Where the shot was fired from. The renderer uses this for the arc. It is not hashed.
+var proj_sx: int = 0
+var proj_sy: int = 0

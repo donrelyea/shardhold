@@ -1,0 +1,41 @@
+Shardhold for macOS
+====================
+
+A signed build from GitHub Actions opens with a double-click. An unsigned build is refused the first time.
+
+1. Unzip the archive. Use Finder, or `ditto -x -k Shardhold-macos.zip .` so the app's symlinks stay intact.
+2. In Finder, right-click Shardhold.app and choose Open.
+3. Confirm Open in the dialog. After that, the app opens normally.
+4. If System Settings still blocks it, open Privacy & Security and click Open Anyway.
+
+Local Network
+-------------
+
+Hosting and joining use UDP on your LAN (discovery on port 24765, the game on port 24766).
+
+macOS may ask for Local Network access the first time you host or join. Choose Allow.
+
+If the prompt never appeared and the join list stays empty:
+
+- System Settings → Privacy & Security → Local Network
+- Turn Shardhold on
+
+Without that permission, macOS drops the discovery packets and the other Mac's list stays empty. Join by IP still works once the permission is allowed, and it also works for the game connection itself.
+
+If macOS asks to allow incoming connections, that prompt is the firewall. Allow Shardhold, or the other Mac cannot connect.
+
+How to play a LAN game
+----------------------
+
+1. On the host Mac, choose Host LAN game. The name starts as this computer's name. Change it if you want.
+2. The lobby shows HOSTING, the LAN address, port 24766, how many players have joined, and that it is broadcasting.
+3. On the other Mac, choose Join LAN game. Your own address is on that screen, so you can check both Macs are on the same network.
+4. Pick the game in the list. It shows the host's name, address, map, and player count.
+5. If the list is still empty after a few seconds, type the host's LAN address into Join by IP and press Join by IP. The host screen is showing that address.
+
+Keys
+----
+
+Command-Q quits, including from inside a match. Command-W closes the window. Command-M minimizes. Command-F, or Control-Command-F, toggles full screen. Escape leaves full screen and, when the game is already in a window, keeps doing what it was doing (it does not pause or open a menu). The menu bar has Quit.
+
+The art in this build leaves the painted and 3D sprites untinted. Humans stay cobalt and orcs stay red. A small flag on those units and buildings is the team color, including when both players are the same race. The minimap uses the same colors.

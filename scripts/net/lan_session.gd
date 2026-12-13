@@ -46,6 +46,15 @@ var pick_color: int = 0
 var pick_ready: bool = false
 var player_name: String = "Player"
 var known_peers: Dictionary = {}
+var lan_ip: String = ""
+var lan_ips: PackedStringArray = PackedStringArray()
+var broadcasting: bool = false
+var beacon_note: String = ""
+var discover_bound: bool = false
+var discover_started_msec: int = 0
+var _beacon_socks: Dictionary = {}
+var _lan_rows: Array = []
+var _lan_refresh_at: float = 0.0
 
 
 func host_lobby(display_name: String, label: String, path: String, seed_no: int, players: int) -> bool:
@@ -70,7 +79,13 @@ func host_lobby(display_name: String, label: String, path: String, seed_no: int,
 	_bind_beacon(true)
 	state = "lobby"
 	_rebuild_slots()
-	status = "Hosting on port %d. Others on this network should see the game." % listen_port
+	refresh_lan_info()
+	_send_beacon()
+	var where = lan_ip if lan_ip != "" else "this computer"
+	if broadcasting:
+		status = "Hosting on %s port %d. Broadcasting." % [where, listen_port]
+	else:
+		status = "Hosting on %s port %d. %s" % [where, listen_port, beacon_note]
 	return true
 
 
@@ -90,9 +105,20 @@ func join_game(ip: String, port: int) -> bool:
 
 
 func listen_for_games() -> void:
-	if udp != null:
+	if state == "browsing" and udp != null:
 		return
+	if udp != null:
+		udp.close()
+		udp = null
 	_bind_beacon(false)
+	state = "browsing"
+	if discover_started_msec == 0:
+		discover_started_msec = Time.get_ticks_msec()
+	refresh_lan_info()
+	if discover_bound:
+		status = "Searching for games on your network."
+	else:
+		status = beacon_note
 
 
 func close() -> void:
@@ -102,16 +128,26 @@ func close() -> void:
 	if udp != null:
 		udp.close()
 		udp = null
+	_close_beacon_socks()
 	state = "idle"
+	is_host = false
 	slots.clear()
 	known_peers.clear()
+	games.clear()
 	sim = null
+	broadcasting = false
+	discover_bound = false
+	discover_started_msec = 0
 
 
 func poll(dt: float) -> void:
 	_poll_enet()
 	_poll_beacon(dt)
 	_expire_games()
+	_lan_refresh_at += dt
+	if _lan_refresh_at >= 2.0:
+		_lan_refresh_at = 0.0
+		refresh_lan_info()
 	if is_host and (state == "lobby" or state == "playing"):
 		beacon_time += dt
 		if beacon_time >= 1.0:
@@ -461,34 +497,140 @@ func _send(data: Dictionary) -> void:
 	peer.put_packet(JSON.stringify(data).to_utf8_buffer())
 
 
+func seated_count() -> int:
+	var n = 0
+	for row in slots:
+		if str(row.get("name", "")) != "":
+			n += 1
+	return n
+
+
+func refresh_lan_info() -> void:
+	_lan_rows = _read_ipv4_interfaces()
+	var best_rank = 99
+	for row in _lan_rows:
+		best_rank = mini(best_rank, int(row.get("rank", 1)))
+	var ips: PackedStringArray = PackedStringArray()
+	var best_ip = ""
+	for row in _lan_rows:
+		var rank = int(row.get("rank", 1))
+		# Hide docker and veth addresses when a real NIC is present. A namespace
+		# test has only a veth, so that address stays.
+		if best_rank < 2 and rank >= 2:
+			continue
+		var ip = str(row.get("ip", ""))
+		if ip == "" or ips.has(ip):
+			continue
+		ips.append(ip)
+		if best_ip == "":
+			best_ip = ip
+	lan_ips = ips
+	lan_ip = best_ip
+
+
+## The host used to bind 0.0.0.0:24765 and send only to 255.255.255.255.
+## A wildcard socket has no interface, so that limited broadcast is dropped
+## (ENETUNREACH when nothing routes it, and on macOS it often never leaves Wi-Fi).
+## Joiners listen on 24765. The host must not bind that port, or a second
+## game on the same computer cannot hear the beacon.
 func _bind_beacon(enable_broadcast: bool) -> void:
+	discover_bound = false
+	if enable_broadcast:
+		udp = null
+		return
 	udp = PacketPeerUDP.new()
-	var err = udp.bind(BEACON_PORT)
+	var err = udp.bind(BEACON_PORT, "0.0.0.0")
 	if err != OK:
 		udp = null
-		if state == "lobby" or state == "idle":
-			status = "Discovery port is in use. Join by IP still works."
+		beacon_note = "Discovery port %d is already in use on this computer. Join by IP still works." % BEACON_PORT
 		return
-	if enable_broadcast:
-		udp.set_broadcast_enabled(true)
+	udp.set_broadcast_enabled(true)
+	discover_bound = true
 
 
 func _send_beacon() -> void:
-	if udp == null:
-		return
-	var filled = 0
-	for row in slots:
-		if str(row.get("name", "")) != "":
-			filled += 1
-	var body = JSON.stringify({
+	var rows = _beacon_rows()
+	broadcasting = false
+	var failures: PackedStringArray = PackedStringArray()
+	for row in rows:
+		var bind_ip = str(row.get("bind", ""))
+		var dest = str(row.get("dest", ""))
+		var advertise = str(row.get("ip", ""))
+		var sock = _beacon_socket(bind_ip)
+		if sock == null:
+			failures.append(bind_ip)
+			continue
+		var packet = _beacon_packet(advertise)
+		if dest != "" and _put_beacon(sock, dest, packet):
+			broadcasting = true
+		# Limited broadcast still helps on Windows. On macOS it may fail; the directed send above is the one that leaves Wi-Fi.
+		if bind_ip != "" and _put_beacon(sock, "255.255.255.255", packet):
+			broadcasting = true
+	var loopback = _beacon_socket("127.0.0.1")
+	if loopback != null and _put_beacon(loopback, "127.0.0.1", _beacon_packet(lan_ip if lan_ip != "" else "127.0.0.1")):
+		broadcasting = true
+	if broadcasting:
+		beacon_note = "Broadcasting"
+	elif failures.is_empty():
+		beacon_note = "Not broadcasting. No LAN address to send from."
+	else:
+		beacon_note = "Not broadcasting. Could not send from %s." % ", ".join(failures)
+
+
+func _beacon_rows() -> Array:
+	if _lan_rows.is_empty():
+		refresh_lan_info()
+	var best = 99
+	for row in _lan_rows:
+		best = mini(best, int(row.get("rank", 1)))
+	var out: Array = []
+	for row in _lan_rows:
+		var rank = int(row.get("rank", 1))
+		if best < 2 and rank >= 2:
+			continue
+		out.append(row)
+	return out
+
+
+func _beacon_packet(advertise_ip: String) -> PackedByteArray:
+	return JSON.stringify({
 		"n": game_name,
 		"m": map_label,
-		"p": filled,
+		"p": seated_count(),
 		"x": max_players,
 		"port": listen_port,
-	})
-	udp.set_dest_address("255.255.255.255", BEACON_PORT)
-	udp.put_packet(body.to_utf8_buffer())
+		"ip": advertise_ip,
+	}).to_utf8_buffer()
+
+
+func _put_beacon(sock: PacketPeerUDP, dest: String, packet: PackedByteArray) -> bool:
+	if sock.set_dest_address(dest, BEACON_PORT) != OK:
+		return false
+	return sock.put_packet(packet) == OK
+
+
+func _beacon_socket(bind_ip: String) -> PacketPeerUDP:
+	if bind_ip == "":
+		return null
+	if _beacon_socks.has(bind_ip):
+		var existing: PacketPeerUDP = _beacon_socks[bind_ip]
+		if existing != null and existing.is_bound():
+			return existing
+	var sock = PacketPeerUDP.new()
+	var err = sock.bind(0, bind_ip)
+	if err != OK:
+		return null
+	sock.set_broadcast_enabled(true)
+	_beacon_socks[bind_ip] = sock
+	return sock
+
+
+func _close_beacon_socks() -> void:
+	for key in _beacon_socks.keys():
+		var sock: PacketPeerUDP = _beacon_socks[key]
+		if sock != null:
+			sock.close()
+	_beacon_socks.clear()
 
 
 func _poll_beacon(dt: float) -> void:
@@ -496,23 +638,224 @@ func _poll_beacon(dt: float) -> void:
 		return
 	while udp.get_available_packet_count() > 0:
 		var bytes = udp.get_packet()
-		var ip = udp.get_packet_ip()
+		var from_ip = _normalize_ip(udp.get_packet_ip())
 		var parsed = JSON.parse_string(bytes.get_string_from_utf8())
 		if typeof(parsed) != TYPE_DICTIONARY:
 			continue
-		if is_host and ip == "127.0.0.1":
+		var advertised = _normalize_ip(str(parsed.get("ip", "")))
+		if not _usable_ipv4(from_ip):
+			from_ip = advertised
+		if not _usable_ipv4(from_ip):
 			continue
-		games[ip] = {
-			"ip": ip,
+		var key = advertised if _usable_ipv4(advertised) else from_ip
+		var connect = from_ip
+		if games.has(key):
+			var prev = str(games[key].get("ip", ""))
+			if prev != "" and prev != "127.0.0.1" and from_ip == "127.0.0.1":
+				connect = prev
+		games[key] = {
+			"ip": connect,
 			"name": str(parsed.get("n", "Game")),
 			"map": str(parsed.get("m", "")),
 			"players": int(parsed.get("p", 1)),
 			"max": int(parsed.get("x", 2)),
 			"port": int(parsed.get("port", DEFAULT_PORT)),
 			"seen": Time.get_ticks_msec(),
+			"advertised": advertised,
 		}
 	if dt < 0.0:
 		pass
+
+
+func _read_ipv4_interfaces() -> Array:
+	var os_name = OS.get_name()
+	var parsed: Array = []
+	if os_name == "macOS":
+		var text = _exec_text("/sbin/ifconfig", PackedStringArray(["-a"]))
+		if text == "":
+			text = _exec_text("ifconfig", PackedStringArray(["-a"]))
+		parsed = _parse_ifconfig(text)
+	elif os_name == "Windows":
+		parsed = _parse_ipconfig(_exec_text("ipconfig", PackedStringArray()))
+	else:
+		parsed = _parse_ip_addr(_exec_text("ip", PackedStringArray(["-4", "-o", "addr", "show"])))
+	if parsed.is_empty():
+		parsed = _guess_interfaces()
+	parsed.sort_custom(func(a, b):
+		var ra = int(a.get("rank", 1))
+		var rb = int(b.get("rank", 1))
+		if ra == rb:
+			return str(a.get("ip", "")) < str(b.get("ip", ""))
+		return ra < rb
+	)
+	return parsed
+
+
+func _parse_ip_addr(text: String) -> Array:
+	var out: Array = []
+	for line in text.split("\n"):
+		var tok: PackedStringArray = PackedStringArray()
+		for part in line.split(" "):
+			if part != "" and part != "\\":
+				tok.append(part)
+		if tok.size() < 4 or tok[2] != "inet":
+			continue
+		var name = tok[1]
+		var cidr = tok[3]
+		var ip = cidr.split("/")[0]
+		if not _usable_ipv4(ip) or ip.begins_with("127."):
+			continue
+		var prefix = 24
+		if cidr.find("/") >= 0:
+			prefix = int(cidr.split("/")[1])
+		var dest = ""
+		var at = tok.find("brd")
+		if at >= 0 and at + 1 < tok.size():
+			dest = tok[at + 1]
+		if dest == "" or dest == "0.0.0.0":
+			dest = _broadcast(ip, prefix)
+		out.append({"name": name, "ip": ip, "bind": ip, "dest": dest, "rank": _iface_rank(name, ip)})
+	return out
+
+
+func _parse_ifconfig(text: String) -> Array:
+	var out: Array = []
+	var name = ""
+	for raw in text.split("\n"):
+		if raw.length() > 0 and raw[0] != "\t" and raw[0] != " " and raw.find(":") >= 0:
+			name = raw.split(":")[0]
+			continue
+		var line = raw.strip_edges()
+		if not line.begins_with("inet "):
+			continue
+		var tok = line.split(" ")
+		var ip = ""
+		var mask = ""
+		var dest = ""
+		var i = 0
+		while i < tok.size():
+			if tok[i] == "inet" and i + 1 < tok.size():
+				ip = tok[i + 1]
+			elif tok[i] == "netmask" and i + 1 < tok.size():
+				mask = tok[i + 1]
+			elif tok[i] == "broadcast" and i + 1 < tok.size():
+				dest = tok[i + 1]
+			i += 1
+		if not _usable_ipv4(ip) or ip.begins_with("127."):
+			continue
+		if dest == "":
+			dest = _broadcast(ip, _mask_prefix(mask))
+		out.append({"name": name, "ip": ip, "bind": ip, "dest": dest, "rank": _iface_rank(name, ip)})
+	return out
+
+
+func _parse_ipconfig(text: String) -> Array:
+	var out: Array = []
+	var name = ""
+	var ip = ""
+	var mask = ""
+	for raw in text.split("\n"):
+		var line = raw.strip_edges()
+		if line.ends_with(":") and not line.contains("."):
+			if _usable_ipv4(ip):
+				out.append({"name": name, "ip": ip, "bind": ip, "dest": _broadcast(ip, _mask_prefix(mask)), "rank": _iface_rank(name, ip)})
+			name = line.trim_suffix(":")
+			ip = ""
+			mask = ""
+			continue
+		var lower = line.to_lower()
+		if lower.begins_with("ipv4 address") or lower.begins_with("ip address"):
+			ip = line.split(":")[-1].strip_edges()
+		elif lower.begins_with("subnet mask"):
+			mask = line.split(":")[-1].strip_edges()
+	if _usable_ipv4(ip):
+		out.append({"name": name, "ip": ip, "bind": ip, "dest": _broadcast(ip, _mask_prefix(mask)), "rank": _iface_rank(name, ip)})
+	return out
+
+
+func _guess_interfaces() -> Array:
+	var out: Array = []
+	for iface in IP.get_local_interfaces():
+		var name = str(iface.get("name", ""))
+		for addr in iface.get("addresses", []):
+			var ip = _normalize_ip(str(addr))
+			if not _usable_ipv4(ip) or ip.begins_with("127."):
+				continue
+			out.append({"name": name, "ip": ip, "bind": ip, "dest": _broadcast(ip, 24), "rank": _iface_rank(name, ip)})
+	return out
+
+
+func _iface_rank(name: String, ip: String) -> int:
+	var n = name.to_lower()
+	if ip.begins_with("169.254."):
+		return 3
+	if n.begins_with("docker") or n.begins_with("br-") or n.begins_with("veth") or n.begins_with("virbr") or n.begins_with("cni") or n.begins_with("flannel"):
+		return 2
+	if n.begins_with("en") or n.begins_with("eth") or n.begins_with("wlan") or n.begins_with("wl") or n.find("wi-fi") >= 0 or n.find("wifi") >= 0:
+		return 0
+	return 1
+
+
+func _mask_prefix(mask: String) -> int:
+	if mask == "":
+		return 24
+	var bits = 0
+	if mask.begins_with("0x"):
+		var n = mask.substr(2).hex_to_int()
+		while n > 0:
+			bits += int(n) & 1
+			n = int(n) >> 1
+		return bits if bits > 0 else 24
+	if mask.find(".") >= 0:
+		for part in mask.split("."):
+			var v = int(part)
+			while v > 0:
+				bits += v & 1
+				v = v >> 1
+		return bits if bits > 0 else 24
+	return 24
+
+
+func _broadcast(ip: String, prefix: int) -> String:
+	var parts = ip.split(".")
+	if parts.size() != 4:
+		return "255.255.255.255"
+	var n = (int(parts[0]) << 24) | (int(parts[1]) << 16) | (int(parts[2]) << 8) | int(parts[3])
+	var host = 0
+	if prefix < 32 and prefix >= 0:
+		host = (1 << (32 - prefix)) - 1
+	var b = n | host
+	return "%d.%d.%d.%d" % [(b >> 24) & 255, (b >> 16) & 255, (b >> 8) & 255, b & 255]
+
+
+func _usable_ipv4(ip: String) -> bool:
+	if ip == "" or ip.find(":") >= 0:
+		return false
+	var parts = ip.split(".")
+	if parts.size() != 4:
+		return false
+	for part in parts:
+		if not part.is_valid_int():
+			return false
+		var n = int(part)
+		if n < 0 or n > 255:
+			return false
+	return true
+
+
+func _normalize_ip(ip: String) -> String:
+	if ip.begins_with("::ffff:"):
+		return ip.substr(7)
+	return ip
+
+
+func _exec_text(path: String, args: PackedStringArray) -> String:
+	var out: Array = []
+	OS.execute(path, args, out, true)
+	var text = ""
+	for line in out:
+		text += str(line)
+	return text
 
 
 func _expire_games() -> void:
