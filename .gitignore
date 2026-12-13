@@ -1,6 +1,7 @@
 # Godot editor cache and import artifacts
 .godot/
 .import/
+*.import
 
 # Export output
 build/

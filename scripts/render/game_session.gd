@@ -85,6 +85,7 @@ var phase4d_shots: bool = false
 var art_shots: bool = false
 var review_shots: bool = false
 var terrain_shots: bool = false
+var painted_bases: bool = false
 var hide_chrome: bool = false
 
 
@@ -106,6 +107,8 @@ func _ready() -> void:
 		_capture_review_shots()
 	elif terrain_shots:
 		_capture_terrain_shots()
+	elif painted_bases:
+		_capture_painted_bases()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1797,6 +1800,169 @@ func _capture_phase4d() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-formation-front")
+	get_tree().quit(0)
+
+
+func _base_slots() -> Array:
+	return [
+		["watchtower", 0, 0],
+		["arrow_tower", 2, 0],
+		["bombard_tower", 4, 0],
+		["arcane_tower", 6, 0],
+		["town_hall", 0, 3],
+		["keep", 6, 3],
+		["citadel", 12, 3],
+		["barracks", 0, 9],
+		["archery", 5, 9],
+		["stable", 10, 9],
+		["mage_tower", 15, 8],
+		["farm", 0, 14],
+		["lumber_mill", 5, 14],
+		["blacksmith", 10, 14],
+		["temple", 15, 14],
+		["market", 0, 19],
+		["storehouse", 5, 19],
+		["siege", 10, 19],
+		["elite_hall", 15, 19],
+	]
+
+
+func _spawn_building_at(player: int, building_id: String, tx: int, ty: int):
+	if tx < 2 or ty < 2 or not sim.can_place(player, building_id, tx, ty):
+		return null
+	return sim.debug_spawn_building(player, building_id, tx, ty)
+
+
+func _spiral_building(player: int, building_id: String, origin: Vector2i, radius: int):
+	var built = _spawn_building_at(player, building_id, origin.x, origin.y)
+	if built != null:
+		return built
+	for r in range(1, radius + 1):
+		for y in range(origin.y - r, origin.y + r + 1):
+			for x in range(origin.x - r, origin.x + r + 1):
+				if absi(x - origin.x) != r and absi(y - origin.y) != r:
+					continue
+				built = _spawn_building_at(player, building_id, x, y)
+				if built != null:
+					return built
+	return null
+
+
+func _focus_buildings(buildings: Array) -> Vector2:
+	var min_x = 999
+	var min_y = 999
+	var max_x = 0
+	var max_y = 0
+	for e in buildings:
+		min_x = mini(min_x, e.tile_x)
+		min_y = mini(min_y, e.tile_y)
+		max_x = maxi(max_x, e.tile_x + e.fw)
+		max_y = maxi(max_y, e.tile_y + e.fh)
+	# Roofs and spires stand above the footprint, so bias the frame north.
+	var cx = (float(min_x + max_x) * 0.5) * SimConst.TILE_PX
+	var cy = (float(min_y + max_y) * 0.5) * SimConst.TILE_PX - 48.0
+	return Vector2(cx, cy)
+
+
+func _plant_base(player: int, faction_id: String, prefer: Vector2i) -> Vector2:
+	var faction = sim.lib.faction(faction_id)
+	if faction == null:
+		return Vector2.ZERO
+	var placed: Array = []
+	var mage = null
+	for row in _base_slots():
+		var role = str(row[0])
+		var bid = str(faction.buildings_by_role.get(role, ""))
+		var origin = Vector2i(prefer.x + int(row[1]), prefer.y + int(row[2]))
+		var built = _spiral_building(player, bid, origin, 10)
+		if built == null:
+			push_error("No tile for " + bid)
+			continue
+		placed.append(built)
+		if role == "mage_tower":
+			mage = built
+		print("PLACED ", bid, " ", built.tile_x, ",", built.tile_y, " ", built.fw, "x", built.fh)
+	var soldier = "human_shieldman" if faction_id == "human" else "orc_ravager"
+	if mage != null:
+		var ahead = _spiral_unit(player, soldier, mage.tile_x + mage.fw / 2, mage.tile_y + mage.fh)
+		var behind = _spiral_unit(player, soldier, mage.tile_x + mage.fw / 2, mage.tile_y - 1)
+		if ahead != null:
+			ahead.auto_acquire = false
+		if behind != null:
+			behind.auto_acquire = false
+	if placed.is_empty():
+		push_error("No open ground for the " + faction_id + " base")
+		return Vector2.ZERO
+	return _focus_buildings(placed)
+
+
+func _spiral_unit(player: int, type_id: String, tx: int, ty: int):
+	for r in range(0, 4):
+		for y in range(ty - r, ty + r + 1):
+			for x in range(tx - r, tx + r + 1):
+				if r > 0 and absi(x - tx) != r and absi(y - ty) != r:
+					continue
+				if not sim.is_walkable(x, y):
+					continue
+				var unit = sim.debug_spawn(player, type_id, x, y)
+				if unit != null:
+					return unit
+	return null
+
+
+func _capture_painted_bases() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	sim.step()
+	paused = true
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	# East meadow holds one organized base. The other faction takes the north-west grass.
+	var human_at = _plant_base(0, "human", Vector2i(41, 28))
+	var orc_at = _plant_base(1, "orc", Vector2i(10, 8))
+	var vp = get_viewport().get_visible_rect().size
+	get_viewport().warp_mouse(vp * 0.5)
+	camera.zoom = Vector2(0.78, 0.78)
+	center_camera(human_at)
+	await get_tree().process_frame
+	center_camera(human_at)
+	await get_tree().create_timer(0.45).timeout
+	await RenderingServer.frame_post_draw
+	_save_named("human-base")
+	center_camera(orc_at)
+	await get_tree().process_frame
+	center_camera(orc_at)
+	await get_tree().create_timer(0.35).timeout
+	await RenderingServer.frame_post_draw
+	_save_named("orc-base")
+	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-pan")
+	var hold = 14
+	var travel = 36
+	var frames = hold + travel + hold
+	for i in frames:
+		var t = 0.0
+		if i >= hold and i < hold + travel:
+			var u = float(i - hold) / float(travel - 1)
+			t = u * u * (3.0 - 2.0 * u)
+		elif i >= hold + travel:
+			t = 1.0
+		var at = human_at.lerp(orc_at, t)
+		get_viewport().warp_mouse(vp * 0.5)
+		center_camera(at)
+		await get_tree().create_timer(1.0 / 12.0).timeout
+		center_camera(at)
+		await RenderingServer.frame_post_draw
+		var img = get_viewport().get_texture().get_image()
+		img.save_png("/tmp/shardhold-pan/%04d.png" % i)
+	print("PAN frames ", frames)
 	get_tree().quit(0)
 
 

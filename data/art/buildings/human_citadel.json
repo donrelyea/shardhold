@@ -9,12 +9,12 @@
     4
   ],
   "frame_size": [
-    144,
-    156
+    352,
+    480
   ],
   "pivot": [
-    72,
-    150
+    176,
+    468
   ],
   "directions": [
     "s"
@@ -42,5 +42,58 @@
       "file": "res://art/sheets/buildings/human_citadel_damaged.png",
       "mask": "res://art/sheets/buildings/human_citadel_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5,
+  "fx": [
+    {
+      "id": "flame",
+      "blend": "mix",
+      "frames": 6,
+      "fps": 12,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        2,
+        0,
+        4,
+        1,
+        5,
+        3
+      ],
+      "file": "res://art/sheets/buildings/fx/human_citadel_flame.png",
+      "frame_size": [
+        352,
+        480
+      ]
+    },
+    {
+      "id": "glow",
+      "blend": "add",
+      "frames": 6,
+      "fps": 12,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        2,
+        0,
+        4,
+        1,
+        5,
+        3
+      ],
+      "file": "res://art/sheets/buildings/fx/human_citadel_glow.png",
+      "frame_size": [
+        352,
+        480
+      ]
+    }
+  ]
 }

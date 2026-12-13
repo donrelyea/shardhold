@@ -1,0 +1,1661 @@
+{
+  "schema": 1,
+  "art_scale": 2,
+  "tile_px_art": 64,
+  "engine_tile_px": 32,
+  "note": "2x art (64 px tiles). The engine renders at TILE_PX 32, so draw these at 0.5 scale (or switch the engine to 2x). Pivots are in 2x canvas pixels; halve them for 1x.",
+  "fx_conventions": {
+    "flame": "Mix blend",
+    "glow": "Add blend (CanvasItemMaterial blend_mode Add; rgb = colour, alpha = intensity)",
+    "smoke": "Mix blend",
+    "overlay": "flame+glow(+smoke) precombined for a single Mix node, slightly flatter than Add",
+    "unlit": "hide the fx layers for under-construction buildings"
+  },
+  "buildings": [
+    {
+      "id": "human_town_hall",
+      "name": "Town Hall (opt 2 refined, gate torches)",
+      "faction": "human",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/human_town_hall.png",
+      "fx": {
+        "folder": "fx/human_town_hall/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/human_town_hall_flame_f0.png",
+              "flame/human_town_hall_flame_f1.png",
+              "flame/human_town_hall_flame_f2.png",
+              "flame/human_town_hall_flame_f3.png",
+              "flame/human_town_hall_flame_f4.png",
+              "flame/human_town_hall_flame_f5.png"
+            ],
+            "strip": "flame/human_town_hall_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_town_hall_glow_f0.png",
+              "glow/human_town_hall_glow_f1.png",
+              "glow/human_town_hall_glow_f2.png",
+              "glow/human_town_hall_glow_f3.png",
+              "glow/human_town_hall_glow_f4.png",
+              "glow/human_town_hall_glow_f5.png"
+            ],
+            "strip": "glow/human_town_hall_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_town_hall_overlay_f0.png",
+              "overlay/human_town_hall_overlay_f1.png",
+              "overlay/human_town_hall_overlay_f2.png",
+              "overlay/human_town_hall_overlay_f3.png",
+              "overlay/human_town_hall_overlay_f4.png",
+              "overlay/human_town_hall_overlay_f5.png"
+            ],
+            "strip": "overlay/human_town_hall_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/human_town_hall/human_town_hall_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_town_hall",
+      "name": "Great Hut (hearth)",
+      "faction": "orc",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/orc_town_hall.png",
+      "fx": {
+        "folder": "fx/orc_town_hall/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_town_hall_flame_f0.png",
+              "flame/orc_town_hall_flame_f1.png",
+              "flame/orc_town_hall_flame_f2.png",
+              "flame/orc_town_hall_flame_f3.png",
+              "flame/orc_town_hall_flame_f4.png",
+              "flame/orc_town_hall_flame_f5.png"
+            ],
+            "strip": "flame/orc_town_hall_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_town_hall_glow_f0.png",
+              "glow/orc_town_hall_glow_f1.png",
+              "glow/orc_town_hall_glow_f2.png",
+              "glow/orc_town_hall_glow_f3.png",
+              "glow/orc_town_hall_glow_f4.png",
+              "glow/orc_town_hall_glow_f5.png"
+            ],
+            "strip": "glow/orc_town_hall_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_town_hall_overlay_f0.png",
+              "overlay/orc_town_hall_overlay_f1.png",
+              "overlay/orc_town_hall_overlay_f2.png",
+              "overlay/orc_town_hall_overlay_f3.png",
+              "overlay/orc_town_hall_overlay_f4.png",
+              "overlay/orc_town_hall_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_town_hall_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_town_hall/orc_town_hall_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_keep",
+      "name": "Keep (c4, banners painted out)",
+      "faction": "human",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/human_keep.png",
+      "fx": {
+        "folder": "fx/human_keep/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/human_keep_flame_f0.png",
+              "flame/human_keep_flame_f1.png",
+              "flame/human_keep_flame_f2.png",
+              "flame/human_keep_flame_f3.png",
+              "flame/human_keep_flame_f4.png",
+              "flame/human_keep_flame_f5.png"
+            ],
+            "strip": "flame/human_keep_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_keep_glow_f0.png",
+              "glow/human_keep_glow_f1.png",
+              "glow/human_keep_glow_f2.png",
+              "glow/human_keep_glow_f3.png",
+              "glow/human_keep_glow_f4.png",
+              "glow/human_keep_glow_f5.png"
+            ],
+            "strip": "glow/human_keep_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_keep_overlay_f0.png",
+              "overlay/human_keep_overlay_f1.png",
+              "overlay/human_keep_overlay_f2.png",
+              "overlay/human_keep_overlay_f3.png",
+              "overlay/human_keep_overlay_f4.png",
+              "overlay/human_keep_overlay_f5.png"
+            ],
+            "strip": "overlay/human_keep_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/human_keep/human_keep_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_keep",
+      "name": "Stronghold (c3)",
+      "faction": "orc",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/orc_keep.png",
+      "fx": {
+        "folder": "fx/orc_keep/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_keep_flame_f0.png",
+              "flame/orc_keep_flame_f1.png",
+              "flame/orc_keep_flame_f2.png",
+              "flame/orc_keep_flame_f3.png",
+              "flame/orc_keep_flame_f4.png",
+              "flame/orc_keep_flame_f5.png"
+            ],
+            "strip": "flame/orc_keep_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_keep_glow_f0.png",
+              "glow/orc_keep_glow_f1.png",
+              "glow/orc_keep_glow_f2.png",
+              "glow/orc_keep_glow_f3.png",
+              "glow/orc_keep_glow_f4.png",
+              "glow/orc_keep_glow_f5.png"
+            ],
+            "strip": "glow/orc_keep_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_keep_overlay_f0.png",
+              "overlay/orc_keep_overlay_f1.png",
+              "overlay/orc_keep_overlay_f2.png",
+              "overlay/orc_keep_overlay_f3.png",
+              "overlay/orc_keep_overlay_f4.png",
+              "overlay/orc_keep_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_keep_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_keep/orc_keep_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_citadel",
+      "name": "Castle tier (c4, banners painted out)",
+      "faction": "human",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/human_citadel.png",
+      "fx": {
+        "folder": "fx/human_citadel/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/human_citadel_flame_f0.png",
+              "flame/human_citadel_flame_f1.png",
+              "flame/human_citadel_flame_f2.png",
+              "flame/human_citadel_flame_f3.png",
+              "flame/human_citadel_flame_f4.png",
+              "flame/human_citadel_flame_f5.png"
+            ],
+            "strip": "flame/human_citadel_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_citadel_glow_f0.png",
+              "glow/human_citadel_glow_f1.png",
+              "glow/human_citadel_glow_f2.png",
+              "glow/human_citadel_glow_f3.png",
+              "glow/human_citadel_glow_f4.png",
+              "glow/human_citadel_glow_f5.png"
+            ],
+            "strip": "glow/human_citadel_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_citadel_overlay_f0.png",
+              "overlay/human_citadel_overlay_f1.png",
+              "overlay/human_citadel_overlay_f2.png",
+              "overlay/human_citadel_overlay_f3.png",
+              "overlay/human_citadel_overlay_f4.png",
+              "overlay/human_citadel_overlay_f5.png"
+            ],
+            "strip": "overlay/human_citadel_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/human_citadel/human_citadel_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_citadel",
+      "name": "Fortress (c3)",
+      "faction": "orc",
+      "footprint": [
+        4,
+        4
+      ],
+      "canvas": [
+        352,
+        480
+      ],
+      "pivot": [
+        176,
+        468
+      ],
+      "file": "buildings/orc_citadel.png",
+      "fx": {
+        "folder": "fx/orc_citadel/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_citadel_flame_f0.png",
+              "flame/orc_citadel_flame_f1.png",
+              "flame/orc_citadel_flame_f2.png",
+              "flame/orc_citadel_flame_f3.png",
+              "flame/orc_citadel_flame_f4.png",
+              "flame/orc_citadel_flame_f5.png"
+            ],
+            "strip": "flame/orc_citadel_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_citadel_glow_f0.png",
+              "glow/orc_citadel_glow_f1.png",
+              "glow/orc_citadel_glow_f2.png",
+              "glow/orc_citadel_glow_f3.png",
+              "glow/orc_citadel_glow_f4.png",
+              "glow/orc_citadel_glow_f5.png"
+            ],
+            "strip": "glow/orc_citadel_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_citadel_overlay_f0.png",
+              "overlay/orc_citadel_overlay_f1.png",
+              "overlay/orc_citadel_overlay_f2.png",
+              "overlay/orc_citadel_overlay_f3.png",
+              "overlay/orc_citadel_overlay_f4.png",
+              "overlay/orc_citadel_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_citadel_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_citadel/orc_citadel_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_blacksmith",
+      "name": "Blacksmith (c2, both fires lit)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_blacksmith.png",
+      "fx": {
+        "folder": "fx/human_blacksmith/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/human_blacksmith_flame_f0.png",
+              "flame/human_blacksmith_flame_f1.png",
+              "flame/human_blacksmith_flame_f2.png",
+              "flame/human_blacksmith_flame_f3.png",
+              "flame/human_blacksmith_flame_f4.png",
+              "flame/human_blacksmith_flame_f5.png"
+            ],
+            "strip": "flame/human_blacksmith_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_blacksmith_glow_f0.png",
+              "glow/human_blacksmith_glow_f1.png",
+              "glow/human_blacksmith_glow_f2.png",
+              "glow/human_blacksmith_glow_f3.png",
+              "glow/human_blacksmith_glow_f4.png",
+              "glow/human_blacksmith_glow_f5.png"
+            ],
+            "strip": "glow/human_blacksmith_glow_strip_6f.png"
+          },
+          "smoke": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "smoke/human_blacksmith_smoke_f0.png",
+              "smoke/human_blacksmith_smoke_f1.png",
+              "smoke/human_blacksmith_smoke_f2.png",
+              "smoke/human_blacksmith_smoke_f3.png",
+              "smoke/human_blacksmith_smoke_f4.png",
+              "smoke/human_blacksmith_smoke_f5.png"
+            ],
+            "strip": "smoke/human_blacksmith_smoke_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_blacksmith_overlay_f0.png",
+              "overlay/human_blacksmith_overlay_f1.png",
+              "overlay/human_blacksmith_overlay_f2.png",
+              "overlay/human_blacksmith_overlay_f3.png",
+              "overlay/human_blacksmith_overlay_f4.png",
+              "overlay/human_blacksmith_overlay_f5.png"
+            ],
+            "strip": "overlay/human_blacksmith_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/human_blacksmith/human_blacksmith_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_blacksmith",
+      "name": "War Forge (c2)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_blacksmith.png",
+      "fx": {
+        "folder": "fx/orc_blacksmith/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_blacksmith_flame_f0.png",
+              "flame/orc_blacksmith_flame_f1.png",
+              "flame/orc_blacksmith_flame_f2.png",
+              "flame/orc_blacksmith_flame_f3.png",
+              "flame/orc_blacksmith_flame_f4.png",
+              "flame/orc_blacksmith_flame_f5.png"
+            ],
+            "strip": "flame/orc_blacksmith_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_blacksmith_glow_f0.png",
+              "glow/orc_blacksmith_glow_f1.png",
+              "glow/orc_blacksmith_glow_f2.png",
+              "glow/orc_blacksmith_glow_f3.png",
+              "glow/orc_blacksmith_glow_f4.png",
+              "glow/orc_blacksmith_glow_f5.png"
+            ],
+            "strip": "glow/orc_blacksmith_glow_strip_6f.png"
+          },
+          "smoke": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "smoke/orc_blacksmith_smoke_f0.png",
+              "smoke/orc_blacksmith_smoke_f1.png",
+              "smoke/orc_blacksmith_smoke_f2.png",
+              "smoke/orc_blacksmith_smoke_f3.png",
+              "smoke/orc_blacksmith_smoke_f4.png",
+              "smoke/orc_blacksmith_smoke_f5.png"
+            ],
+            "strip": "smoke/orc_blacksmith_smoke_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_blacksmith_overlay_f0.png",
+              "overlay/orc_blacksmith_overlay_f1.png",
+              "overlay/orc_blacksmith_overlay_f2.png",
+              "overlay/orc_blacksmith_overlay_f3.png",
+              "overlay/orc_blacksmith_overlay_f4.png",
+              "overlay/orc_blacksmith_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_blacksmith_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_blacksmith/orc_blacksmith_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_mage_tower",
+      "name": "Mage Tower (c1)",
+      "faction": "human",
+      "footprint": [
+        2,
+        2
+      ],
+      "canvas": [
+        160,
+        272
+      ],
+      "pivot": [
+        80,
+        260
+      ],
+      "file": "buildings/human_mage_tower.png",
+      "fx": {
+        "folder": "fx/human_mage_tower/",
+        "layers": {
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_mage_tower_glow_f0.png",
+              "glow/human_mage_tower_glow_f1.png",
+              "glow/human_mage_tower_glow_f2.png",
+              "glow/human_mage_tower_glow_f3.png",
+              "glow/human_mage_tower_glow_f4.png",
+              "glow/human_mage_tower_glow_f5.png"
+            ],
+            "strip": null
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_mage_tower_overlay_f0.png",
+              "overlay/human_mage_tower_overlay_f1.png",
+              "overlay/human_mage_tower_overlay_f2.png",
+              "overlay/human_mage_tower_overlay_f3.png",
+              "overlay/human_mage_tower_overlay_f4.png",
+              "overlay/human_mage_tower_overlay_f5.png"
+            ],
+            "strip": null
+          }
+        },
+        "animation": {
+          "type": "glow_loop",
+          "frames": 6,
+          "fps": 10,
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "note": "gentle glow loop in frame order"
+        },
+        "lit_still": "fx/human_mage_tower/human_mage_tower_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_mage_tower",
+      "name": "Spirit Lodge (c2)",
+      "faction": "orc",
+      "footprint": [
+        2,
+        2
+      ],
+      "canvas": [
+        160,
+        272
+      ],
+      "pivot": [
+        80,
+        260
+      ],
+      "file": "buildings/orc_mage_tower.png",
+      "fx": {
+        "folder": "fx/orc_mage_tower/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_mage_tower_flame_f0.png",
+              "flame/orc_mage_tower_flame_f1.png",
+              "flame/orc_mage_tower_flame_f2.png",
+              "flame/orc_mage_tower_flame_f3.png",
+              "flame/orc_mage_tower_flame_f4.png",
+              "flame/orc_mage_tower_flame_f5.png"
+            ],
+            "strip": null
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_mage_tower_glow_f0.png",
+              "glow/orc_mage_tower_glow_f1.png",
+              "glow/orc_mage_tower_glow_f2.png",
+              "glow/orc_mage_tower_glow_f3.png",
+              "glow/orc_mage_tower_glow_f4.png",
+              "glow/orc_mage_tower_glow_f5.png"
+            ],
+            "strip": null
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_mage_tower_overlay_f0.png",
+              "overlay/orc_mage_tower_overlay_f1.png",
+              "overlay/orc_mage_tower_overlay_f2.png",
+              "overlay/orc_mage_tower_overlay_f3.png",
+              "overlay/orc_mage_tower_overlay_f4.png",
+              "overlay/orc_mage_tower_overlay_f5.png"
+            ],
+            "strip": null
+          }
+        },
+        "animation": {
+          "type": "glow_loop",
+          "frames": 6,
+          "fps": 10,
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "note": "gentle glow loop in frame order"
+        },
+        "lit_still": "fx/orc_mage_tower/orc_mage_tower_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_temple",
+      "name": "Chapel (c3, blue glow C)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_temple.png",
+      "fx": {
+        "folder": "fx/human_temple/",
+        "layers": {
+          "glow": {
+            "blend": "add",
+            "frames": 10,
+            "files": [
+              "glow/human_temple_glow_f0.png",
+              "glow/human_temple_glow_f1.png",
+              "glow/human_temple_glow_f2.png",
+              "glow/human_temple_glow_f3.png",
+              "glow/human_temple_glow_f4.png",
+              "glow/human_temple_glow_f5.png",
+              "glow/human_temple_glow_f6.png",
+              "glow/human_temple_glow_f7.png",
+              "glow/human_temple_glow_f8.png",
+              "glow/human_temple_glow_f9.png"
+            ],
+            "strip": "glow/human_temple_glow_strip_10f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 10,
+            "files": [
+              "overlay/human_temple_overlay_f0.png",
+              "overlay/human_temple_overlay_f1.png",
+              "overlay/human_temple_overlay_f2.png",
+              "overlay/human_temple_overlay_f3.png",
+              "overlay/human_temple_overlay_f4.png",
+              "overlay/human_temple_overlay_f5.png",
+              "overlay/human_temple_overlay_f6.png",
+              "overlay/human_temple_overlay_f7.png",
+              "overlay/human_temple_overlay_f8.png",
+              "overlay/human_temple_overlay_f9.png"
+            ],
+            "strip": "overlay/human_temple_overlay_strip_10f.png"
+          }
+        },
+        "animation": {
+          "type": "pulse",
+          "frames": 10,
+          "fps": 10,
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "note": "slow eased breathing pulse, 0.5-0.5cos(2*pi*k/10), loop in frame order"
+        },
+        "lit_still": "fx/human_temple/human_temple_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_temple",
+      "name": "Drum Circle (c3)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_temple.png",
+      "fx": {
+        "folder": "fx/orc_temple/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_temple_flame_f0.png",
+              "flame/orc_temple_flame_f1.png",
+              "flame/orc_temple_flame_f2.png",
+              "flame/orc_temple_flame_f3.png",
+              "flame/orc_temple_flame_f4.png",
+              "flame/orc_temple_flame_f5.png"
+            ],
+            "strip": "flame/orc_temple_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_temple_glow_f0.png",
+              "glow/orc_temple_glow_f1.png",
+              "glow/orc_temple_glow_f2.png",
+              "glow/orc_temple_glow_f3.png",
+              "glow/orc_temple_glow_f4.png",
+              "glow/orc_temple_glow_f5.png"
+            ],
+            "strip": "glow/orc_temple_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_temple_overlay_f0.png",
+              "overlay/orc_temple_overlay_f1.png",
+              "overlay/orc_temple_overlay_f2.png",
+              "overlay/orc_temple_overlay_f3.png",
+              "overlay/orc_temple_overlay_f4.png",
+              "overlay/orc_temple_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_temple_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_temple/orc_temple_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_stable",
+      "name": "Stable (Rev B hall, one horse at 1.7)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_stable.png",
+      "fx": null
+    },
+    {
+      "id": "orc_stable",
+      "name": "Boar Pen (c1)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_stable.png",
+      "fx": null
+    },
+    {
+      "id": "human_market",
+      "name": "Market (c1)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_market.png",
+      "fx": null
+    },
+    {
+      "id": "orc_market",
+      "name": "Trading Post (c3)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_market.png",
+      "fx": null
+    },
+    {
+      "id": "human_siege",
+      "name": "Siege Workshop (c3)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_siege.png",
+      "fx": null
+    },
+    {
+      "id": "orc_siege",
+      "name": "Siege Yard (c3, angle fixed)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_siege.png",
+      "fx": null
+    },
+    {
+      "id": "human_elite_hall",
+      "name": "Banner Hall (c2, step braziers)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_elite_hall.png",
+      "fx": {
+        "folder": "fx/human_elite_hall/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/human_elite_hall_flame_f0.png",
+              "flame/human_elite_hall_flame_f1.png",
+              "flame/human_elite_hall_flame_f2.png",
+              "flame/human_elite_hall_flame_f3.png",
+              "flame/human_elite_hall_flame_f4.png",
+              "flame/human_elite_hall_flame_f5.png"
+            ],
+            "strip": "flame/human_elite_hall_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/human_elite_hall_glow_f0.png",
+              "glow/human_elite_hall_glow_f1.png",
+              "glow/human_elite_hall_glow_f2.png",
+              "glow/human_elite_hall_glow_f3.png",
+              "glow/human_elite_hall_glow_f4.png",
+              "glow/human_elite_hall_glow_f5.png"
+            ],
+            "strip": "glow/human_elite_hall_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/human_elite_hall_overlay_f0.png",
+              "overlay/human_elite_hall_overlay_f1.png",
+              "overlay/human_elite_hall_overlay_f2.png",
+              "overlay/human_elite_hall_overlay_f3.png",
+              "overlay/human_elite_hall_overlay_f4.png",
+              "overlay/human_elite_hall_overlay_f5.png"
+            ],
+            "strip": "overlay/human_elite_hall_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/human_elite_hall/human_elite_hall_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "orc_elite_hall",
+      "name": "Ogre Mound (c1, braziers)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_elite_hall.png",
+      "fx": {
+        "folder": "fx/orc_elite_hall/",
+        "layers": {
+          "flame": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "flame/orc_elite_hall_flame_f0.png",
+              "flame/orc_elite_hall_flame_f1.png",
+              "flame/orc_elite_hall_flame_f2.png",
+              "flame/orc_elite_hall_flame_f3.png",
+              "flame/orc_elite_hall_flame_f4.png",
+              "flame/orc_elite_hall_flame_f5.png"
+            ],
+            "strip": "flame/orc_elite_hall_flame_strip_6f.png"
+          },
+          "glow": {
+            "blend": "add",
+            "frames": 6,
+            "files": [
+              "glow/orc_elite_hall_glow_f0.png",
+              "glow/orc_elite_hall_glow_f1.png",
+              "glow/orc_elite_hall_glow_f2.png",
+              "glow/orc_elite_hall_glow_f3.png",
+              "glow/orc_elite_hall_glow_f4.png",
+              "glow/orc_elite_hall_glow_f5.png"
+            ],
+            "strip": "glow/orc_elite_hall_glow_strip_6f.png"
+          },
+          "overlay": {
+            "blend": "mix",
+            "frames": 6,
+            "files": [
+              "overlay/orc_elite_hall_overlay_f0.png",
+              "overlay/orc_elite_hall_overlay_f1.png",
+              "overlay/orc_elite_hall_overlay_f2.png",
+              "overlay/orc_elite_hall_overlay_f3.png",
+              "overlay/orc_elite_hall_overlay_f4.png",
+              "overlay/orc_elite_hall_overlay_f5.png"
+            ],
+            "strip": "overlay/orc_elite_hall_overlay_strip_6f.png"
+          }
+        },
+        "animation": {
+          "type": "flicker",
+          "frames": 6,
+          "fps": 12,
+          "fps_range": [
+            10,
+            12
+          ],
+          "order": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            2,
+            0,
+            4,
+            1,
+            5,
+            3
+          ]
+        },
+        "lit_still": "fx/orc_elite_hall/orc_elite_hall_lit_still_f0.png"
+      }
+    },
+    {
+      "id": "human_farm",
+      "name": "Farm (3x3, v2 c1)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_farm.png",
+      "fx": null
+    },
+    {
+      "id": "orc_farm",
+      "name": "Grub Pit (3x3, c1)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_farm.png",
+      "fx": null
+    },
+    {
+      "id": "human_barracks",
+      "name": "Barracks (v3 option B)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_barracks.png",
+      "fx": null
+    },
+    {
+      "id": "orc_barracks",
+      "name": "War Pit",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_barracks.png",
+      "fx": null
+    },
+    {
+      "id": "human_archery",
+      "name": "Archery Range (variant 1)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_archery.png",
+      "fx": null
+    },
+    {
+      "id": "orc_archery",
+      "name": "Throwing Range (option A)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_archery.png",
+      "fx": null
+    },
+    {
+      "id": "human_storehouse",
+      "name": "Storehouse (c1)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_storehouse.png",
+      "fx": null
+    },
+    {
+      "id": "orc_storehouse",
+      "name": "Haul Yard (c1)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_storehouse.png",
+      "fx": null
+    },
+    {
+      "id": "human_lumber_mill",
+      "name": "Lumber Mill (c1)",
+      "faction": "human",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/human_lumber_mill.png",
+      "fx": null
+    },
+    {
+      "id": "orc_lumber_mill",
+      "name": "Lumber Mill (c1)",
+      "faction": "orc",
+      "footprint": [
+        3,
+        3
+      ],
+      "canvas": [
+        256,
+        320
+      ],
+      "pivot": [
+        128,
+        308
+      ],
+      "file": "buildings/orc_lumber_mill.png",
+      "fx": null
+    },
+    {
+      "id": "human_watchtower",
+      "name": "Watchtower",
+      "faction": "human",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/human_watchtower.png",
+      "fx": null
+    },
+    {
+      "id": "human_arrow_tower",
+      "name": "Guard Tower",
+      "faction": "human",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/human_arrow_tower.png",
+      "fx": null
+    },
+    {
+      "id": "human_bombard_tower",
+      "name": "Cannon Tower",
+      "faction": "human",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/human_bombard_tower.png",
+      "fx": null
+    },
+    {
+      "id": "human_arcane_tower",
+      "name": "Arcane Spire",
+      "faction": "human",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/human_arcane_tower.png",
+      "fx": null
+    },
+    {
+      "id": "orc_watchtower",
+      "name": "Lookout Post",
+      "faction": "orc",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/orc_watchtower.png",
+      "fx": null
+    },
+    {
+      "id": "orc_arrow_tower",
+      "name": "Axe Tower",
+      "faction": "orc",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/orc_arrow_tower.png",
+      "fx": null
+    },
+    {
+      "id": "orc_bombard_tower",
+      "name": "Boulder Tower",
+      "faction": "orc",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/orc_bombard_tower.png",
+      "fx": null
+    },
+    {
+      "id": "orc_arcane_tower",
+      "name": "Totem Tower",
+      "faction": "orc",
+      "footprint": [
+        1,
+        1
+      ],
+      "canvas": [
+        96,
+        208
+      ],
+      "pivot": [
+        48,
+        196
+      ],
+      "file": "buildings/orc_arcane_tower.png",
+      "fx": null
+    }
+  ]
+}

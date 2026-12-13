@@ -17,6 +17,7 @@ func run() -> int:
 	_check_map_path()
 	_check_combat()
 	_check_supply_cap()
+	_check_wide_farms()
 	_check_edge_spawns()
 	_check_sandbox_wave()
 	_check_formations()
@@ -236,6 +237,74 @@ func _check_supply_cap() -> void:
 	_check(sim.players[0].gold == gold_before, "train at supply cap spends nothing")
 	sim.debug_spawn_building(0, "human_farm", 24, 30)
 	_check(sim.supply_cap_of(0) == 18, "farm adds 8 supply, cap %d" % sim.supply_cap_of(0))
+
+
+func _check_wide_farms() -> void:
+	var lib = DataLibrary.load_default()
+	var human = lib.building("human_farm")
+	var orc = lib.building("orc_farm")
+	_check(human != null and human.fw == 3 and human.fh == 3, "human farm is 3x3")
+	_check(orc != null and orc.fw == 3 and orc.fh == 3, "orc grub pit is 3x3")
+	_check(lib.building("elf_farm").fw == 2 and lib.building("dwarf_farm").fw == 2 and lib.building("goblin_farm").fw == 2, "other farms stay 2x2")
+	for map_path in MAPS:
+		var sim = _make(map_path, false)
+		sim.ai_enabled = false
+		for pid in 2:
+			var bid = "human_farm" if pid == 0 else "orc_farm"
+			var hall = sim.town_hall(pid)
+			_check(hall != null, map_path.get_file() + " has a hall")
+			if hall == null:
+				continue
+			var spot = _farm_ring(sim, pid, bid, hall.tile_x + hall.fw / 2, hall.tile_y + hall.fh / 2)
+			_check(spot.x >= 0, "%s ring finds a 3x3 %s" % [map_path.get_file(), bid])
+			if spot.x < 0:
+				continue
+			var built = sim.debug_spawn_building(pid, bid, spot.x, spot.y)
+			_check(built != null and built.fw == 3 and built.fh == 3, "placed 3x3 " + bid)
+			if built == null:
+				continue
+			var worker_id = 0
+			for id in sim.units_with_role(pid, "worker"):
+				worker_id = int(id)
+				break
+			var worker = sim.entity_by_id(worker_id)
+			_check(worker != null, "worker for " + bid)
+			if worker == null:
+				continue
+			var here = sim.tile_of_pos(worker.x, worker.y)
+			var goals = sim._adjacent_walkable(built.tile_x, built.tile_y, built.fw, built.fh)
+			var reached = false
+			for g in goals:
+				if g == here or not sim._path(here, g, pid).is_empty():
+					reached = true
+					break
+			_check(not goals.is_empty() and reached, "worker paths to the 3x3 " + bid)
+			var north = Vector2i(built.tile_x + 1, built.tile_y - 1)
+			var south = Vector2i(built.tile_x + 1, built.tile_y + built.fh)
+			if sim.is_walkable(north.x, north.y) and sim.is_walkable(south.x, south.y):
+				var around = sim._path(north, south, pid)
+				_check(not around.is_empty(), "path goes around " + bid)
+				var stepped = false
+				for t in around:
+					if t.x >= built.tile_x and t.x < built.tile_x + built.fw and t.y >= built.tile_y and t.y < built.tile_y + built.fh:
+						stepped = true
+				_check(not stepped, "path stays off " + bid)
+
+
+func _farm_ring(sim, pid: int, building_id: String, ox: int, oy: int) -> Vector2i:
+	var data = sim.lib.building(building_id)
+	if data == null:
+		return Vector2i(-1, -1)
+	for r in range(4, 11):
+		for y in range(oy - r, oy + r + 1):
+			for x in range(ox - r, ox + r + 1):
+				if absi(x - ox) != r and absi(y - oy) != r:
+					continue
+				if x < 2 or y < 2 or x + data.fw > sim.map_w - 2 or y + data.fh > sim.map_h - 2:
+					continue
+				if sim.can_place(pid, building_id, x, y):
+					return Vector2i(x, y)
+	return Vector2i(-1, -1)
 
 
 func _check_edge_spawns() -> void:
