@@ -2,8 +2,8 @@
   "schema": 1,
   "art_scale": 2,
   "tile_px_art": 64,
-  "engine_tile_px": 32,
-  "note": "2x art (64 px tiles). The engine renders at TILE_PX 32, so draw these at 0.5 scale (or switch the engine to 2x). Pivots are in 2x canvas pixels; halve them for 1x.",
+  "engine_tile_px": 64,
+  "note": "2x art (64 px tiles). The engine draws these at render_scale 1.0 on a 64 px visual tile (zoom 1 is 1 source pixel = 1 screen pixel). Pivots stay in source pixels. 1x unit and terrain art is nearest-upscaled.",
   "fx_conventions": {
     "flame": "Mix blend",
     "glow": "Add blend (CanvasItemMaterial blend_mode Add; rgb = colour, alpha = intensity)",

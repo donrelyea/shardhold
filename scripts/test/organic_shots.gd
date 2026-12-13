@@ -124,7 +124,7 @@ func _stamp_units(img: Image, sprites: SpriteLib, units: Array, team: Color) -> 
 		var sheet = tex.get_image()
 		var region = sprites.frame_region(spec, "idle", 0, 0)
 		var pivot = sprites.pivot_of(spec)
-		var foot = Vector2(float(e.x) / float(SimConst.FP) * SimConst.TILE_PX, float(e.y) / float(SimConst.FP) * SimConst.TILE_PX + 10.0)
+		var foot = Vector2(float(e.x) / float(SimConst.FP) * SimConst.ART_PX, float(e.y) / float(SimConst.FP) * SimConst.ART_PX + 10.0)
 		var top = foot - pivot
 		var sx = int(region.position.x)
 		var sy = int(region.position.y)
@@ -226,10 +226,10 @@ func _save_pair(img: Image, stem: String, tx: int, ty: int, tw: int, th: int) ->
 
 
 func _crop(img: Image, tx: int, ty: int, tw: int, th: int) -> Image:
-	var x = tx * SimConst.TILE_PX
-	var y = ty * SimConst.TILE_PX
-	var w = mini(tw * SimConst.TILE_PX, img.get_width() - x)
-	var h = mini(th * SimConst.TILE_PX, img.get_height() - y)
+	var x = tx * SimConst.ART_PX
+	var y = ty * SimConst.ART_PX
+	var w = mini(tw * SimConst.ART_PX, img.get_width() - x)
+	var h = mini(th * SimConst.ART_PX, img.get_height() - y)
 	return img.get_region(Rect2i(x, y, w, h))
 
 

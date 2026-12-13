@@ -4,10 +4,11 @@ extends Node2D
 ## Draws the map and entities from SpriteLib. Positions are interpolated.
 ## Nothing here is simulated, and no pixel path is special-cased by faction.
 ##
-## Entities are child canvas items sorted by simulation y. A building whose
-## art manifest sets render_scale (the painted 2x sheets use 0.5) is drawn
-## with linear filtering. Glow layers are a child with an additive material.
-## Units and terrain stay on nearest filtering.
+## Entities are child canvas items sorted by simulation y. Painted buildings
+## are 2x art drawn at render_scale 1.0, so one source pixel is one world
+## pixel. 1x sheets (units, terrain, unpainted buildings) are nearest-upscaled
+## by SimConst.VISUAL_SCALE. A fractional render_scale still uses linear
+## filtering. Glow layers are a child with an additive material.
 
 var sim: SimWorld
 var session = null
@@ -27,6 +28,7 @@ var _overlay: OverlayLayer
 var _ghost_layer: GhostLayer
 var _actors: Dictionary = {}
 var _actors_sim: SimWorld
+var _art_top: Dictionary = {}
 var _pen: CanvasItem
 var _org: Vector2 = Vector2.ZERO
 
@@ -90,8 +92,8 @@ func _process(_delta: float) -> void:
 
 
 func _rebuild_terrain() -> void:
-	var w = sim.map_w * SimConst.TILE_PX
-	var h = sim.map_h * SimConst.TILE_PX
+	var w = sim.map_w * SimConst.ART_PX
+	var h = sim.map_h * SimConst.ART_PX
 	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	_cache_terrain_flags()
 	_pass_ground(img)
@@ -202,8 +204,8 @@ func _try_fillet(img: Image, x: int, y: int, corner: String, ax: int, ay: int, b
 	var rect = sprites.terrain_rect(piece)
 	if rect.size.x < 1.0:
 		return
-	var px = cx * SimConst.TILE_PX - int(rect.size.x) / 2
-	var py = cy * SimConst.TILE_PX - int(rect.size.y) / 2
+	var px = cx * SimConst.ART_PX - int(rect.size.x) / 2
+	var py = cy * SimConst.ART_PX - int(rect.size.y) / 2
 	_blit_top_left(img, piece, px, py)
 
 
@@ -403,12 +405,13 @@ func _paint_deck(img: Image, cells: Array) -> void:
 		max_y = maxi(max_y, p.y)
 	# Troops walk from bank to bank. A north-south channel means an east-west crossing.
 	var travel_x: bool = _crossing_east_west(cells)
-	var x0 = min_x * SimConst.TILE_PX
-	var y0 = min_y * SimConst.TILE_PX
-	var x1 = (max_x + 1) * SimConst.TILE_PX
-	var y1 = (max_y + 1) * SimConst.TILE_PX
+	var x0 = min_x * SimConst.ART_PX
+	var y0 = min_y * SimConst.ART_PX
+	var x1 = (max_x + 1) * SimConst.ART_PX
+	var y1 = (max_y + 1) * SimConst.ART_PX
 	# Match the locked bridge cell: boards run bank to bank, rails only on the
-	# two sides, posts only at the four corners. Seams do not follow the 32px grid.
+	# two sides, posts only at the four corners. Seams do not follow the tile grid.
+	# Coordinates are 1x art pixels; the ground texture is nearest-upscaled on draw.
 	var plank = Color(126.0 / 255.0, 80.0 / 255.0, 48.0 / 255.0)
 	var gap = Color(92.0 / 255.0, 58.0 / 255.0, 34.0 / 255.0)
 	var rail = Color(84.0 / 255.0, 54.0 / 255.0, 32.0 / 255.0)
@@ -452,7 +455,8 @@ func _draw_water_shimmer() -> void:
 			var streak = shimmer_rect(x, y, shift, tick)
 			if streak.size.x < 1.0:
 				continue
-			_pen.draw_rect(streak, col)
+			var s = float(SimConst.VISUAL_SCALE)
+			_pen.draw_rect(Rect2(streak.position * s, streak.size * s), col)
 
 
 ## One shimmer streak for this water tile, or an empty rect. Interior water
@@ -467,16 +471,16 @@ func shimmer_rect(x: int, y: int, shift: int, tick: int) -> Rect2:
 		return Rect2()
 	if (x + y + tick) % 5 != 0:
 		return Rect2()
-	var px = x * SimConst.TILE_PX + (x * 5 + shift) % 22
-	var py = y * SimConst.TILE_PX + (y * 3 + shift / 2) % 22
+	var px = x * SimConst.ART_PX + (x * 5 + shift) % 22
+	var py = y * SimConst.ART_PX + (y * 3 + shift / 2) % 22
 	var streak = Rect2(px, py, 10, 2)
 	var mask = -1
 	if _shore_mask.size() == sim.map_w * sim.map_h:
 		mask = _shore_mask[y * sim.map_w + x]
 	if mask == 255:
 		return streak
-	var inset = (SimConst.TILE_PX - 18) / 2
-	var inner = Rect2(x * SimConst.TILE_PX + inset, y * SimConst.TILE_PX + inset, 18, 18)
+	var inset = (SimConst.ART_PX - 18) / 2
+	var inner = Rect2(x * SimConst.ART_PX + inset, y * SimConst.ART_PX + inset, 18, 18)
 	streak = streak.intersection(inner)
 	if streak.size.x < 1.0 or streak.size.y < 1.0:
 		return Rect2()
@@ -529,12 +533,12 @@ func _blit_tile(dest: Image, tile_name: String, tx: int, ty: int, nudge_x: int =
 		return
 	var sw = int(rect.size.x)
 	var sh = int(rect.size.y)
-	var dx = tx * SimConst.TILE_PX + nudge_x
-	var dy = ty * SimConst.TILE_PX + nudge_y
-	if sw != SimConst.TILE_PX:
-		dx += int((float(SimConst.TILE_PX) - float(sw)) / 2.0)
+	var dx = tx * SimConst.ART_PX + nudge_x
+	var dy = ty * SimConst.ART_PX + nudge_y
+	if sw != SimConst.ART_PX:
+		dx += int((float(SimConst.ART_PX) - float(sw)) / 2.0)
 	if sprites.terrain_anchor(tile_name) == "bottom":
-		dy = (ty + 1) * SimConst.TILE_PX - sh + nudge_y
+		dy = (ty + 1) * SimConst.ART_PX - sh + nudge_y
 	_blend_piece(dest, tile_name, int(rect.position.x), int(rect.position.y), sw, sh, dx, dy)
 
 
@@ -667,7 +671,8 @@ func _draw() -> void:
 func _paint_ground(canvas: CanvasItem) -> void:
 	_bind(canvas)
 	if terrain_tex != null:
-		_pen.draw_texture(terrain_tex, Vector2.ZERO)
+		var dest = Rect2(Vector2.ZERO, Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX))
+		_pen.draw_texture_rect(terrain_tex, dest, false)
 	_draw_water_shimmer()
 
 
@@ -767,8 +772,7 @@ func _sync_actors() -> void:
 		var filt = CanvasItem.TEXTURE_FILTER_NEAREST
 		if e.kind == SimEntity.Kind.BUILDING:
 			var spec = sprites.building_spec(e.type_id)
-			if absf(sprites.render_scale_of(spec) - 1.0) > 0.001:
-				filt = CanvasItem.TEXTURE_FILTER_LINEAR
+			filt = _filter_for_scale(sprites.render_scale_of(spec))
 		node.texture_filter = filt
 		if node.glow != null:
 			node.glow.texture_filter = filt
@@ -794,9 +798,15 @@ func _sync_ghost_filter() -> void:
 	var filt = CanvasItem.TEXTURE_FILTER_NEAREST
 	if session != null and session.arming == "build" and sprites != null:
 		var spec = sprites.building_spec(str(session.build_type))
-		if absf(sprites.render_scale_of(spec) - 1.0) > 0.001:
-			filt = CanvasItem.TEXTURE_FILTER_LINEAR
+		filt = _filter_for_scale(sprites.render_scale_of(spec))
 	_ghost_layer.texture_filter = filt
+
+
+## Integer scales are 1:1 or a nearest pixel-double. Fractional scales resample.
+func _filter_for_scale(scale: float) -> CanvasItem.TextureFilter:
+	if absf(scale - roundf(scale)) > 0.001:
+		return CanvasItem.TEXTURE_FILTER_LINEAR
+	return CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _bind(canvas: CanvasItem) -> void:
@@ -836,7 +846,8 @@ func _draw_resource(e: SimEntity) -> void:
 		return
 	var pivot = sprites.terrain_pivot(name)
 	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
-	_pen.draw_texture_rect_region(tex, Rect2(_p(foot - pivot), rect.size), rect)
+	var s = float(SimConst.VISUAL_SCALE)
+	_pen.draw_texture_rect_region(tex, Rect2(_p(foot - pivot * s), rect.size * s), rect)
 
 
 func _building_anim(e: SimEntity, spec: Dictionary) -> String:
@@ -857,8 +868,35 @@ func _building_frame(e: SimEntity, spec: Dictionary, anim: String) -> int:
 	return 0
 
 
-## Pivot is in source pixels. render_scale shrinks the destination rect, so a
-## 2x sheet lands on the 32 px tile grid without resampling the file.
+## First opaque row of this frame, in source pixels. Cached per building and anim.
+func _frame_art_top(spec: Dictionary, anim: String) -> float:
+	var key = "%s|%s" % [str(spec.get("id", "")), anim]
+	if _art_top.has(key):
+		return float(_art_top[key])
+	var found = 0
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, 0, 0)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		for yy in h:
+			var opaque = false
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a > 0.08:
+					opaque = true
+					break
+			if opaque:
+				found = yy
+				break
+	_art_top[key] = found
+	return float(found)
+
+
+## Pivot is in source pixels. render_scale maps those onto world pixels.
+## Painted sheets use 1.0, so the 2x file is not resampled.
 func _placed_building(e: SimEntity, spec: Dictionary, anim: String) -> Dictionary:
 	var scale = sprites.render_scale_of(spec)
 	var size = sprites.frame_size_of(spec, anim) * scale
@@ -887,19 +925,24 @@ func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
 	var spec = sprites.building_spec(e.type_id)
 	if spec.is_empty():
 		return
-	var placed = _placed_building(e, spec, _building_anim(e, spec))
+	var anim = _building_anim(e, spec)
+	var placed = _placed_building(e, spec, anim)
 	var foot: Vector2 = placed["foot"]
 	var top: Vector2 = placed["top"]
+	var s = float(SimConst.VISUAL_SCALE)
+	# Painted canvases keep empty sky above the roof. Sit the bar on the
+	# first opaque row, not on that padding, or it floats above the building.
+	var bar_y = top.y + _frame_art_top(spec, anim) * float(placed["scale"]) - 6.0 * s
 	if selected:
 		var box = Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX)
-		_pen.draw_rect(Rect2(_p(box.position), box.size), Color("f0d56a"), false, 2.0)
-	_draw_bar(foot.x - 16, top.y - 6, 32, e.hp, e.hp_max)
+		_pen.draw_rect(Rect2(_p(box.position), box.size), Color("f0d56a"), false, 2.0 * s)
+	_draw_bar(foot.x - 16.0 * s, bar_y, 32.0 * s, e.hp, e.hp_max)
 	if e.upgrade_to != "" and e.upgrade_time > 0:
 		var ratio = clampf(float(e.upgrade_progress) / float(maxi(1, e.upgrade_time)), 0.0, 1.0)
-		var bx = foot.x - 16
-		var by = top.y - 14
-		_pen.draw_rect(Rect2(_p(Vector2(bx, by)), Vector2(32, 5)), Color(0, 0, 0, 0.75))
-		_pen.draw_rect(Rect2(_p(Vector2(bx + 1, by + 1)), Vector2(30.0 * ratio, 3)), Color("f0c14a"))
+		var bx = foot.x - 16.0 * s
+		var by = bar_y - 8.0 * s
+		_pen.draw_rect(Rect2(_p(Vector2(bx, by)), Vector2(32.0 * s, 5.0 * s)), Color(0, 0, 0, 0.75))
+		_pen.draw_rect(Rect2(_p(Vector2(bx + s, by + s)), Vector2(30.0 * s * ratio, 3.0 * s)), Color("f0c14a"))
 
 
 ## Flame and smoke are normal blends on the building. Glow is drawn by the
@@ -938,9 +981,10 @@ func _unit_pose(e: SimEntity) -> Dictionary:
 	var anim = _unit_anim(e, spec)
 	var fps = maxi(1, sprites.anim_fps(spec, anim))
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
-	var size = sprites.frame_size_of(spec, anim)
-	var pivot = sprites.pivot_of(spec, anim)
-	var foot = _unit_px(e) + Vector2(0, 10)
+	var s = float(SimConst.VISUAL_SCALE)
+	var size = sprites.frame_size_of(spec, anim) * s
+	var pivot = sprites.pivot_of(spec, anim) * s
+	var foot = _unit_px(e) + Vector2(0, 10.0 * s)
 	return {
 		"spec": spec,
 		"anim": anim,
@@ -972,9 +1016,10 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 		return
 	var foot: Vector2 = pose["foot"]
 	var top: Vector2 = pose["top"]
+	var s = float(SimConst.VISUAL_SCALE)
 	if selected:
-		_pen.draw_arc(_p(foot + Vector2(0, -6)), 14.0, 0.0, TAU, 24, Color("f0d56a"), 2.0)
-	_draw_bar(foot.x - 12, top.y - 4, 24, e.hp, e.hp_max)
+		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s, 0.0, TAU, 24, Color("f0d56a"), 2.0 * s)
+	_draw_bar(foot.x - 12.0 * s, top.y - 4.0 * s, 24.0 * s, e.hp, e.hp_max)
 
 
 func _unit_anim(e: SimEntity, spec: Dictionary) -> String:
@@ -1023,13 +1068,14 @@ func _draw_projectile(e: SimEntity) -> void:
 		fx_id = "bolt"
 	var spec = sprites.fx_spec(fx_id)
 	if spec.is_empty():
-		_pen.draw_circle(_p(_unit_px(e)), 3.0, Color("f2d56a"))
+		_pen.draw_circle(_p(_unit_px(e)), 3.0 * float(SimConst.VISUAL_SCALE), Color("f2d56a"))
 		return
 	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
 	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
 	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
-	var size = sprites.frame_size_of(spec)
-	var pivot = sprites.pivot_of(spec)
+	var s = float(SimConst.VISUAL_SCALE)
+	var size = sprites.frame_size_of(spec) * s
+	var pivot = sprites.pivot_of(spec) * s
 	var top = _unit_px(e) - pivot
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), sprites.frame_region(spec, "idle", 0, frame))
 
@@ -1039,8 +1085,9 @@ func _draw_hit(at: Vector2) -> void:
 	if spec.is_empty():
 		return
 	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
-	var size = sprites.frame_size_of(spec)
-	var pivot = sprites.pivot_of(spec)
+	var s = float(SimConst.VISUAL_SCALE)
+	var size = sprites.frame_size_of(spec) * s
+	var pivot = sprites.pivot_of(spec) * s
 	_pen.draw_texture_rect_region(tex, Rect2(_p(at - pivot), size), sprites.frame_region(spec, "idle", 0, 0))
 
 
@@ -1059,8 +1106,9 @@ func _draw_fx(fx: Dictionary) -> void:
 	var tex = sprites.sheet_texture(spec, anim, fx.get("color", Color.WHITE))
 	if tex == null:
 		return
-	var size = sprites.frame_size_of(spec, anim)
-	var pivot = sprites.pivot_of(spec, anim)
+	var s = float(SimConst.VISUAL_SCALE)
+	var size = sprites.frame_size_of(spec, anim) * s
+	var pivot = sprites.pivot_of(spec, anim) * s
 	var top = fx["pos"] - pivot
 	var alpha = 1.0
 	if age > 0.8:
@@ -1136,7 +1184,7 @@ func _draw_paths() -> void:
 			var shifted = PackedVector2Array()
 			for pt in pts:
 				shifted.append(_p(pt))
-			_pen.draw_polyline(shifted, Color(1, 1, 1, 0.45), 1.5)
+			_pen.draw_polyline(shifted, Color(1, 1, 1, 0.45), 1.5 * float(SimConst.VISUAL_SCALE))
 	_draw_move_preview()
 	_draw_flash_tiles()
 
@@ -1148,7 +1196,8 @@ func _draw_move_preview() -> void:
 	col.a = 0.9
 	for row in session.move_preview:
 		var tile = Vector2i(int(row[1]), int(row[2]))
-		var rect = Rect2(tile.x * SimConst.TILE_PX + 2, tile.y * SimConst.TILE_PX + 2, SimConst.TILE_PX - 4, SimConst.TILE_PX - 4)
+		var inset = 2.0 * float(SimConst.VISUAL_SCALE)
+		var rect = Rect2(tile.x * SimConst.TILE_PX + inset, tile.y * SimConst.TILE_PX + inset, SimConst.TILE_PX - inset * 2.0, SimConst.TILE_PX - inset * 2.0)
 		var mark = col
 		var e = sim.entity_by_id(int(row[0]))
 		if e != null and sim.is_back_rank(e):
@@ -1156,12 +1205,12 @@ func _draw_move_preview() -> void:
 		else:
 			mark = Color("f0c14a")
 		_pen.draw_rect(Rect2(_p(rect.position), rect.size), Color(mark.r, mark.g, mark.b, 0.28))
-		_pen.draw_rect(Rect2(_p(rect.position), rect.size), mark, false, 2.0)
+		_pen.draw_rect(Rect2(_p(rect.position), rect.size), mark, false, 2.0 * float(SimConst.VISUAL_SCALE))
 		if e == null:
 			continue
 		var here = Vector2i(e.x / SimConst.FP, e.y / SimConst.FP)
 		if here != tile and sim._line_clear(here, tile, e.owner):
-			_pen.draw_line(_p(_unit_px(e)), _p(_tile_center(tile.x, tile.y)), Color(mark.r, mark.g, mark.b, 0.28), 1.0)
+			_pen.draw_line(_p(_unit_px(e)), _p(_tile_center(tile.x, tile.y)), Color(mark.r, mark.g, mark.b, 0.28), 1.0 * float(SimConst.VISUAL_SCALE))
 
 
 func _draw_flash_tiles() -> void:
@@ -1172,9 +1221,10 @@ func _draw_flash_tiles() -> void:
 		return
 	var col = _owner_color(session.local_slot)
 	for tile in session.flash_tiles:
-		var rect = Rect2(tile.x * SimConst.TILE_PX + 3, tile.y * SimConst.TILE_PX + 3, SimConst.TILE_PX - 6, SimConst.TILE_PX - 6)
+		var inset = 3.0 * float(SimConst.VISUAL_SCALE)
+		var rect = Rect2(tile.x * SimConst.TILE_PX + inset, tile.y * SimConst.TILE_PX + inset, SimConst.TILE_PX - inset * 2.0, SimConst.TILE_PX - inset * 2.0)
 		_pen.draw_rect(Rect2(_p(rect.position), rect.size), Color(col.r, col.g, col.b, 0.35))
-		_pen.draw_rect(Rect2(_p(rect.position), rect.size), col, false, 2.0)
+		_pen.draw_rect(Rect2(_p(rect.position), rect.size), col, false, 2.0 * float(SimConst.VISUAL_SCALE))
 
 
 func _draw_ghost() -> void:
@@ -1202,12 +1252,14 @@ func _draw_ghost() -> void:
 			var pivot = sprites.pivot_of(spec) * scale
 			var foot = Vector2((float(tile.x) + float(b.fw) * 0.5) * SimConst.TILE_PX, float(tile.y + b.fh) * SimConst.TILE_PX)
 			_pen.draw_texture_rect_region(tex, Rect2(_p(foot - pivot), size), sprites.frame_region(spec, "idle", 0, 0), Color(1, 1, 1, 0.55))
-		_pen.draw_rect(Rect2(_p(rect.position), rect.size), Color(1, 1, 1, 0.8), false, 2.0)
+		_pen.draw_rect(Rect2(_p(rect.position), rect.size), Color(1, 1, 1, 0.8), false, 2.0 * float(SimConst.VISUAL_SCALE))
 	elif session.arming == "attack" or session.arming == "ai_attack" or session.arming.begins_with("spawn"):
 		var tile: Vector2i = session.hover_tile
 		var c = _tile_center(tile.x, tile.y)
-		_pen.draw_line(_p(c + Vector2(-8, -8)), _p(c + Vector2(8, 8)), Color("e23b2f"), 2.0)
-		_pen.draw_line(_p(c + Vector2(-8, 8)), _p(c + Vector2(8, -8)), Color("e23b2f"), 2.0)
+		var arm = 8.0 * float(SimConst.VISUAL_SCALE)
+		var width = 2.0 * float(SimConst.VISUAL_SCALE)
+		_pen.draw_line(_p(c + Vector2(-arm, -arm)), _p(c + Vector2(arm, arm)), Color("e23b2f"), width)
+		_pen.draw_line(_p(c + Vector2(-arm, arm)), _p(c + Vector2(arm, -arm)), Color("e23b2f"), width)
 
 
 func _draw_bar(x: float, y: float, w: float, hp: int, hp_max: int) -> void:
@@ -1215,13 +1267,14 @@ func _draw_bar(x: float, y: float, w: float, hp: int, hp_max: int) -> void:
 		return
 	var ratio = clampf(float(hp) / float(hp_max), 0.0, 1.0)
 	var at = _p(Vector2(x, y))
-	_pen.draw_rect(Rect2(at, Vector2(w, 4)), Color(0, 0, 0, 0.7))
+	var h = 4.0 * float(SimConst.VISUAL_SCALE)
+	_pen.draw_rect(Rect2(at, Vector2(w, h)), Color(0, 0, 0, 0.7))
 	var fill = Color("c0392b")
 	if ratio > 0.6:
 		fill = Color("3d9e4a")
 	elif ratio > 0.3:
 		fill = Color("d4a017")
-	_pen.draw_rect(Rect2(at, Vector2(w * ratio, 4)), fill)
+	_pen.draw_rect(Rect2(at, Vector2(w * ratio, h)), fill)
 
 
 func _unit_px(e: SimEntity) -> Vector2:
@@ -1241,7 +1294,7 @@ func _tracked_pos(e: SimEntity) -> Vector2:
 		return Vector2((e.tile_x + e.fw) * SimConst.TILE_PX, (e.tile_y + e.fh) * SimConst.TILE_PX)
 	var at = _unit_px(e)
 	if e.kind == SimEntity.Kind.UNIT:
-		at.y += 10.0
+		at.y += 10.0 * float(SimConst.VISUAL_SCALE)
 	return at
 
 

@@ -5,8 +5,14 @@ extends RefCounted
 const FP := 1024
 ## Simulation rate. Rendering may interpolate between ticks; it never advances state.
 const TICK_RATE := 20
-## Screen pixels per tile. Render only — the simulation never reads this.
-const TILE_PX := 32
+## 1x art pixels per tile. Terrain sheets, unit frames, and the baked ground
+## image stay on this grid. The simulation never reads either pixel size.
+const ART_PX := 32
+## Screen pixels per tile at zoom 1. Painted buildings are authored here, so
+## one source pixel is one screen pixel. 1x art is nearest-upscaled by this.
+const VISUAL_SCALE := 2
+## Render only — the simulation never reads this.
+const TILE_PX := ART_PX * VISUAL_SCALE
 ## Commands execute this many ticks after they are issued (lockstep input delay).
 const INPUT_DELAY := 4
 ## Ticks between each soldier starting a group move. 5 ticks is a quarter second.

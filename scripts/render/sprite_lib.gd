@@ -110,13 +110,16 @@ func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
 	return Vector2(float(s[0]), float(s[1]))
 
 
-## 1.0 draws the sheet at its pixel size. Painted 2x buildings use 0.5 so the
-## same PNGs work when the engine is still on a 32 px tile. The pivot stays in
-## source pixels; the view multiplies it by this scale.
+## World pixels per source pixel. Painted buildings set 1.0 so a source pixel
+## lands on one screen pixel at zoom 1. Sheets that omit it were painted for
+## the 32 px grid and are nearest-upscaled. The pivot stays in source pixels;
+## the view multiplies it by this scale.
 func render_scale_of(spec: Dictionary) -> float:
 	if spec.is_empty():
 		return 1.0
-	var s = float(spec.get("render_scale", 1.0))
+	if not spec.has("render_scale"):
+		return float(SimConst.VISUAL_SCALE)
+	var s = float(spec["render_scale"])
 	if s <= 0.0:
 		return 1.0
 	return s

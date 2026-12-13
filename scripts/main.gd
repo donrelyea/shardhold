@@ -38,6 +38,11 @@ func _ready() -> void:
 	session.review_shots = args.has("--review-shots")
 	session.terrain_shots = args.has("--terrain-shots")
 	session.painted_bases = args.has("--painted-bases")
+	var stills_at = args.find("--scale-stills")
+	if stills_at >= 0:
+		session.scale_stills = "stills"
+		if stills_at + 1 < args.size() and not str(args[stills_at + 1]).begins_with("--"):
+			session.scale_stills = str(args[stills_at + 1])
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])

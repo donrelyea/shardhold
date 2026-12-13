@@ -43,7 +43,7 @@
       "mask": "res://art/sheets/buildings/orc_elite_hall_damaged_mask.png"
     }
   },
-  "render_scale": 0.5,
+  "render_scale": 1.0,
   "fx": [
     {
       "id": "flame",
