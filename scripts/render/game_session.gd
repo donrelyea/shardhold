@@ -101,6 +101,7 @@ var lan_ui_shots: bool = false
 var ranged_shots: bool = false
 var gather_shots: bool = false
 var painted_bases: bool = false
+var scale_stills: String = ""
 var hide_chrome: bool = false
 var _join_sig: String = "\t"
 var _fullscreen_at: int = -1000
@@ -135,6 +136,8 @@ func _ready() -> void:
 		_capture_gather_shots()
 	elif painted_bases:
 		_capture_painted_bases()
+	elif scale_stills != "":
+		_capture_scale_stills()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -151,6 +154,8 @@ func _build_view() -> void:
 	camera.name = "Camera"
 	camera.enabled = true
 	camera.position_smoothing_enabled = false
+	# Zoom 1 is native: one painted source pixel is one screen pixel.
+	camera.zoom = Vector2.ONE
 	world.add_child(camera)
 	camera.make_current()
 	router = InputRouter.new()
@@ -306,10 +311,10 @@ func _advance(delta: float) -> void:
 			burst += 1
 		if sim.tick >= goal or _want_shot(sim.tick):
 			if sim.tick >= 300:
-				camera.zoom = Vector2(1.05, 1.05)
+				camera.zoom = _shot_zoom(1.05)
 				center_camera(Vector2(30 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 			else:
-				camera.zoom = Vector2(1.15, 1.15)
+				camera.zoom = _shot_zoom(1.15)
 				_center_on_hall(local_slot)
 			_capture(sim.tick, sim.tick >= demo_quit)
 		return
@@ -347,13 +352,13 @@ func _advance(delta: float) -> void:
 		steps += 1
 		if (demo_mode or shots_mode) and _want_shot(sim.tick):
 			if shots_mode and sim.tick >= 5000:
-				camera.zoom = Vector2(0.85, 0.85)
+				camera.zoom = _shot_zoom(0.85)
 				_center_on_action()
 			elif shots_mode and sim.tick >= 4000:
-				camera.zoom = Vector2(0.9, 0.9)
+				camera.zoom = _shot_zoom(0.9)
 				_center_on_hall(local_slot)
 			elif shots_mode:
-				camera.zoom = Vector2(1.15, 1.15)
+				camera.zoom = _shot_zoom(1.15)
 				_center_on_hall(local_slot)
 			_capture(sim.tick, sim.tick >= demo_quit)
 			return
@@ -914,7 +919,9 @@ func _apply_camera(delta: float) -> void:
 func _zoom(dir: int, screen_pos: Vector2) -> void:
 	var old_z = camera.zoom.x
 	var z = old_z * (1.12 if dir > 0 else 1.0 / 1.12)
-	z = clampf(z, 0.45, 2.4)
+	# 0.22 restores the old widest view (about 90 tiles across a 1280 px window).
+	# 1.0 is native building art. 2.4 is for inspecting pixels.
+	z = clampf(z, 0.22, 2.4)
 	var vp = get_viewport().get_visible_rect().size
 	var rel = screen_pos - vp * 0.5
 	var world_before = camera.position + rel / old_z
@@ -955,6 +962,10 @@ func _clamp_camera() -> void:
 		camera.position.y = map_px.y * 0.5
 	else:
 		camera.position.y = clampf(camera.position.y, min_y, max_y)
+	# Snap so world pixels land on screen pixels. Keeps 1:1 art from shimmering.
+	var zsnap = camera.zoom.x
+	if zsnap > 0.0:
+		camera.position = (camera.position * zsnap).round() / zsnap
 
 
 func _center_on_crowd() -> void:
@@ -1091,7 +1102,8 @@ func _mouse() -> Vector2:
 
 func _pick(world: Vector2) -> int:
 	var best = 0
-	var best_d = 18.0 * 18.0
+	var reach = 18.0 * float(SimConst.VISUAL_SCALE)
+	var best_d = reach * reach
 	for e in sim.entities:
 		if not e.alive or e.kind != SimEntity.Kind.UNIT:
 			continue
@@ -1909,7 +1921,7 @@ func _capture_menu_then_match() -> void:
 	_seed_base_shot()
 	for i in 8:
 		sim.step()
-	camera.zoom = Vector2(1.15, 1.15)
+	camera.zoom = _shot_zoom(1.15)
 	_center_on_hall(0)
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1917,7 +1929,7 @@ func _capture_menu_then_match() -> void:
 	_seed_battle_shot()
 	for i in 90:
 		sim.step()
-	camera.zoom = Vector2(1.35, 1.35)
+	camera.zoom = _shot_zoom(1.35)
 	center_camera(Vector2(24 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1950,7 +1962,7 @@ func _capture_path_shots() -> void:
 	preview_lock = true
 	hover_tile = Vector2i(44, 30)
 	_refresh_move_preview()
-	camera.zoom = Vector2(1.05, 1.05)
+	camera.zoom = _shot_zoom(1.05)
 	center_camera(Vector2(34 * SimConst.TILE_PX, 28 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1973,7 +1985,7 @@ func _capture_path_shots() -> void:
 				on_gap += 1
 		if on_gap >= 2:
 			break
-	camera.zoom = Vector2(1.15, 1.15)
+	camera.zoom = _shot_zoom(1.15)
 	center_camera(Vector2(32 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -1999,7 +2011,7 @@ func _capture_phase4d() -> void:
 	for _i in 140:
 		sim.step()
 	selected = [tower.id]
-	camera.zoom = Vector2(1.6, 1.6)
+	camera.zoom = _shot_zoom(1.6)
 	center_camera(Vector2(48 * SimConst.TILE_PX, 36 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2027,7 +2039,7 @@ func _capture_phase4d() -> void:
 	forced_tip = "melee_weapons"
 	if hud != null:
 		hud.sync(self)
-	camera.zoom = Vector2(1.15, 1.15)
+	camera.zoom = _shot_zoom(1.15)
 	center_camera(Vector2(18 * SimConst.TILE_PX, 48 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2046,7 +2058,7 @@ func _capture_phase4d() -> void:
 	preview_lock = true
 	hover_tile = Vector2i(48, 29)
 	_refresh_move_preview()
-	camera.zoom = Vector2(1.2, 1.2)
+	camera.zoom = _shot_zoom(1.2)
 	center_camera(Vector2(44 * SimConst.TILE_PX, 29 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2087,7 +2099,7 @@ func _capture_gather_shots() -> void:
 	var mid_y = (gold.tile_y + tree.tile_y) * 0.5
 	var span = maxi(absi(gold.tile_x - tree.tile_x), absi(gold.tile_y - tree.tile_y))
 	var zoom = 1.6 if span > 10 else 2.2
-	camera.zoom = Vector2(zoom, zoom)
+	camera.zoom = _shot_zoom(zoom)
 	center_camera(Vector2(mid_x * SimConst.TILE_PX, mid_y * SimConst.TILE_PX))
 	for i in 8:
 		await get_tree().process_frame
@@ -2180,7 +2192,7 @@ func _capture_ranged_shots() -> void:
 		sim.issue(0, SimCommand.Type.ATTACK, bows, throwers[0], 0, 0, "", 1)
 	for _n in 16:
 		sim.step()
-	camera.zoom = Vector2(2.1, 2.1)
+	camera.zoom = _shot_zoom(2.1)
 	center_camera(Vector2((hall.tile_x + 2) * SimConst.TILE_PX, (hall.tile_y + 2) * SimConst.TILE_PX))
 	for i in 8:
 		await get_tree().process_frame
@@ -2253,13 +2265,13 @@ func _capture_showcase() -> void:
 		hud.visible = false
 	var origin = _grass_patch(14, 18)
 	_place_lineup(origin)
-	camera.zoom = Vector2(1.15, 1.15)
+	camera.zoom = _shot_zoom(1.15)
 	center_camera(Vector2((origin.x + 8) * SimConst.TILE_PX, (origin.y + 8) * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("lineup-races")
-	camera.zoom = Vector2(2.4, 2.4)
+	camera.zoom = _shot_zoom(2.4)
 	center_camera(Vector2((origin.x + 3) * SimConst.TILE_PX, (origin.y + 16) * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2435,7 +2447,7 @@ func _focus_buildings(buildings: Array) -> Vector2:
 		max_y = maxi(max_y, e.tile_y + e.fh)
 	# Roofs and spires stand above the footprint, so bias the frame north.
 	var cx = (float(min_x + max_x) * 0.5) * SimConst.TILE_PX
-	var cy = (float(min_y + max_y) * 0.5) * SimConst.TILE_PX - 48.0
+	var cy = (float(min_y + max_y) * 0.5) * SimConst.TILE_PX - 48.0 * float(SimConst.VISUAL_SCALE)
 	return Vector2(cx, cy)
 
 
@@ -2485,6 +2497,122 @@ func _spiral_unit(player: int, type_id: String, tx: int, ty: int):
 	return null
 
 
+## Same tiles on screen before and after the 2x switch.
+## 32 screen px/tile is the old default view. 64 is native painted art.
+func _zoom_px(screen_px_per_tile: float) -> Vector2:
+	var z = screen_px_per_tile / float(SimConst.TILE_PX)
+	return Vector2(z, z)
+
+
+## Capture zooms were chosen on the 32 px grid. Scale them so the same tiles stay in frame.
+func _shot_zoom(z: float) -> Vector2:
+	return Vector2(z, z) * (float(SimConst.ART_PX) / float(SimConst.TILE_PX))
+
+
+func _gallery_hall(player: int) -> SimEntity:
+	var best: SimEntity = null
+	for e in sim.entities:
+		if not e.alive or e.owner != player or e.kind != SimEntity.Kind.BUILDING:
+			continue
+		if not str(e.type_id).ends_with("town_hall"):
+			continue
+		if best == null:
+			best = e
+			continue
+		# The planted gallery sits opposite the match's starting hall.
+		if player == 0 and e.tile_x > best.tile_x:
+			best = e
+		elif player == 1 and e.tile_x < best.tile_x:
+			best = e
+	return best
+
+
+func _capture_scale_stills() -> void:
+	shots_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	sim.step()
+	paused = true
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	var human_at = _plant_base(0, "human", Vector2i(41, 28))
+	var orc_at = _plant_base(1, "orc", Vector2i(10, 8))
+	var vp = get_viewport().get_visible_rect().size
+	get_viewport().warp_mouse(vp * 0.5)
+	var tag = scale_stills
+	camera.zoom = _zoom_px(32.0)
+	center_camera(human_at)
+	await get_tree().process_frame
+	center_camera(human_at)
+	await RenderingServer.frame_post_draw
+	_save_named("%s-wide-human" % tag)
+	center_camera(orc_at)
+	await get_tree().process_frame
+	center_camera(orc_at)
+	await RenderingServer.frame_post_draw
+	_save_named("%s-wide-orc" % tag)
+	var human_hall = _gallery_hall(0)
+	var orc_hall = _gallery_hall(1)
+	camera.zoom = _zoom_px(64.0)
+	if human_hall != null:
+		var at = _sprite_focus(human_hall)
+		center_camera(at)
+		await get_tree().process_frame
+		center_camera(at)
+		await RenderingServer.frame_post_draw
+		_save_named("%s-close-human-hall" % tag)
+	if orc_hall != null:
+		var at2 = _sprite_focus(orc_hall)
+		center_camera(at2)
+		await get_tree().process_frame
+		center_camera(at2)
+		await RenderingServer.frame_post_draw
+		_save_named("%s-close-orc-hall" % tag)
+	if tag == "after":
+		await _pan_bases(human_at, orc_at, _zoom_px(64.0))
+	get_tree().quit(0)
+
+
+## Bias up so a tall roof stays in frame. The 48px nudge was tuned on the 32px grid.
+func _sprite_focus(e: SimEntity) -> Vector2:
+	var s = float(SimConst.VISUAL_SCALE)
+	var px = (e.tile_x + e.fw * 0.5) * SimConst.TILE_PX
+	var py = (e.tile_y + e.fh * 0.5) * SimConst.TILE_PX - 48.0 * s
+	return Vector2(px, py)
+
+
+func _pan_bases(human_at: Vector2, orc_at: Vector2, zoom: Vector2) -> void:
+	camera.zoom = zoom
+	var vp = get_viewport().get_visible_rect().size
+	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-pan")
+	var hold = 10
+	var travel = 48
+	var frames = hold + travel + hold
+	for i in frames:
+		var t = 0.0
+		if i >= hold and i < hold + travel:
+			var u = float(i - hold) / float(travel - 1)
+			t = u * u * (3.0 - 2.0 * u)
+		elif i >= hold + travel:
+			t = 1.0
+		var at = human_at.lerp(orc_at, t)
+		get_viewport().warp_mouse(vp * 0.5)
+		center_camera(at)
+		await get_tree().create_timer(1.0 / 12.0).timeout
+		center_camera(at)
+		await RenderingServer.frame_post_draw
+		var img = get_viewport().get_texture().get_image()
+		img.save_png("/tmp/shardhold-pan/%04d.png" % i)
+	print("PAN frames ", frames)
+
+
 func _capture_painted_bases() -> void:
 	shots_mode = false
 	p1_faction = "human"
@@ -2505,7 +2633,7 @@ func _capture_painted_bases() -> void:
 	var orc_at = _plant_base(1, "orc", Vector2i(10, 8))
 	var vp = get_viewport().get_visible_rect().size
 	get_viewport().warp_mouse(vp * 0.5)
-	camera.zoom = Vector2(0.78, 0.78)
+	camera.zoom = _shot_zoom(0.78)
 	center_camera(human_at)
 	await get_tree().process_frame
 	center_camera(human_at)
@@ -2584,7 +2712,7 @@ func _capture_review_shots() -> void:
 		carriers += 1
 		if carriers >= 2:
 			break
-	camera.zoom = Vector2(1.05, 1.05)
+	camera.zoom = _shot_zoom(1.05)
 	center_camera(Vector2(20 * SimConst.TILE_PX, 46 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2593,7 +2721,7 @@ func _capture_review_shots() -> void:
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	_save_named("shardhold-orc-base")
-	camera.zoom = Vector2(0.85, 0.85)
+	camera.zoom = _shot_zoom(0.85)
 	center_camera(Vector2(26 * SimConst.TILE_PX, 30 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2611,7 +2739,7 @@ func _capture_review_shots() -> void:
 	if haul_d != null:
 		haul_d.cargo = 10
 		haul_d.cargo_type = SimConst.RES_STONE
-	camera.zoom = Vector2(1.8, 1.8)
+	camera.zoom = _shot_zoom(1.8)
 	center_camera(Vector2(9 * SimConst.TILE_PX, 41 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2643,7 +2771,7 @@ func _capture_terrain_shots() -> void:
 
 
 func _snap_terrain(tile: Vector2, zoom: float, stem: String) -> void:
-	camera.zoom = Vector2(zoom, zoom)
+	camera.zoom = _shot_zoom(zoom)
 	center_camera(Vector2(tile.x * SimConst.TILE_PX, tile.y * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -2666,7 +2794,7 @@ func _capture_art_shots() -> void:
 	hide_chrome = true
 	if hud != null:
 		hud.visible = false
-	camera.zoom = Vector2(0.82, 0.82)
+	camera.zoom = _shot_zoom(0.82)
 	center_camera(Vector2(24 * SimConst.TILE_PX, 28 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
@@ -2686,7 +2814,7 @@ func _capture_art_shots() -> void:
 	_refresh_move_preview()
 	preview_turn = 2
 	_refresh_move_preview()
-	camera.zoom = Vector2(1.15, 1.15)
+	camera.zoom = _shot_zoom(1.15)
 	center_camera(Vector2(44 * SimConst.TILE_PX, 29 * SimConst.TILE_PX))
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw

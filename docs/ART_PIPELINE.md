@@ -47,7 +47,7 @@ The background is transparent. Playback uses the `fps` in the manifest, not a nu
 
 Match the game's top-down 3/4 view, the Warcraft II / StarCraft pitch: about 50 to 60 degrees down from horizontal, looking toward north, so south faces the camera. Use an orthographic camera, or a very long lens, so a unit does not change size as it crosses the frame.
 
-One tile is 32 pixels on the ground. Frame the character so the foot pivot lands on that grid. Keep one frame size and pivot for every direction of an animation. A different animation, such as death, may use a larger cell if its pivot puts the feet on the same ground point.
+The visual tile is 64 pixels on the ground at zoom 1, so one source pixel of a painted building is one screen pixel. Unit sheets are still painted on the 32 pixel grid and nearest-upscaled. Frame a unit so the foot pivot lands on that 32 pixel grid. Keep one frame size and pivot for every direction of an animation. A different animation, such as death, may use a larger cell if its pivot puts the feet on the same ground point.
 
 Render all 8 directions as real views. The procedural stand-in mirrors three of them. A pre-render should not. The renderer indexes the row by direction name and does not mirror.
 
@@ -63,11 +63,12 @@ A finished painted or 3D sheet sets `team_color.channel` to `none`. The renderer
 
 One manifest per building: `data/art/buildings/<id>.json`.
 
-Buildings have a single direction, `s`, the same 3/4 camera. Frame size covers the footprint plus the roof overhang:
+Buildings have a single direction, `s`, the same 3/4 camera. Painted human and orc sheets are authored at 64 pixels per tile and set `render_scale` to 1.0. Procedural stand-ins omit `render_scale` and are nearest-upscaled from the 32 pixel grid. Frame size covers the footprint plus the roof overhang. For 1x stand-ins:
 
 - width = footprint width × 32 + 16
 - height = footprint height × 32 + 28
-- pivot is the bottom center of the footprint, near the bottom of the frame (`pivot` in the manifest)
+
+For painted 2x sheets, use 64 in place of 32 (and double the overhang). Pivot is the bottom center of the footprint, in source pixels, near the bottom of the frame (`pivot` in the manifest).
 
 | Animation | Frames | How it is played |
 | --- | --- | --- |
