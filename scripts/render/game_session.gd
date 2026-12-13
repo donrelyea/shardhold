@@ -100,6 +100,7 @@ var showcase_shots: bool = false
 var lan_ui_shots: bool = false
 var ranged_shots: bool = false
 var gather_shots: bool = false
+var ochre_stills: bool = false
 var painted_bases: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
@@ -134,6 +135,8 @@ func _ready() -> void:
 		_capture_ranged_shots()
 	elif gather_shots:
 		_capture_gather_shots()
+	elif ochre_stills:
+		_capture_ochre()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif scale_stills != "":
@@ -2954,6 +2957,242 @@ func _gallery_sprite(layer: CanvasLayer, spec: Dictionary, anim: String, frame: 
 	rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(rect)
+
+
+## Default-zoom still of a stretch that holds a base, a road, the bridge,
+## a forest edge, and water, then a short camera pan with a squad moving.
+func _capture_ochre() -> void:
+	shot_busy = true
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = false
+	_start_match(12345, true)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 4:
+		sim.step()
+	world._rebuild_terrain()
+	world.seen_rev = sim.terrain_rev
+	print("DETAIL %d/%d DECALS %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_rejected])
+	var feature = _ochre_center()
+	_plant_ochre_outpost(feature)
+	world._rebuild_terrain()
+	world.seen_rev = sim.terrain_rev
+	print("DETAIL %d/%d DECALS %d rejected %d" % [world.detail_grass_tiles, world.open_grass_tiles, world.decal_placed, world.decal_rejected])
+	hide_chrome = true
+	if hud != null:
+		hud.visible = false
+	camera.zoom = Vector2.ONE
+	var center = _ochre_center()
+	print("OCHRE CENTER %s" % center)
+	# Open grass is bright. Nudge among frames that still hold the bridge
+	# and pick the one whose mean luma sits nearest the 140-150 grade.
+	var best_off = Vector2.ZERO
+	var best_gap = 1000.0
+	var best_luma = 0.0
+	for off in [Vector2(0, 0), Vector2(0, 2), Vector2(-1, 2), Vector2(1, 1), Vector2(0, 3), Vector2(-2, 1)]:
+		center_camera(Vector2((center.x + off.x) * SimConst.TILE_PX, (center.y + off.y) * SimConst.TILE_PX))
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var luma = _frame_luma()
+		var gap = absf(luma - 145.0)
+		print("OCHRE LUMA off %s = %.2f" % [off, luma])
+		if gap < best_gap:
+			best_gap = gap
+			best_off = off
+			best_luma = luma
+	center = center + best_off
+	print("OCHRE PICK %s luma %.2f" % [center, best_luma])
+	center_camera(Vector2(center.x * SimConst.TILE_PX, center.y * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("ochre-default-zoom")
+	hide_chrome = false
+	if hud != null:
+		hud.visible = true
+	var ids: Array = []
+	var sx = int(center.x) - 6
+	var sy = int(center.y)
+	for i in 6:
+		var unit = sim.debug_spawn(0, "human_shieldman", sx + (i % 3), sy + int(i / 3))
+		if unit == null:
+			continue
+		unit.auto_acquire = false
+		ids.append(unit.id)
+	if not ids.is_empty():
+		sim.issue(0, SimCommand.Type.MOVE, ids, 0, int(center.x) + 8, int(center.y), "", 1)
+	var start = Vector2((center.x - 4.0) * SimConst.TILE_PX, center.y * SimConst.TILE_PX)
+	var finish = Vector2((center.x + 6.0) * SimConst.TILE_PX, (center.y + 1.0) * SimConst.TILE_PX)
+	var dir = "/tmp/ochre-frames"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var frames = 108
+	for i in frames:
+		var t = float(i) / float(frames - 1)
+		var eased = t * t * (3.0 - 2.0 * t)
+		center_camera(start.lerp(finish, eased))
+		sim.step()
+		if i % 2 == 0:
+			sim.step()
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var frame = get_viewport().get_texture().get_image()
+		frame.save_png("%s/f%04d.png" % [dir, i])
+	print("OCHRE FRAMES %d" % frames)
+	get_tree().quit(0)
+
+
+func _frame_luma() -> float:
+	var img = get_viewport().get_texture().get_image()
+	var w = img.get_width()
+	var h = img.get_height()
+	var acc = 0.0
+	var n = 0
+	for y in range(0, h, 2):
+		for x in range(0, w, 2):
+			var c = img.get_pixel(x, y)
+			acc += (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) * 255.0
+			n += 1
+	if n < 1:
+		return 0.0
+	return acc / float(n)
+
+
+func _plant_ochre_outpost(anchor: Vector2) -> void:
+	# The starting halls sit too far from the river to share a default-zoom
+	# frame with the bridge. Drop a small camp on the open grass beside it.
+	var plan = [
+		[0, "human_town_hall", -5, -1],
+		[0, "human_barracks", -1, 2],
+		[0, "human_farm", -6, 3],
+		[0, "human_lumber_mill", 2, 2],
+		[0, "human_blacksmith", -4, 3],
+		[0, "human_watchtower", -1, -3],
+		[0, "human_stable", 0, 0],
+		[0, "human_temple", 3, -1],
+		[0, "human_archery", -3, 0],
+		[1, "orc_barracks", 7, 0],
+		[1, "orc_watchtower", 6, -2],
+	]
+	var taken: Dictionary = {}
+	for item in plan:
+		var id = str(item[1])
+		var data = sim.lib.building(id)
+		if data == null:
+			continue
+		var spot = _ochre_pad(int(anchor.x) + int(item[2]), int(anchor.y) + int(item[3]), int(data.fw), int(data.fh), taken)
+		if spot.x < 0:
+			print("OCHRE no pad ", id)
+			continue
+		var built = sim.debug_spawn_building(int(item[0]), id, spot.x, spot.y)
+		if built == null:
+			print("OCHRE spawn failed ", id)
+			continue
+		for ty in range(spot.y, spot.y + int(data.fh)):
+			for tx in range(spot.x, spot.x + int(data.fw)):
+				taken[Vector2i(tx, ty)] = true
+		print("OCHRE built ", id, " ", spot)
+
+
+func _ochre_pad(px: int, py: int, fw: int, fh: int, taken: Dictionary) -> Vector2i:
+	for r in range(0, 8):
+		for y in range(py - r, py + r + 1):
+			for x in range(px - r, px + r + 1):
+				if r > 0 and absi(x - px) != r and absi(y - py) != r:
+					continue
+				if _ochre_clear(x, y, fw, fh, taken):
+					return Vector2i(x, y)
+	return Vector2i(-1, -1)
+
+
+func _ochre_clear(tx: int, ty: int, fw: int, fh: int, taken: Dictionary) -> bool:
+	for y in range(ty, ty + fh):
+		for x in range(tx, tx + fw):
+			if x < 2 or y < 2 or x >= sim.map_w - 2 or y >= sim.map_h - 2:
+				return false
+			if taken.has(Vector2i(x, y)):
+				return false
+			var tile: int = sim.terrain[y * sim.map_w + x]
+			if tile != SimConst.TILE_GRASS:
+				return false
+			if sim.road.size() == sim.map_w * sim.map_h and sim.road[y * sim.map_w + x] != 0:
+				return false
+			if world._flag(world._bridge_row, x, y):
+				return false
+	return true
+
+
+func _ochre_center() -> Vector2:
+	var buildings = PackedByteArray()
+	buildings.resize(sim.map_w * sim.map_h)
+	for e in sim.entities:
+		if e == null or not e.alive or e.kind != SimEntity.Kind.BUILDING:
+			continue
+		for ty in range(e.tile_y, e.tile_y + e.fh):
+			for tx in range(e.tile_x, e.tile_x + e.fw):
+				if tx < 0 or ty < 0 or tx >= sim.map_w or ty >= sim.map_h:
+					continue
+				buildings[ty * sim.map_w + tx] = 1
+	var best_score = -1
+	var best_extra = -1
+	var best = Vector2(32, 30)
+	for cy in range(8, sim.map_h - 8):
+		for cx in range(12, sim.map_w - 12):
+			var road = 0
+			var bridge = 0
+			var water = 0
+			var edge = 0
+			var built = 0
+			for y in range(cy - 4, cy + 5):
+				for x in range(cx - 8, cx + 9):
+					if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+						continue
+					var tile: int = sim.terrain[y * sim.map_w + x]
+					if sim.road.size() == sim.map_w * sim.map_h and sim.road[y * sim.map_w + x] != 0:
+						road += 1
+					if world._flag(world._bridge_row, x, y):
+						bridge += 1
+					if tile == SimConst.TILE_WATER:
+						water += 1
+					if buildings[y * sim.map_w + x] != 0:
+						built += 1
+					if _ochre_forest_edge(x, y):
+						edge += 1
+			var cats = 0
+			if road > 0:
+				cats += 1
+			if bridge > 0:
+				cats += 1
+			if water > 0:
+				cats += 1
+			if edge > 0:
+				cats += 1
+			if built > 0:
+				cats += 1
+			var extra = edge + built * 4 + mini(bridge, 4) * 3 + mini(water, 6)
+			if cats > best_score or (cats == best_score and extra > best_extra):
+				best_score = cats
+				best_extra = extra
+				best = Vector2(cx, cy)
+	print("OCHRE SCORE %d extra %d" % [best_score, best_extra])
+	return best
+
+
+func _ochre_forest_edge(x: int, y: int) -> bool:
+	var tile: int = sim.terrain[y * sim.map_w + x]
+	if tile == SimConst.TILE_TREE:
+		return not (_ochre_tree(x, y - 1) and _ochre_tree(x + 1, y) and _ochre_tree(x, y + 1) and _ochre_tree(x - 1, y))
+	if tile != SimConst.TILE_GRASS:
+		return false
+	return _ochre_tree(x, y - 1) or _ochre_tree(x + 1, y) or _ochre_tree(x, y + 1) or _ochre_tree(x - 1, y)
+
+
+func _ochre_tree(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return false
+	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_TREE
 
 
 func _save_named(stem: String) -> void:

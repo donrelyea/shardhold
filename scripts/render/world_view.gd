@@ -5,9 +5,10 @@ extends Node2D
 ## Nothing here is simulated, and no pixel path is special-cased by faction.
 ##
 ## Entities are child canvas items sorted by simulation y. Painted buildings
-## are 2x art drawn at render_scale 1.0, so one source pixel is one world
-## pixel. 1x sheets (units, terrain, unpainted buildings) are nearest-upscaled
-## by SimConst.VISUAL_SCALE. A fractional render_scale still uses linear
+## and the terrain sheets are 2x art. Buildings use render_scale 1.0, and the
+## ground image is baked at TILE_PX so a terrain source pixel is one world
+## pixel. 1x sheets (units, unpainted buildings) are nearest-upscaled by
+## SimConst.VISUAL_SCALE. A fractional render_scale still uses linear
 ## filtering. Glow layers are a child with an additive material.
 
 var sim: SimWorld
@@ -31,6 +32,10 @@ var _actors_sim: SimWorld
 var _art_top: Dictionary = {}
 var _pen: CanvasItem
 var _org: Vector2 = Vector2.ZERO
+var detail_grass_tiles: int = 0
+var open_grass_tiles: int = 0
+var decal_placed: int = 0
+var decal_rejected: int = 0
 
 const TREE_EDGE := ["tree_round_0", "tree_round_1", "tree_round_2", "tree_round_3", "tree_round_4", "tree_small_0", "tree_small_1", "tree_big_0"]
 const ROCK_BOULDER := [0, 1, 3, 5]
@@ -92,8 +97,10 @@ func _process(_delta: float) -> void:
 
 
 func _rebuild_terrain() -> void:
-	var w = sim.map_w * SimConst.ART_PX
-	var h = sim.map_h * SimConst.ART_PX
+	# Native 2x. The sheet cells are 64 px, and the texture is drawn 1:1
+	# into world space, so this image is not scaled on the way to the screen.
+	var w = sim.map_w * SimConst.TILE_PX
+	var h = sim.map_h * SimConst.TILE_PX
 	var img = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	_cache_terrain_flags()
 	_pass_ground(img)
@@ -102,6 +109,7 @@ func _rebuild_terrain() -> void:
 	_pass_fillets(img)
 	_pass_shores(img)
 	_pass_bridges(img)
+	_pass_decals(img)
 	_pass_decorations(img)
 	if terrain_tex == null:
 		terrain_tex = ImageTexture.create_from_image(img)
@@ -127,16 +135,29 @@ func _cache_terrain_flags() -> void:
 
 
 func _pass_ground(img: Image) -> void:
+	detail_grass_tiles = 0
+	open_grass_tiles = 0
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var hsh = _vis_hash(x, y)
 			var tile: int = sim.terrain[y * sim.map_w + x]
 			if tile == SimConst.TILE_WATER or _flag(_bridge_row, x, y):
+				# water_3 is on the sheet. The ground still cycles water_0..2.
 				_blit_tile(img, "water_%d" % (hsh % 3), x, y)
 				continue
-			_blit_tile(img, "grass_%d" % (hsh % 5), x, y)
+			var ground = "grass_%d" % (hsh % 5)
+			var open = tile == SimConst.TILE_GRASS and not _flag(_road_row, x, y)
+			if open:
+				open_grass_tiles += 1
+				# Rare detail tiles. Their border matches grass_0, so they
+				# sit in the grass set. About 7% of open grass.
+				var h2 = _vis_hash(x + 977, y + 131)
+				if h2 % 100 < 7:
+					ground = "grass_detail_%d" % ((h2 >> 8) % 4)
+					detail_grass_tiles += 1
+			_blit_tile(img, ground, x, y)
 			# Dirt stays on open grass. Skip tiles that touch water so it does not sit on the bank.
-			if tile != SimConst.TILE_GRASS or _flag(_road_row, x, y):
+			if not open:
 				continue
 			if hsh % 13 != 0 or _touches_water(x, y):
 				continue
@@ -176,8 +197,8 @@ func _pass_road(img: Image) -> void:
 
 
 func _pass_fillets(img: Image) -> void:
-	# Inside corner of a road bend, drawn on the grass or tree tile. The 64x64
-	# piece is centred on the shared corner. Skip a corner that touches a bridge.
+	# Inside corner of a road bend, drawn on the grass or tree tile. The
+	# 128x128 piece is centred on the shared corner. Skip a corner that touches a bridge.
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var tile: int = sim.terrain[y * sim.map_w + x]
@@ -204,8 +225,8 @@ func _try_fillet(img: Image, x: int, y: int, corner: String, ax: int, ay: int, b
 	var rect = sprites.terrain_rect(piece)
 	if rect.size.x < 1.0:
 		return
-	var px = cx * SimConst.ART_PX - int(rect.size.x) / 2
-	var py = cy * SimConst.ART_PX - int(rect.size.y) / 2
+	var px = cx * SimConst.TILE_PX - int(rect.size.x) / 2
+	var py = cy * SimConst.TILE_PX - int(rect.size.y) / 2
 	_blit_top_left(img, piece, px, py)
 
 
@@ -235,6 +256,341 @@ func _pass_bridges(img: Image) -> void:
 			var cells: Array = []
 			_gather_bridge(x, y, seen, cells)
 			_paint_deck(img, cells)
+
+
+func _pass_decals(img: Image) -> void:
+	# Render only. Seeded from the tile, so every client draws the same litter.
+	# Trees and buildings are painted after this and cover anything they overlap.
+	decal_placed = 0
+	decal_rejected = 0
+	var sheet = sprites.decal_image()
+	var catalog: Array = sprites.decal_list()
+	if sheet == null or catalog.is_empty():
+		return
+	var foot = _footprint_row()
+	var orc_halls = _faction_anchors(true)
+	var other_halls = _faction_anchors(false)
+	var placed: Array = []
+	var seq = 0
+	for y in sim.map_h:
+		for x in sim.map_w:
+			if not _decal_host(x, y, foot):
+				continue
+			var tags = _decal_tags(x, y, orc_halls, other_halls)
+			var pools = _decal_pools(catalog, tags)
+			var spec: Array = pools[0]
+			var open: Array = pools[1]
+			var dens = _lf_noise(x, y)
+			var jitter = float(_vis_hash(x + 3, y + 5) % 100) / 100.0
+			var n = int(maxf(0.0, dens - 0.22) * 8.0 + jitter * 0.8)
+			if tags.has("near_forest") and _vis_hash(x + 11, y + 23) % 100 < 60:
+				n += 1
+			n = mini(n, 3)
+			for k in n:
+				var h = _vis_hash(x * 31 + k * 7, y * 17 + k * 3)
+				var pool: Array = open
+				if not spec.is_empty() and (h >> 4) % 3 != 0:
+					pool = spec
+				if pool.is_empty():
+					continue
+				var decal: Dictionary = pool[(h >> 6) % pool.size()]
+				var px = x * SimConst.TILE_PX + 10 + (h % 44)
+				var py = y * SimConst.TILE_PX + 14 + ((h >> 10) % 44)
+				var fit = _fit_decal(decal, px, py, x, y, foot)
+				if fit.x < -1000:
+					decal_rejected += 1
+					continue
+				placed.append({"py": fit.y, "i": seq, "decal": decal, "px": fit.x})
+				seq += 1
+	placed.sort_custom(func(a, b):
+		if int(a["py"]) != int(b["py"]):
+			return int(a["py"]) < int(b["py"])
+		return int(a["i"]) < int(b["i"])
+	)
+	for item in placed:
+		var decal: Dictionary = item["decal"]
+		var piv: Array = decal.get("pivot", [0, 0])
+		var dx = int(item["px"]) - int(piv[0])
+		var dy = int(item["py"]) - int(piv[1])
+		_blend_sheet_rect(img, sheet, int(decal["x"]), int(decal["y"]), int(decal["w"]), int(decal["h"]), dx, dy)
+		decal_placed += 1
+
+
+func _decal_host(x: int, y: int, foot: PackedByteArray) -> bool:
+	if x < 0 or y < 0 or x >= sim.map_w or y >= sim.map_h:
+		return false
+	if sim.terrain[y * sim.map_w + x] != SimConst.TILE_GRASS:
+		return false
+	if _flag(_road_row, x, y) or _flag(_bridge_row, x, y):
+		return false
+	if foot[y * sim.map_w + x] != 0:
+		return false
+	return true
+
+
+func _decal_tags(x: int, y: int, orc_halls: Array, other_halls: Array) -> Dictionary:
+	var tags = {"open_grass": true}
+	if _neighbor_flag(_road_row, x, y):
+		tags["near_road"] = true
+	if _neighbor_terrain(x, y, SimConst.TILE_TREE):
+		tags["near_forest"] = true
+	if _neighbor_water_or_bridge(x, y):
+		tags["near_water"] = true
+	if _orc_territory(x, y, orc_halls, other_halls):
+		tags["orc_territory"] = true
+	return tags
+
+
+func _neighbor_flag(row: PackedByteArray, x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			if _flag(row, x + dx, y + dy):
+				return true
+	return false
+
+
+func _neighbor_terrain(x: int, y: int, kind: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			var nx = x + dx
+			var ny = y + dy
+			if nx < 0 or ny < 0 or nx >= sim.map_w or ny >= sim.map_h:
+				continue
+			if sim.terrain[ny * sim.map_w + nx] == kind:
+				return true
+	return false
+
+
+func _neighbor_water_or_bridge(x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			if _water(x + dx, y + dy) or _flag(_bridge_row, x + dx, y + dy):
+				return true
+	return false
+
+
+## Nearer an orc start (town hall, or any building they still hold) than any
+## other player's. No orc player means no skulls. An all-orc map is all theirs.
+func _orc_territory(x: int, y: int, orc_halls: Array, other_halls: Array) -> bool:
+	var orc_d = _nearest_anchor(x, y, orc_halls)
+	if orc_d < 0.0:
+		return false
+	var other_d = _nearest_anchor(x, y, other_halls)
+	if other_d < 0.0:
+		return true
+	return orc_d < other_d
+
+
+func _nearest_anchor(x: int, y: int, halls: Array) -> float:
+	var best = -1.0
+	for hall in halls:
+		var at: Vector2 = hall
+		var dx = float(x) + 0.5 - at.x
+		var dy = float(y) + 0.5 - at.y
+		var d = dx * dx + dy * dy
+		if best < 0.0 or d < best:
+			best = d
+	return best
+
+
+func _faction_anchors(orc: bool) -> Array:
+	var out: Array = []
+	if sim == null:
+		return out
+	for p in sim.players:
+		var player: SimWorld.Player = p
+		var is_orc = player.faction == "orc"
+		if is_orc != orc:
+			continue
+		var at = _player_anchor(player.id)
+		if at.x < 0.0:
+			continue
+		out.append(at)
+	return out
+
+
+func _player_anchor(pid: int) -> Vector2:
+	var hall = sim.town_hall(pid)
+	if hall != null:
+		return Vector2(float(hall.tile_x) + float(hall.fw) * 0.5, float(hall.tile_y) + float(hall.fh) * 0.5)
+	for e in sim.entities:
+		if e == null or not e.alive or e.owner != pid or e.kind != SimEntity.Kind.BUILDING:
+			continue
+		return Vector2(float(e.tile_x) + float(e.fw) * 0.5, float(e.tile_y) + float(e.fh) * 0.5)
+	return Vector2(-1, -1)
+
+
+func _footprint_row() -> PackedByteArray:
+	var n = sim.map_w * sim.map_h
+	var foot = PackedByteArray()
+	foot.resize(n)
+	for e in sim.entities:
+		if e == null or not e.alive:
+			continue
+		# Timber sits on tree tiles, which are already ineligible. Counting
+		# every tree as a footprint would block litter on the forest edge.
+		if e.kind == SimEntity.Kind.RESOURCE and e.resource_type == SimConst.RES_TIMBER:
+			continue
+		if e.kind != SimEntity.Kind.BUILDING and e.kind != SimEntity.Kind.RESOURCE:
+			continue
+		for ty in range(e.tile_y, e.tile_y + e.fh):
+			for tx in range(e.tile_x, e.tile_x + e.fw):
+				if tx < 0 or ty < 0 or tx >= sim.map_w or ty >= sim.map_h:
+					continue
+				foot[ty * sim.map_w + tx] = 1
+	return foot
+
+
+func _decal_pools(catalog: Array, tags: Dictionary) -> Array:
+	var spec: Array = []
+	var open: Array = []
+	for decal in catalog:
+		var decal_tags: Array = decal.get("tags", [])
+		var hit = false
+		var special = false
+		for tag in decal_tags:
+			var name = str(tag)
+			if not tags.has(name):
+				continue
+			hit = true
+			if name != "open_grass":
+				special = true
+		if not hit:
+			continue
+		if special:
+			spec.append(decal)
+		if decal_tags.has("open_grass"):
+			open.append(decal)
+	return [spec, open]
+
+
+## Value noise on a 5-tile lattice. Smoothstep keeps the clumps soft.
+func _lf_noise(x: int, y: int) -> float:
+	var gx = float(x) / 5.0
+	var gy = float(y) / 5.0
+	var ix = int(floor(gx))
+	var iy = int(floor(gy))
+	var fx = gx - float(ix)
+	var fy = gy - float(iy)
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fy = fy * fy * (3.0 - 2.0 * fy)
+	var v00 = _lattice(ix, iy)
+	var v10 = _lattice(ix + 1, iy)
+	var v01 = _lattice(ix, iy + 1)
+	var v11 = _lattice(ix + 1, iy + 1)
+	return (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) + (v01 * (1.0 - fx) + v11 * fx) * fy
+
+
+func _lattice(i: int, j: int) -> float:
+	return float(_vis_hash(i * 7 + 7 * 131, j * 13 + 7 * 71) % 1000) / 999.0
+
+
+## Pull a decal back onto its tile when the sprite would cover a road centre,
+## water, the bridge, a footprint, or a forest interior. Ruts may still sit
+## on the shoulder of a road. Returns a sentinel x when nothing fits.
+func _fit_decal(decal: Dictionary, px: int, py: int, hx: int, hy: int, foot: PackedByteArray) -> Vector2i:
+	var tpx = SimConst.TILE_PX
+	var cx = hx * tpx + tpx / 2
+	var cy = hy * tpx + tpx / 2
+	if _decal_clear(decal, px, py, hx, hy, foot):
+		return Vector2i(px, py)
+	for step in range(1, 8):
+		var t = float(step) / 7.0
+		var nx = int(round(lerpf(float(px), float(cx), t)))
+		var ny = int(round(lerpf(float(py), float(cy), t)))
+		if _decal_clear(decal, nx, ny, hx, hy, foot):
+			return Vector2i(nx, ny)
+	var w = int(decal.get("w", 0))
+	var h = int(decal.get("h", 0))
+	if w > 0 and h > 0 and w <= tpx and h <= tpx:
+		var piv: Array = decal.get("pivot", [0, 0])
+		var left = hx * tpx
+		var top = hy * tpx
+		var dx = clampi(px - int(piv[0]), left, left + tpx - w)
+		var dy = clampi(py - int(piv[1]), top, top + tpx - h)
+		var cpx = dx + int(piv[0])
+		var cpy = dy + int(piv[1])
+		if _decal_clear(decal, cpx, cpy, hx, hy, foot):
+			return Vector2i(cpx, cpy)
+	return Vector2i(-100000, -100000)
+
+
+func _decal_clear(decal: Dictionary, px: int, py: int, hx: int, hy: int, foot: PackedByteArray) -> bool:
+	var piv: Array = decal.get("pivot", [0, 0])
+	var rect = Rect2i(px - int(piv[0]), py - int(piv[1]), int(decal.get("w", 0)), int(decal.get("h", 0)))
+	if rect.size.x < 1 or rect.size.y < 1:
+		return false
+	var tpx = SimConst.TILE_PX
+	var x0 = int(floor(float(rect.position.x) / float(tpx)))
+	var y0 = int(floor(float(rect.position.y) / float(tpx)))
+	var x1 = int(floor(float(rect.position.x + rect.size.x - 1) / float(tpx)))
+	var y1 = int(floor(float(rect.position.y + rect.size.y - 1) / float(tpx)))
+	var rut = str(decal.get("category", "")) == "rut"
+	for ty in range(y0, y1 + 1):
+		for tx in range(x0, x1 + 1):
+			if tx == hx and ty == hy:
+				continue
+			if tx < 0 or ty < 0 or tx >= sim.map_w or ty >= sim.map_h:
+				continue
+			if _flag(_bridge_row, tx, ty) or _water(tx, ty):
+				return false
+			if foot[ty * sim.map_w + tx] != 0:
+				return false
+			if _forest_interior(tx, ty):
+				return false
+			if not _flag(_road_row, tx, ty):
+				continue
+			if not rut:
+				return false
+			for centre in _road_centre_rects(tx, ty):
+				var band: Rect2i = centre
+				if rect.intersection(band).size.x > 0 and rect.intersection(band).size.y > 0:
+					return false
+	return true
+
+
+## Middle band of a road tile. The outer 18 px on the shoulders are the edge
+## a wagon rut is allowed to cross. A crossing uses both bands.
+func _road_centre_rects(tx: int, ty: int) -> Array:
+	var tpx = SimConst.TILE_PX
+	var inset = 18
+	var inner = tpx - inset * 2
+	var x0 = tx * tpx
+	var y0 = ty * tpx
+	var axis = _road_axis(tx, ty)
+	var rects: Array = []
+	if axis == "none":
+		rects.append(Rect2i(x0 + inset, y0 + inset, inner, inner))
+		return rects
+	if axis == "h" or axis == "both":
+		rects.append(Rect2i(x0, y0 + inset, tpx, inner))
+	if axis == "v" or axis == "both":
+		rects.append(Rect2i(x0 + inset, y0, inner, tpx))
+	return rects
+
+
+func _road_axis(x: int, y: int) -> String:
+	var horiz = _roadish(x + 1, y) or _roadish(x - 1, y)
+	var vert = _roadish(x, y - 1) or _roadish(x, y + 1)
+	if horiz and vert:
+		return "both"
+	if horiz:
+		return "h"
+	if vert:
+		return "v"
+	return "none"
+
+
+func _forest_interior(x: int, y: int) -> bool:
+	if not _tree_at(x, y):
+		return false
+	return _tree_at(x, y - 1) and _tree_at(x + 1, y) and _tree_at(x, y + 1) and _tree_at(x - 1, y)
 
 
 func _pass_decorations(img: Image) -> void:
@@ -404,36 +760,92 @@ func _paint_deck(img: Image, cells: Array) -> void:
 		min_y = mini(min_y, p.y)
 		max_y = maxi(max_y, p.y)
 	# Troops walk from bank to bank. A north-south channel means an east-west crossing.
+	# Planks, rails, and posts are in 2x pixels: 18 px plank period with a 4 px
+	# seam, 6 px rails, round posts of radius 7 centred 6 px in from each corner.
+	# The approach cells no longer carry posts; these do.
 	var travel_x: bool = _crossing_east_west(cells)
-	var x0 = min_x * SimConst.ART_PX
-	var y0 = min_y * SimConst.ART_PX
-	var x1 = (max_x + 1) * SimConst.ART_PX
-	var y1 = (max_y + 1) * SimConst.ART_PX
-	# Match the locked bridge cell: boards run bank to bank, rails only on the
-	# two sides, posts only at the four corners. Seams do not follow the tile grid.
-	# Coordinates are 1x art pixels; the ground texture is nearest-upscaled on draw.
-	var plank = Color(126.0 / 255.0, 80.0 / 255.0, 48.0 / 255.0)
-	var gap = Color(92.0 / 255.0, 58.0 / 255.0, 34.0 / 255.0)
-	var rail = Color(84.0 / 255.0, 54.0 / 255.0, 32.0 / 255.0)
-	var post = Color(90.0 / 255.0, 88.0 / 255.0, 84.0 / 255.0)
+	var x0 = min_x * SimConst.TILE_PX
+	var y0 = min_y * SimConst.TILE_PX
+	var x1 = (max_x + 1) * SimConst.TILE_PX
+	var y1 = (max_y + 1) * SimConst.TILE_PX
+	var wood = _bridge_wood()
+	var plank_img: Image = wood["image"]
+	var rail: Color = wood["rail"]
 	for py in range(y0, y1):
 		for px in range(x0, x1):
 			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
 				continue
 			var across = (py - y0) if travel_x else (px - x0)
-			var col = plank if across % 9 >= 2 else gap
-			img.set_pixel(px, py, col)
-	var rail_px = 3
+			var sample = plank_img.get_pixel(px % plank_img.get_width(), py % plank_img.get_height())
+			var seam = 0.62 if across % 18 < 4 else 1.0
+			img.set_pixel(px, py, Color(sample.r * seam, sample.g * seam, sample.b * seam, 1.0))
+	var rail_px = 6
 	if travel_x:
 		_fill_bar(img, x0, y0, x1 - x0, rail_px, rail)
 		_fill_bar(img, x0, y1 - rail_px, x1 - x0, rail_px, rail)
 	else:
 		_fill_bar(img, x0, y0, rail_px, y1 - y0, rail)
 		_fill_bar(img, x1 - rail_px, y0, rail_px, y1 - y0, rail)
-	var posts = [Vector2i(x0, y0), Vector2i(x1 - 6, y0), Vector2i(x0, y1 - 6), Vector2i(x1 - 6, y1 - 6)]
+	var posts = [Vector2i(x0 + 6, y0 + 6), Vector2i(x1 - 6, y0 + 6), Vector2i(x0 + 6, y1 - 6), Vector2i(x1 - 6, y1 - 6)]
 	for origin in posts:
 		var o: Vector2i = origin
-		_fill_bar(img, o.x, o.y, 6, 6, post)
+		_paint_post(img, o.x, o.y, rail)
+
+
+## Graded bridge cell. Rail and the plank seam are 0.62 times that wood.
+## Falls back to the old flat brown if the cell is missing.
+func _bridge_wood() -> Dictionary:
+	var fallback = Color(126.0 / 255.0, 80.0 / 255.0, 48.0 / 255.0)
+	var blank = Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	blank.fill(fallback)
+	var rect = sprites.terrain_rect("bridge")
+	var sheet = sprites.terrain_sheet_image("bridge")
+	if sheet == null or rect.size.x < 1.0:
+		return {"image": blank, "rail": Color(fallback.r * 0.62, fallback.g * 0.62, fallback.b * 0.62)}
+	var sw = int(rect.size.x)
+	var sh = int(rect.size.y)
+	var wood = Image.create(sw, sh, false, Image.FORMAT_RGBA8)
+	wood.blit_rect(sheet, Rect2i(int(rect.position.x), int(rect.position.y), sw, sh), Vector2i.ZERO)
+	var acc_r = 0.0
+	var acc_g = 0.0
+	var acc_b = 0.0
+	var count = sw * sh
+	for py in sh:
+		for px in sw:
+			var sample = wood.get_pixel(px, py)
+			acc_r += sample.r
+			acc_g += sample.g
+			acc_b += sample.b
+	if count < 1:
+		count = 1
+	var mean = Color(acc_r / float(count), acc_g / float(count), acc_b / float(count))
+	return {"image": wood, "rail": Color(mean.r * 0.62, mean.g * 0.62, mean.b * 0.62)}
+
+
+## Turned corner post. Lit from the top left, ink rim, soft shadow down-right.
+## Radius 7 at 2x. The shadow darkens whatever is already on the deck.
+func _paint_post(img: Image, cx: int, cy: int, rail: Color) -> void:
+	var radius = 7.0
+	var pad = 14
+	for py in range(cy - pad, cy + pad + 1):
+		for px in range(cx - pad, cx + pad + 1):
+			if px < 0 or py < 0 or px >= img.get_width() or py >= img.get_height():
+				continue
+			var ds = sqrt(float(px - cx - 3) * float(px - cx - 3) + float(py - cy - 3) * float(py - cy - 3))
+			var sh = clampf((radius + 1.5 - ds) / 2.0, 0.0, 1.0) * 0.5
+			var base = img.get_pixel(px, py)
+			base = Color(base.r * (1.0 - sh), base.g * (1.0 - sh), base.b * (1.0 - sh), base.a)
+			var d = sqrt(float(px - cx) * float(px - cx) + float(py - cy) * float(py - cy))
+			var inside = clampf(radius + 0.5 - d, 0.0, 1.0)
+			var dl = sqrt(float(px - (cx - 2.5)) * float(px - (cx - 2.5)) + float(py - (cy - 2.5)) * float(py - (cy - 2.5))) / radius
+			var shade = clampf(1.25 - 0.55 * dl, 0.55, 1.25)
+			var col = Color(rail.r * 1.25 * shade, rail.g * 1.25 * shade, rail.b * 1.25 * shade)
+			var rim = clampf((d - (radius - 1.6)) / 1.2, 0.0, 1.0)
+			col = Color(col.r * (1.0 - rim) + rail.r * 0.28 * rim, col.g * (1.0 - rim) + rail.g * 0.28 * rim, col.b * (1.0 - rim) + rail.b * 0.28 * rim)
+			var cap_d = sqrt(pow((float(px - (cx - 2)) / 3.2), 2.0) + pow((float(py - (cy - 2.2)) / 2.2), 2.0))
+			var cap = clampf(1.0 - cap_d, 0.0, 1.0) * 0.35
+			col = Color(col.r + cap * rail.r, col.g + cap * rail.g, col.b + cap * rail.b)
+			img.set_pixel(px, py, Color(base.r * (1.0 - inside) + clampf(col.r, 0.0, 1.0) * inside, base.g * (1.0 - inside) + clampf(col.g, 0.0, 1.0) * inside, base.b * (1.0 - inside) + clampf(col.b, 0.0, 1.0) * inside, base.a))
 
 
 func _fill_bar(img: Image, x: int, y: int, w: int, h: int, col: Color) -> void:
@@ -533,12 +945,22 @@ func _blit_tile(dest: Image, tile_name: String, tx: int, ty: int, nudge_x: int =
 		return
 	var sw = int(rect.size.x)
 	var sh = int(rect.size.y)
-	var dx = tx * SimConst.ART_PX + nudge_x
-	var dy = ty * SimConst.ART_PX + nudge_y
-	if sw != SimConst.ART_PX:
-		dx += int((float(SimConst.ART_PX) - float(sw)) / 2.0)
-	if sprites.terrain_anchor(tile_name) == "bottom":
-		dy = (ty + 1) * SimConst.ART_PX - sh + nudge_y
+	var tpx = SimConst.TILE_PX
+	var dx = tx * tpx + nudge_x
+	var dy = ty * tpx + nudge_y
+	if sprites.terrain_anchor(tile_name) == "bottom" and sprites.terrain_has_pivot(tile_name):
+		# Pivot is the ground contact, in source pixels. The extra 2 px
+		# tucks that contact just above the tile bottom, matching the
+		# 2x proof. Trees whose pivot sits 2 px above the sprite bottom
+		# land on the tile edge.
+		var pivot = sprites.terrain_pivot(tile_name)
+		dx = tx * tpx + tpx / 2 - int(pivot.x) + nudge_x
+		dy = (ty + 1) * tpx - int(pivot.y) + nudge_y - 2
+	else:
+		if sw != tpx:
+			dx += int((float(tpx) - float(sw)) / 2.0)
+		if sprites.terrain_anchor(tile_name) == "bottom":
+			dy = (ty + 1) * tpx - sh + nudge_y
 	_blend_piece(dest, tile_name, int(rect.position.x), int(rect.position.y), sw, sh, dx, dy)
 
 
@@ -553,7 +975,13 @@ func _blend_piece(dest: Image, tile_name: String, sx: int, sy: int, sw: int, sh:
 	var sheet = sprites.terrain_sheet_image(tile_name)
 	if sheet == null:
 		return
-	# Clip to the map image. Fillets and nudged trees hang off the edge.
+	_blend_sheet_rect(dest, sheet, sx, sy, sw, sh, dx, dy)
+
+
+func _blend_sheet_rect(dest: Image, sheet: Image, sx: int, sy: int, sw: int, sh: int, dx: int, dy: int) -> void:
+	if sheet == null:
+		return
+	# Clip to the map image. Fillets, decals, and nudged trees hang off the edge.
 	if dx < 0:
 		sx -= dx
 		sw += dx
@@ -848,7 +1276,7 @@ func _draw_resource(e: SimEntity) -> void:
 		return
 	var pivot = sprites.terrain_pivot(name)
 	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
-	var s = float(SimConst.VISUAL_SCALE)
+	var s = sprites.terrain_world_scale()
 	_pen.draw_texture_rect_region(tex, Rect2(_p(foot - pivot * s), rect.size * s), rect)
 
 

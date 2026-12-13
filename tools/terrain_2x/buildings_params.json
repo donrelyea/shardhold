@@ -1,0 +1,15 @@
+{
+  "out": "graded_v4c/buildings",
+  "lift": 0.66,
+  "curve": 0.6,
+  "sat": 0.08,
+  "toe": 0.3,
+  "pivot": 0.25,
+  "olive": 0.42,
+  "local": 0.6,
+  "radius": 3.0,
+  "cap": 236.0,
+  "ohue": 16.0,
+  "cool": 0.16,
+  "sheets": true
+}

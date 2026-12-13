@@ -63,6 +63,7 @@ func _ready() -> void:
 	session.lan_ui_shots = args.has("--lan-ui-shots")
 	session.ranged_shots = args.has("--ranged-shots")
 	session.gather_shots = args.has("--gather-shots")
+	session.ochre_stills = args.has("--ochre-stills")
 	session.painted_bases = args.has("--painted-bases")
 	var stills_at = args.find("--scale-stills")
 	if stills_at >= 0:

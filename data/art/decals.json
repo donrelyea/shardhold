@@ -1,0 +1,565 @@
+{
+  "schema": 1,
+  "kind": "decals",
+  "file": "res://art/sheets/decals_2x.png",
+  "tile_size": 64,
+  "size": [
+    512,
+    103
+  ],
+  "light": "top-left",
+  "shadow": "soft #3A2A3A, offset +2,+2 baked in",
+  "pivot": "ground contact point, px from the decal rect top-left",
+  "tags": [
+    "open_grass",
+    "near_road",
+    "near_forest",
+    "near_water",
+    "orc_territory"
+  ],
+  "decals": [
+    {
+      "name": "bones_0",
+      "x": 79,
+      "y": 0,
+      "w": 40,
+      "h": 34,
+      "pivot": [
+        20,
+        28
+      ],
+      "tags": [
+        "orc_territory"
+      ],
+      "category": "bones"
+    },
+    {
+      "name": "flowers_0",
+      "x": 189,
+      "y": 46,
+      "w": 34,
+      "h": 29,
+      "pivot": [
+        17,
+        23
+      ],
+      "tags": [
+        "open_grass"
+      ],
+      "category": "flowers"
+    },
+    {
+      "name": "flowers_1",
+      "x": 119,
+      "y": 0,
+      "w": 34,
+      "h": 34,
+      "pivot": [
+        17,
+        28
+      ],
+      "tags": [
+        "open_grass",
+        "near_water"
+      ],
+      "category": "flowers"
+    },
+    {
+      "name": "flowers_2",
+      "x": 153,
+      "y": 0,
+      "w": 33,
+      "h": 34,
+      "pivot": [
+        16,
+        28
+      ],
+      "tags": [
+        "open_grass",
+        "near_forest"
+      ],
+      "category": "flowers"
+    },
+    {
+      "name": "flowers_3",
+      "x": 386,
+      "y": 0,
+      "w": 30,
+      "h": 32,
+      "pivot": [
+        15,
+        26
+      ],
+      "tags": [
+        "open_grass"
+      ],
+      "category": "flowers"
+    },
+    {
+      "name": "moss_0",
+      "x": 186,
+      "y": 0,
+      "w": 48,
+      "h": 34,
+      "pivot": [
+        24,
+        17
+      ],
+      "tags": [
+        "near_forest",
+        "near_water"
+      ],
+      "category": "moss"
+    },
+    {
+      "name": "moss_1",
+      "x": 223,
+      "y": 46,
+      "w": 40,
+      "h": 29,
+      "pivot": [
+        20,
+        15
+      ],
+      "tags": [
+        "near_forest",
+        "near_water"
+      ],
+      "category": "moss"
+    },
+    {
+      "name": "moss_2",
+      "x": 27,
+      "y": 0,
+      "w": 52,
+      "h": 37,
+      "pivot": [
+        26,
+        19
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "moss"
+    },
+    {
+      "name": "mushroom_ring_0",
+      "x": 234,
+      "y": 0,
+      "w": 44,
+      "h": 34,
+      "pivot": [
+        22,
+        17
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "mushroom_ring"
+    },
+    {
+      "name": "mushroom_ring_1",
+      "x": 263,
+      "y": 46,
+      "w": 37,
+      "h": 29,
+      "pivot": [
+        18,
+        15
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "mushroom_ring"
+    },
+    {
+      "name": "mushrooms_0",
+      "x": 0,
+      "y": 46,
+      "w": 29,
+      "h": 30,
+      "pivot": [
+        14,
+        24
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "mushrooms"
+    },
+    {
+      "name": "mushrooms_1",
+      "x": 0,
+      "y": 76,
+      "w": 26,
+      "h": 27,
+      "pivot": [
+        13,
+        21
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "mushrooms"
+    },
+    {
+      "name": "mushrooms_2",
+      "x": 354,
+      "y": 0,
+      "w": 32,
+      "h": 33,
+      "pivot": [
+        16,
+        27
+      ],
+      "tags": [
+        "near_forest",
+        "near_water"
+      ],
+      "category": "mushrooms"
+    },
+    {
+      "name": "pebbles_0",
+      "x": 29,
+      "y": 46,
+      "w": 36,
+      "h": 30,
+      "pivot": [
+        18,
+        24
+      ],
+      "tags": [
+        "open_grass",
+        "near_road"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "pebbles_1",
+      "x": 278,
+      "y": 0,
+      "w": 41,
+      "h": 34,
+      "pivot": [
+        20,
+        28
+      ],
+      "tags": [
+        "open_grass"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "pebbles_2",
+      "x": 416,
+      "y": 0,
+      "w": 37,
+      "h": 32,
+      "pivot": [
+        18,
+        26
+      ],
+      "tags": [
+        "open_grass",
+        "near_water"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "pebbles_3",
+      "x": 58,
+      "y": 76,
+      "w": 28,
+      "h": 26,
+      "pivot": [
+        14,
+        20
+      ],
+      "tags": [
+        "open_grass",
+        "near_road"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "pebbles_4",
+      "x": 65,
+      "y": 46,
+      "w": 35,
+      "h": 30,
+      "pivot": [
+        17,
+        24
+      ],
+      "tags": [
+        "open_grass",
+        "orc_territory"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "pebbles_5",
+      "x": 86,
+      "y": 76,
+      "w": 29,
+      "h": 24,
+      "pivot": [
+        14,
+        18
+      ],
+      "tags": [
+        "open_grass",
+        "near_water",
+        "near_road"
+      ],
+      "category": "pebbles"
+    },
+    {
+      "name": "rut_0",
+      "x": 100,
+      "y": 46,
+      "w": 50,
+      "h": 30,
+      "pivot": [
+        25,
+        15
+      ],
+      "tags": [
+        "near_road"
+      ],
+      "category": "rut"
+    },
+    {
+      "name": "rut_1",
+      "x": 338,
+      "y": 46,
+      "w": 48,
+      "h": 28,
+      "pivot": [
+        24,
+        14
+      ],
+      "tags": [
+        "near_road"
+      ],
+      "category": "rut"
+    },
+    {
+      "name": "rut_2",
+      "x": 0,
+      "y": 0,
+      "w": 27,
+      "h": 46,
+      "pivot": [
+        13,
+        23
+      ],
+      "tags": [
+        "near_road"
+      ],
+      "category": "rut"
+    },
+    {
+      "name": "skull_0",
+      "x": 319,
+      "y": 0,
+      "w": 35,
+      "h": 34,
+      "pivot": [
+        17,
+        28
+      ],
+      "tags": [
+        "orc_territory"
+      ],
+      "category": "skull"
+    },
+    {
+      "name": "skull_1",
+      "x": 150,
+      "y": 46,
+      "w": 39,
+      "h": 30,
+      "pivot": [
+        19,
+        24
+      ],
+      "tags": [
+        "orc_territory"
+      ],
+      "category": "skull"
+    },
+    {
+      "name": "tuft_0",
+      "x": 386,
+      "y": 46,
+      "w": 31,
+      "h": 28,
+      "pivot": [
+        15,
+        22
+      ],
+      "tags": [
+        "open_grass",
+        "near_water"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "tuft_1",
+      "x": 453,
+      "y": 0,
+      "w": 37,
+      "h": 32,
+      "pivot": [
+        18,
+        26
+      ],
+      "tags": [
+        "open_grass"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "tuft_2",
+      "x": 417,
+      "y": 46,
+      "w": 35,
+      "h": 28,
+      "pivot": [
+        17,
+        22
+      ],
+      "tags": [
+        "open_grass",
+        "near_forest"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "tuft_3",
+      "x": 300,
+      "y": 46,
+      "w": 38,
+      "h": 29,
+      "pivot": [
+        19,
+        23
+      ],
+      "tags": [
+        "open_grass",
+        "near_water"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "tuft_4",
+      "x": 26,
+      "y": 76,
+      "w": 32,
+      "h": 27,
+      "pivot": [
+        16,
+        21
+      ],
+      "tags": [
+        "open_grass"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "tuft_5",
+      "x": 452,
+      "y": 46,
+      "w": 36,
+      "h": 28,
+      "pivot": [
+        18,
+        22
+      ],
+      "tags": [
+        "open_grass",
+        "near_forest"
+      ],
+      "category": "tuft"
+    },
+    {
+      "name": "twig_0",
+      "x": 207,
+      "y": 76,
+      "w": 31,
+      "h": 20,
+      "pivot": [
+        15,
+        14
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "twig"
+    },
+    {
+      "name": "twig_1",
+      "x": 115,
+      "y": 76,
+      "w": 31,
+      "h": 24,
+      "pivot": [
+        15,
+        18
+      ],
+      "tags": [
+        "near_forest",
+        "orc_territory"
+      ],
+      "category": "twig"
+    },
+    {
+      "name": "twig_2",
+      "x": 238,
+      "y": 76,
+      "w": 26,
+      "h": 20,
+      "pivot": [
+        13,
+        14
+      ],
+      "tags": [
+        "near_forest",
+        "near_road"
+      ],
+      "category": "twig"
+    },
+    {
+      "name": "twig_3",
+      "x": 174,
+      "y": 76,
+      "w": 33,
+      "h": 21,
+      "pivot": [
+        16,
+        15
+      ],
+      "tags": [
+        "near_forest"
+      ],
+      "category": "twig"
+    },
+    {
+      "name": "twig_4",
+      "x": 146,
+      "y": 76,
+      "w": 28,
+      "h": 22,
+      "pivot": [
+        14,
+        16
+      ],
+      "tags": [
+        "near_forest",
+        "orc_territory"
+      ],
+      "category": "twig"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ extends RefCounted
 ## Headless capture of the organic terrain renderer for skirmish and the showcase map.
 
 const OUT := "/opt/cursor/artifacts"
+var bake_px: int = 32
 
 
 func run() -> int:
@@ -25,6 +26,7 @@ func _shoot_map(sprites: SpriteLib, map_path: String, tag: String) -> void:
 	sim.setup(map_path)
 	var view = _view(sim, sprites)
 	var img: Image = view.terrain_tex.get_image()
+	bake_px = img.get_width() / sim.map_w
 	_bake_shimmer(view, img)
 	_save_ascii(sim, "%s/ascii-%s.txt" % [OUT, tag])
 	if tag == "skirmish":
@@ -49,6 +51,7 @@ func _shoot_units(sprites: SpriteLib) -> void:
 	sim.setup("res://data/map_organic.json")
 	var view = _view(sim, sprites)
 	var base: Image = view.terrain_tex.get_image()
+	bake_px = base.get_width() / sim.map_w
 	_bake_shimmer(view, base)
 	var posed = _spawn_spots(sim, [Vector2i(29, 21), Vector2i(30, 21), Vector2i(31, 21), Vector2i(29, 22), Vector2i(30, 22), Vector2i(31, 22)], "human_shieldman")
 	var still = base.duplicate()
@@ -124,12 +127,18 @@ func _stamp_units(img: Image, sprites: SpriteLib, units: Array, team: Color) -> 
 		var sheet = tex.get_image()
 		var region = sprites.frame_region(spec, "idle", 0, 0)
 		var pivot = sprites.pivot_of(spec)
-		var foot = Vector2(float(e.x) / float(SimConst.FP) * SimConst.ART_PX, float(e.y) / float(SimConst.FP) * SimConst.ART_PX + 10.0)
-		var top = foot - pivot
-		var sx = int(region.position.x)
-		var sy = int(region.position.y)
-		var sw = int(region.size.x)
-		var sh = int(region.size.y)
+		var scale = 1
+		if bake_px > SimConst.ART_PX:
+			scale = bake_px / SimConst.ART_PX
+		var foot = Vector2(float(e.x) / float(SimConst.FP) * float(SimConst.ART_PX * scale), float(e.y) / float(SimConst.FP) * float(SimConst.ART_PX * scale) + 10.0 * float(scale))
+		var top = foot - pivot * float(scale)
+		var piece = sheet.get_region(Rect2i(int(region.position.x), int(region.position.y), int(region.size.x), int(region.size.y)))
+		if scale != 1:
+			piece.resize(int(region.size.x) * scale, int(region.size.y) * scale, Image.INTERPOLATE_NEAREST)
+		var sx = 0
+		var sy = 0
+		var sw = piece.get_width()
+		var sh = piece.get_height()
 		var dx = int(top.x)
 		var dy = int(top.y)
 		if dx < 0:
@@ -146,7 +155,7 @@ func _stamp_units(img: Image, sprites: SpriteLib, units: Array, team: Color) -> 
 			sh = img.get_height() - dy
 		if sw < 1 or sh < 1:
 			continue
-		img.blend_rect(sheet, Rect2i(sx, sy, sw, sh), Vector2i(dx, dy))
+		img.blend_rect(piece, Rect2i(sx, sy, sw, sh), Vector2i(dx, dy))
 
 
 func _save_ascii(sim: SimWorld, path: String) -> void:
@@ -201,6 +210,11 @@ func _bake_shimmer(view: WorldView, img: Image) -> void:
 			var streak = view.shimmer_rect(x, y, 8, 2)
 			if streak.size.x < 1.0:
 				continue
+			var scale = 1.0
+			if view.sim.map_w > 0:
+				scale = float(img.get_width()) / float(view.sim.map_w * SimConst.ART_PX)
+			streak.position *= scale
+			streak.size *= scale
 			_blend_color(img, streak, col)
 
 
@@ -226,10 +240,11 @@ func _save_pair(img: Image, stem: String, tx: int, ty: int, tw: int, th: int) ->
 
 
 func _crop(img: Image, tx: int, ty: int, tw: int, th: int) -> Image:
-	var x = tx * SimConst.ART_PX
-	var y = ty * SimConst.ART_PX
-	var w = mini(tw * SimConst.ART_PX, img.get_width() - x)
-	var h = mini(th * SimConst.ART_PX, img.get_height() - y)
+	var px = bake_px if bake_px > 0 else SimConst.ART_PX
+	var x = tx * px
+	var y = ty * px
+	var w = mini(tw * px, img.get_width() - x)
+	var h = mini(th * px, img.get_height() - y)
 	return img.get_region(Rect2i(x, y, w, h))
 
 
