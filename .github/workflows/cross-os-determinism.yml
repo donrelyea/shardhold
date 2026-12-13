@@ -25,49 +25,59 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libfontconfig1
+
       - name: Install Godot 4.7.2 headless
+        shell: python
+        run: |
+          import os
+          import stat
+          import urllib.request
+          import zipfile
+          from pathlib import Path
+          version = "4.7.2"
+          runner = os.environ["RUNNER_OS"]
+          root = Path(os.environ["RUNNER_TEMP"]) / "godot"
+          root.mkdir(parents=True, exist_ok=True)
+          names = {
+              "Linux": f"Godot_v{version}-stable_linux.x86_64.zip",
+              "macOS": f"Godot_v{version}-stable_macos.universal.zip",
+              "Windows": f"Godot_v{version}-stable_win64.exe.zip",
+          }
+          url = f"https://github.com/godotengine/godot/releases/download/{version}-stable/{names[runner]}"
+          archive = root / "godot.zip"
+          urllib.request.urlretrieve(url, archive)
+          with zipfile.ZipFile(archive) as packed:
+              packed.extractall(root)
+          files = [path for path in root.rglob("*") if path.is_file()]
+          for path in files:
+              print(path)
+          if runner == "Windows":
+              chosen = [path for path in files if "console" in path.name.lower() and path.suffix.lower() == ".exe"]
+              if not chosen:
+                  chosen = [path for path in files if path.suffix.lower() == ".exe" and "godot" in path.name.lower()]
+          elif runner == "macOS":
+              chosen = [root / "Godot.app" / "Contents" / "MacOS" / "Godot"]
+          else:
+              chosen = [path for path in files if path.name.startswith("Godot") and path.suffix != ".zip"]
+          binary = chosen[0]
+          if runner != "Windows":
+              binary.chmod(binary.stat().st_mode | stat.S_IEXEC)
+          print("BIN", binary)
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as handle:
+              handle.write("GODOT=" + binary.as_posix() + "\n")
+
+      - name: Show Godot version
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="4.7.2"
-          ROOT="${RUNNER_TEMP}/godot"
-          mkdir -p "$ROOT"
-          case "${RUNNER_OS}" in
-            Linux)
-              sudo apt-get update
-              sudo apt-get install -y libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libfontconfig1
-              curl -fsSL -o "$ROOT/godot.zip" \
-                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_linux.x86_64.zip"
-              ;;
-            macOS)
-              curl -fsSL -o "$ROOT/godot.zip" \
-                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_macos.universal.zip"
-              ;;
-            Windows)
-              curl -fsSL -o "$ROOT/godot.zip" \
-                "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/Godot_v${VERSION}-stable_win64.exe.zip"
-              ;;
-          esac
-          tar -xf "$ROOT/godot.zip" -C "$ROOT"
-          set +o pipefail
-          if [ "${RUNNER_OS}" = "Windows" ]; then
-            BIN="$(find "$ROOT" -type f -name '*console*.exe' | awk 'NR==1{print; exit}')"
-            if [ -z "$BIN" ]; then
-              BIN="$(find "$ROOT" -type f -name 'Godot*.exe' | awk 'NR==1{print; exit}')"
-            fi
-          elif [ "${RUNNER_OS}" = "macOS" ]; then
-            xattr -dr com.apple.quarantine "$ROOT/Godot.app" || true
-            BIN="$ROOT/Godot.app/Contents/MacOS/Godot"
-          else
-            BIN="$(find "$ROOT" -type f -name 'Godot*' ! -name '*.zip' | awk 'NR==1{print; exit}')"
-            chmod +x "$BIN"
+          if [ "${RUNNER_OS}" = "macOS" ]; then
+            xattr -dr com.apple.quarantine "${RUNNER_TEMP}/godot/Godot.app" || true
           fi
-          set -o pipefail
-          echo "Godot binary: $BIN"
-          find "$ROOT" -type f | awk 'NR<=30{print}'
-          test -n "$BIN"
-          echo "GODOT=$BIN" >> "$GITHUB_ENV"
-          "$BIN" --version
+          echo "Using $GODOT"
+          "$GODOT" --version
 
       - name: Skirmish, crossroads, and localhost LAN
         shell: bash
