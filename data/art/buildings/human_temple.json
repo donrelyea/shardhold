@@ -9,12 +9,12 @@
     3
   ],
   "frame_size": [
-    112,
-    124
+    256,
+    320
   ],
   "pivot": [
-    56,
-    118
+    128,
+    308
   ],
   "directions": [
     "s"
@@ -42,5 +42,31 @@
       "file": "res://art/sheets/buildings/human_temple_damaged.png",
       "mask": "res://art/sheets/buildings/human_temple_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5,
+  "fx": [
+    {
+      "id": "glow",
+      "blend": "add",
+      "frames": 10,
+      "fps": 10,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "file": "res://art/sheets/buildings/fx/human_temple_glow.png",
+      "frame_size": [
+        256,
+        320
+      ]
+    }
+  ]
 }

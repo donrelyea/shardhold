@@ -9,12 +9,12 @@
     1
   ],
   "frame_size": [
-    48,
-    60
+    96,
+    208
   ],
   "pivot": [
-    24,
-    54
+    48,
+    196
   ],
   "directions": [
     "s"
@@ -42,5 +42,6 @@
       "file": "res://art/sheets/buildings/human_bombard_tower_damaged.png",
       "mask": "res://art/sheets/buildings/human_bombard_tower_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5
 }

@@ -4,12 +4,25 @@
   "id": "orc_lumber_mill",
   "role": "lumber_mill",
   "faction": "orc",
-  "footprint": [3, 3],
-  "frame_size": [112, 124],
-  "pivot": [56, 118],
-  "directions": ["s"],
+  "footprint": [
+    3,
+    3
+  ],
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "directions": [
+    "s"
+  ],
   "layout": "direction_rows_frame_columns",
-  "team_color": {"channel": "r"},
+  "team_color": {
+    "channel": "r"
+  },
   "animations": {
     "construct": {
       "frames": 3,
@@ -29,5 +42,6 @@
       "file": "res://art/sheets/buildings/orc_lumber_mill_damaged.png",
       "mask": "res://art/sheets/buildings/orc_lumber_mill_damaged_mask.png"
     }
-  }
+  },
+  "render_scale": 0.5
 }

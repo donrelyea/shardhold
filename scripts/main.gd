@@ -37,6 +37,7 @@ func _ready() -> void:
 	session.art_shots = args.has("--art-shots")
 	session.review_shots = args.has("--review-shots")
 	session.terrain_shots = args.has("--terrain-shots")
+	session.painted_bases = args.has("--painted-bases")
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])
