@@ -58,6 +58,28 @@ func run() -> int:
 			if red.get_width() != expect_w or red.get_height() != expect_h:
 				print("ART FAIL size ", id, " ", anim_name, " ", red.get_width(), "x", red.get_height())
 				failed = true
+	for id in lib.buildings.keys():
+		var painted: Dictionary = lib.building_spec(str(id))
+		if float(painted.get("render_scale", 0.0)) != 1.0:
+			continue
+		var fac = str(painted.get("faction", ""))
+		if fac != "human" and fac != "orc":
+			continue
+		if str(painted.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL painted channel ", id)
+			failed = true
+			continue
+		var idle = lib.sheet_texture(painted, "idle", Color.RED)
+		var other = lib.sheet_texture(painted, "idle", Color.BLUE)
+		if idle == null or other == null or not _same(idle.get_image(), other.get_image()):
+			print("ART FAIL painted tint ", id)
+			failed = true
+			continue
+		var disk_path = str(painted.get("animations", {}).get("idle", {}).get("file", ""))
+		var disk = load(disk_path)
+		if not disk is Texture2D or not _same(idle.get_image(), (disk as Texture2D).get_image()):
+			print("ART FAIL painted pixels ", id)
+			failed = true
 	var foot = lib.unit_spec("human_shieldman")
 	var death = lib.frame_size_of(foot, "death")
 	if int(death.x) != 72 or int(death.y) != 64:

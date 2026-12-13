@@ -5,13 +5,15 @@ extends RefCounted
 const FP := 1024
 ## Simulation rate. Rendering may interpolate between ticks; it never advances state.
 const TICK_RATE := 20
-## 1x art pixels per tile. Terrain sheets, unit frames, and the baked ground
-## image stay on this grid. The simulation never reads either pixel size.
+## 1x art pixels per tile. Unit frames stay on this grid. The simulation
+## never reads either pixel size.
 const ART_PX := 32
-## Screen pixels per tile at zoom 1. Painted buildings are authored here, so
-## one source pixel is one screen pixel. 1x art is nearest-upscaled by this.
+## Screen pixels per tile at zoom 1. Painted buildings and the 2x terrain
+## sheets are authored here, so one source pixel is one screen pixel.
+## 1x art is nearest-upscaled by this.
 const VISUAL_SCALE := 2
-## Render only — the simulation never reads this.
+## Render only — the simulation never reads this. The ground image is baked
+## at this size (native 2x), not painted at ART_PX and scaled up.
 const TILE_PX := ART_PX * VISUAL_SCALE
 ## Commands execute this many ticks after they are issued (lockstep input delay).
 const INPUT_DELAY := 4

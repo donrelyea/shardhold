@@ -1,0 +1,22 @@
+{
+  "out": "graded_v4c",
+  "lift": 0.66,
+  "curve": 0.6,
+  "sat": 0.1,
+  "water_lift": null,
+  "src": "cells,cells_extra",
+  "toe": 0.3,
+  "pivot": 0.25,
+  "olive": 0.42,
+  "ohue": 16.0,
+  "cool": 0.16,
+  "road_dark": 0.21,
+  "road_contrast": 0.6,
+  "road_warm": 0.05,
+  "road_mid": 0.66,
+  "cap": 236.0,
+  "skip": [
+    "gold_mine.png",
+    "quarry.png"
+  ]
+}

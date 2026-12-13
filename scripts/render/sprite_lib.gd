@@ -12,6 +12,7 @@ var buildings: Dictionary = {}
 var fx: Dictionary = {}
 var terrain: Dictionary = {}
 var organic: Dictionary = {}
+var decals_doc: Dictionary = {}
 var ui: Dictionary = {}
 var _sheets: Dictionary = {}
 var _tinted: Dictionary = {}
@@ -23,6 +24,7 @@ var _legacy_tiles: Dictionary = {}
 var _organic_tiles: Dictionary = {}
 var _legacy_image: Image
 var _organic_image: Image
+var _decal_image: Image
 var _painter: ProcArt = ProcArt.new()
 
 
@@ -39,6 +41,7 @@ func load_all() -> void:
 	fx = _load_dir("res://data/art/fx")
 	terrain = _read_json("res://data/art/terrain.json")
 	organic = _read_json("res://data/art/terrain_organic.json")
+	decals_doc = _read_json("res://data/art/decals.json")
 	ui = _read_json("res://data/art/ui.json")
 	_index_terrain()
 
@@ -222,6 +225,35 @@ func terrain_pivot(tile_name: String) -> Vector2:
 		var p = tile["pivot"]
 		return Vector2(float(p[0]), float(p[1]))
 	return Vector2(float(tile["w"]) * 0.5, float(tile["h"]))
+
+
+func terrain_has_pivot(tile_name: String) -> bool:
+	return _terrain_record(tile_name).has("pivot")
+
+
+## World pixels per source pixel for cells on the terrain sheet. A 64 px
+## sheet is already at TILE_PX, so gold mines draw at 1.0. A 32 px sheet
+## is still nearest-doubled.
+func terrain_world_scale() -> float:
+	var tile = int(terrain.get("tile_size", SimConst.ART_PX))
+	if tile <= 0:
+		return float(SimConst.VISUAL_SCALE)
+	return float(SimConst.TILE_PX) / float(tile)
+
+
+func decal_list() -> Array:
+	return decals_doc.get("decals", [])
+
+
+func decal_image() -> Image:
+	if _decal_image != null:
+		return _decal_image
+	var loaded = _load_png(str(decals_doc.get("file", "")))
+	if loaded == null:
+		return null
+	_ensure_rgba(loaded)
+	_decal_image = loaded
+	return _decal_image
 
 
 ## Organic names win. Anything missing there still comes from the locked terrain sheet.
