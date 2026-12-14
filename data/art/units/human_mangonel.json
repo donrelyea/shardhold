@@ -5,12 +5,12 @@
   "role": "siege",
   "faction": "human",
   "frame_size": [
-    128,
-    128
+    164,
+    148
   ],
   "pivot": [
-    64,
-    100
+    82,
+    92
   ],
   "render_scale": 1.0,
   "directions": [
@@ -36,18 +36,27 @@
     "walk": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        164,
+        152
+      ],
+      "pivot": [
+        82,
+        94
+      ],
+      "render_scale": 1.0,
       "file": "res://art/sheets/units/human_mangonel_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        128,
-        136
+        164,
+        160
       ],
       "pivot": [
-        64,
-        101
+        82,
+        100
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/human_mangonel_attack.png"
@@ -56,12 +65,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        144,
-        160
+        204,
+        180
       ],
       "pivot": [
-        72,
-        101
+        102,
+        113
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/human_mangonel_death.png"

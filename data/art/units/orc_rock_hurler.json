@@ -5,12 +5,12 @@
   "role": "siege",
   "faction": "orc",
   "frame_size": [
-    128,
-    128
+    152,
+    132
   ],
   "pivot": [
-    64,
-    100
+    76,
+    90
   ],
   "render_scale": 1.0,
   "directions": [
@@ -36,6 +36,15 @@
     "walk": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        156,
+        132
+      ],
+      "pivot": [
+        78,
+        91
+      ],
+      "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_rock_hurler_walk.png"
     },
     "attack": {
@@ -43,11 +52,11 @@
       "fps": 12,
       "frame_size": [
         128,
-        136
+        132
       ],
       "pivot": [
         64,
-        101
+        92
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_rock_hurler_attack.png"
@@ -56,12 +65,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        144,
-        160
+        164,
+        156
       ],
       "pivot": [
-        72,
-        101
+        82,
+        88
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_rock_hurler_death.png"

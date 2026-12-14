@@ -10,7 +10,7 @@
   ],
   "pivot": [
     64,
-    100
+    85
   ],
   "render_scale": 1.0,
   "directions": [
@@ -36,18 +36,27 @@
     "walk": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        128,
+        128
+      ],
+      "pivot": [
+        64,
+        84
+      ],
+      "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_skullram_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        184,
-        160
+        156,
+        140
       ],
       "pivot": [
-        92,
-        103
+        78,
+        85
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_skullram_attack.png"
@@ -56,12 +65,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        144,
-        160
+        164,
+        164
       ],
       "pivot": [
-        72,
-        100
+        82,
+        96
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_skullram_death.png"

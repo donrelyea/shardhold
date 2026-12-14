@@ -5,12 +5,12 @@
   "role": "siege",
   "faction": "human",
   "frame_size": [
-    128,
+    120,
     128
   ],
   "pivot": [
-    64,
-    100
+    60,
+    88
   ],
   "render_scale": 1.0,
   "directions": [
@@ -42,12 +42,12 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        168,
-        152
+        152,
+        140
       ],
       "pivot": [
-        84,
-        100
+        76,
+        89
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/human_battering_ram_attack.png"
@@ -56,11 +56,11 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        144,
-        160
+        180,
+        168
       ],
       "pivot": [
-        72,
+        90,
         100
       ],
       "render_scale": 1.0,
