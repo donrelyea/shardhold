@@ -1,0 +1,87 @@
+{
+  "id": "orc_town_hall",
+  "frame_size": [
+    352,
+    480
+  ],
+  "pivot": [
+    176,
+    468
+  ],
+  "fires": [
+    [
+      182,
+      210,
+      "M"
+    ],
+    [
+      207,
+      249,
+      "S"
+    ],
+    [
+      131,
+      251,
+      "S"
+    ],
+    [
+      280,
+      292,
+      "S"
+    ],
+    [
+      111,
+      298,
+      "S"
+    ],
+    [
+      209,
+      300,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      182,
+      206
+    ],
+    [
+      207,
+      245
+    ],
+    [
+      131,
+      247
+    ],
+    [
+      280,
+      288
+    ],
+    [
+      111,
+      294
+    ],
+    [
+      209,
+      296
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 3,
+      "vents": 2,
+      "size_step": 0
+    },
+    "heavy": {
+      "fires": 6,
+      "vents": 6,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point, drawn upward); vents = [x, y]; a state uses the first N of each list. Fires sit on roof surfaces and walls/windows, never on spire tips. L flames are in the library for extra fire later."
+}

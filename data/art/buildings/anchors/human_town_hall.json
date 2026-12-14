@@ -1,0 +1,87 @@
+{
+  "id": "human_town_hall",
+  "frame_size": [
+    352,
+    480
+  ],
+  "pivot": [
+    176,
+    468
+  ],
+  "fires": [
+    [
+      207,
+      248,
+      "M"
+    ],
+    [
+      132,
+      252,
+      "S"
+    ],
+    [
+      64,
+      304,
+      "S"
+    ],
+    [
+      288,
+      304,
+      "S"
+    ],
+    [
+      118,
+      295,
+      "S"
+    ],
+    [
+      212,
+      296,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      207,
+      244
+    ],
+    [
+      132,
+      248
+    ],
+    [
+      64,
+      300
+    ],
+    [
+      288,
+      300
+    ],
+    [
+      118,
+      291
+    ],
+    [
+      212,
+      292
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 3,
+      "vents": 2,
+      "size_step": 0
+    },
+    "heavy": {
+      "fires": 6,
+      "vents": 6,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point, drawn upward); vents = [x, y]; a state uses the first N of each list. Fires sit on roof surfaces and walls/windows, never on spire tips. L flames are in the library for extra fire later."
+}

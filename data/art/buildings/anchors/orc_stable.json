@@ -1,0 +1,69 @@
+{
+  "id": "orc_stable",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      156,
+      162,
+      "S"
+    ],
+    [
+      106,
+      164,
+      "S"
+    ],
+    [
+      146,
+      188,
+      "S"
+    ],
+    [
+      94,
+      190,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      156,
+      158
+    ],
+    [
+      106,
+      160
+    ],
+    [
+      146,
+      184
+    ],
+    [
+      94,
+      186
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": 0
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point, drawn upward); vents = [x, y]; a state uses the first N of each list. Fires sit on roof surfaces and walls/windows, never on spire tips. L flames are in the library for extra fire later."
+}

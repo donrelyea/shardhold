@@ -5,13 +5,14 @@
   "role": "siege",
   "faction": "human",
   "frame_size": [
-    48,
-    48
+    96,
+    104
   ],
   "pivot": [
-    24,
-    44
+    48,
+    68
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +25,55 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/human_ballista_idle.png",
-      "mask": "res://art/sheets/units/human_ballista_idle_mask.png"
+      "file": "res://art/sheets/units/human_ballista_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/human_ballista_walk.png",
-      "mask": "res://art/sheets/units/human_ballista_walk_mask.png"
+      "frame_size": [
+        100,
+        104
+      ],
+      "pivot": [
+        50,
+        69
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_ballista_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/human_ballista_attack.png",
-      "mask": "res://art/sheets/units/human_ballista_attack_mask.png"
+      "frame_size": [
+        156,
+        132
+      ],
+      "pivot": [
+        78,
+        86
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_ballista_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/human_ballista_death.png",
-      "mask": "res://art/sheets/units/human_ballista_death_mask.png"
+      "frame_size": [
+        160,
+        144
+      ],
+      "pivot": [
+        80,
+        77
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_ballista_death.png"
     }
   }
 }

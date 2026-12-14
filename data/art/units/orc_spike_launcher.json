@@ -5,13 +5,14 @@
   "role": "siege",
   "faction": "orc",
   "frame_size": [
-    48,
-    48
+    104,
+    104
   ],
   "pivot": [
-    24,
-    44
+    52,
+    67
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +25,55 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_spike_launcher_idle.png",
-      "mask": "res://art/sheets/units/orc_spike_launcher_idle_mask.png"
+      "file": "res://art/sheets/units/orc_spike_launcher_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/orc_spike_launcher_walk.png",
-      "mask": "res://art/sheets/units/orc_spike_launcher_walk_mask.png"
+      "frame_size": [
+        108,
+        104
+      ],
+      "pivot": [
+        54,
+        68
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_spike_launcher_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/orc_spike_launcher_attack.png",
-      "mask": "res://art/sheets/units/orc_spike_launcher_attack_mask.png"
+      "frame_size": [
+        168,
+        140
+      ],
+      "pivot": [
+        84,
+        91
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_spike_launcher_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_spike_launcher_death.png",
-      "mask": "res://art/sheets/units/orc_spike_launcher_death_mask.png"
+      "frame_size": [
+        168,
+        148
+      ],
+      "pivot": [
+        84,
+        77
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_spike_launcher_death.png"
     }
   }
 }

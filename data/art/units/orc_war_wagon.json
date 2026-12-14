@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "kind": "unit",
+  "id": "orc_war_wagon",
+  "role": "siege",
+  "faction": "orc",
+  "frame_size": [
+    108,
+    124
+  ],
+  "pivot": [
+    54,
+    82
+  ],
+  "render_scale": 1.0,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "none"
+  },
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "fps": 8,
+      "file": "res://art/sheets/units/orc_war_wagon_idle.png"
+    },
+    "walk": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        112,
+        124
+      ],
+      "pivot": [
+        56,
+        83
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_war_wagon_walk.png"
+    },
+    "attack": {
+      "frames": 4,
+      "fps": 12,
+      "frame_size": [
+        116,
+        124
+      ],
+      "pivot": [
+        58,
+        81
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_war_wagon_attack.png"
+    },
+    "death": {
+      "frames": 5,
+      "fps": 8,
+      "frame_size": [
+        168,
+        164
+      ],
+      "pivot": [
+        84,
+        96
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_war_wagon_death.png"
+    }
+  }
+}

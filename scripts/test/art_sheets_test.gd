@@ -10,6 +10,75 @@ const UPGRADED := [
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 ]
 
+## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
+## Walk, attack, and death cells may differ from idle. The pivot is that
+## cell's ground point, drawn at scale 1, so the foot does not move.
+## human_trebuchet and orc_war_wagon are art-only sheets. They are checked
+## here and are not units in data/units.json.
+const ROSTER := [
+	"human_peasant", "human_shieldman", "human_halberdier", "human_longbowman",
+	"human_knight", "human_battlemage", "human_cleric", "human_ballista",
+	"human_bannerguard", "human_mangonel", "human_battering_ram", "human_trebuchet",
+	"orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower",
+	"orc_boar_rider", "orc_bone_shaman", "orc_war_drummer", "orc_spike_launcher",
+	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram", "orc_war_wagon",
+]
+
+## Siege v2 cells, as width, height, pivot x, pivot y. These replace the
+## shared 128×128 cart at pivot [64, 100].
+const SIEGE_CELLS := {
+	"human_battering_ram": {
+		"idle": [120, 128, 60, 88],
+		"walk": [120, 128, 60, 88],
+		"attack": [152, 140, 76, 89],
+		"death": [180, 168, 90, 100],
+	},
+	"human_mangonel": {
+		"idle": [164, 148, 82, 92],
+		"walk": [164, 152, 82, 94],
+		"attack": [164, 160, 82, 100],
+		"death": [204, 180, 102, 113],
+	},
+	"human_ballista": {
+		"idle": [96, 104, 48, 68],
+		"walk": [100, 104, 50, 69],
+		"attack": [156, 132, 78, 86],
+		"death": [160, 144, 80, 77],
+	},
+	"orc_skullram": {
+		"idle": [128, 128, 64, 85],
+		"walk": [128, 128, 64, 84],
+		"attack": [156, 140, 78, 85],
+		"death": [164, 164, 82, 96],
+	},
+	"orc_rock_hurler": {
+		"idle": [152, 132, 76, 90],
+		"walk": [156, 132, 78, 91],
+		"attack": [128, 132, 64, 92],
+		"death": [164, 156, 82, 88],
+	},
+	"orc_spike_launcher": {
+		"idle": [104, 104, 52, 67],
+		"walk": [108, 104, 54, 68],
+		"attack": [168, 140, 84, 91],
+		"death": [168, 148, 84, 77],
+	},
+	"human_trebuchet": {
+		"idle": [160, 152, 80, 85],
+		"walk": [160, 152, 80, 86],
+		"attack": [160, 220, 80, 154],
+		"death": [252, 216, 126, 134],
+	},
+	"orc_war_wagon": {
+		"idle": [108, 124, 54, 82],
+		"walk": [112, 124, 56, 83],
+		"attack": [116, 124, 58, 81],
+		"death": [168, 164, 84, 96],
+	},
+}
+
+const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
+
 
 func run() -> int:
 	var lib = SpriteLib.new()
@@ -80,11 +149,124 @@ func run() -> int:
 		if not disk is Texture2D or not _same(idle.get_image(), (disk as Texture2D).get_image()):
 			print("ART FAIL painted pixels ", id)
 			failed = true
+	for id in ROSTER:
+		var spec = lib.unit_spec(id)
+		if spec.is_empty():
+			print("ART FAIL roster missing ", id)
+			failed = true
+			continue
+		if absf(float(spec.get("render_scale", 0.0)) - 1.0) > 0.001:
+			print("ART FAIL roster scale ", id)
+			failed = true
+		if absf(lib.render_scale_of(spec, "idle") - 1.0) > 0.001:
+			print("ART FAIL idle scale ", id)
+			failed = true
+		if str(spec.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL roster channel ", id)
+			failed = true
+		var dirs: Array = spec.get("directions", [])
+		if dirs.size() != DIRS.size():
+			print("ART FAIL roster dirs ", id)
+			failed = true
+		else:
+			for i in DIRS.size():
+				if str(dirs[i]) != DIRS[i]:
+					print("ART FAIL roster dirs ", id)
+					failed = true
+					break
+		if spec.has("release_frame") and int(spec["release_frame"]) != 1:
+			print("ART FAIL release frame ", id)
+			failed = true
+		var anims: Dictionary = spec.get("animations", {})
+		var idle_pivot = lib.pivot_of(spec, "idle") * lib.render_scale_of(spec, "idle")
+		for anim_name in anims.keys():
+			var info: Dictionary = anims[anim_name]
+			var name = str(anim_name)
+			if absf(lib.render_scale_of(spec, name) - 1.0) > 0.001:
+				print("ART FAIL anim scale ", id, " ", name)
+				failed = true
+			if info.has("mask"):
+				print("ART FAIL mask ", id, " ", name)
+				failed = true
+			var want_frames = 4
+			if name == "walk" or name == "work" or name.begins_with("carry_"):
+				want_frames = 6
+			elif name == "death":
+				want_frames = 5
+			if int(info.get("frames", 0)) != want_frames:
+				print("ART FAIL roster frames ", id, " ", name)
+				failed = true
+			var want_fps = 8
+			if name == "walk" or name == "work" or name.begins_with("carry_"):
+				want_fps = 10
+			elif name == "attack":
+				want_fps = 12
+			if int(info.get("fps", 0)) != want_fps:
+				print("ART FAIL roster fps ", id, " ", name)
+				failed = true
+			# The view subtracts pivot * scale from one shared foot. Scale 1
+			# keeps that subtraction in source pixels, so a bigger cell stays put.
+			var planted = lib.pivot_of(spec, name) * lib.render_scale_of(spec, name)
+			if planted.x < 1.0 or planted.y < 1.0:
+				print("ART FAIL pivot ", id, " ", name)
+				failed = true
+			if name != "idle" and planted.is_equal_approx(idle_pivot) and lib.frame_size_of(spec, name) != lib.frame_size_of(spec, "idle"):
+				print("ART FAIL pivot not on the new cell ", id, " ", name)
+				failed = true
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path):
+				print("ART FAIL roster file ", id, " ", name, " ", path)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL roster import ", path)
+				failed = true
+				continue
+			var sheet = lib.sheet_texture(spec, name, Color.RED)
+			var other = lib.sheet_texture(spec, name, Color.BLUE)
+			if sheet == null or other == null or not _same(sheet.get_image(), other.get_image()):
+				print("ART FAIL roster tint ", id, " ", name)
+				failed = true
+				continue
+			if not _same(sheet.get_image(), (loaded as Texture2D).get_image()):
+				print("ART FAIL roster pixels ", id, " ", name)
+				failed = true
+			var size = lib.frame_size_of(spec, name)
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * dirs.size()
+			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
+				print("ART FAIL roster size ", id, " ", name, " ", sheet.get_width(), "x", sheet.get_height())
+				failed = true
 	var foot = lib.unit_spec("human_shieldman")
 	var death = lib.frame_size_of(foot, "death")
-	if int(death.x) != 72 or int(death.y) != 64:
+	if int(death.x) != 256 or int(death.y) != 136:
 		print("ART FAIL footman death cell ", death)
 		failed = true
+	var death_pivot = lib.pivot_of(foot, "death")
+	if int(death_pivot.x) != 128 or int(death_pivot.y) != 113:
+		print("ART FAIL footman death pivot ", death_pivot)
+		failed = true
+	if absf(lib.render_scale_of(foot, "death") - 1.0) > 0.001:
+		print("ART FAIL footman death scale")
+		failed = true
+	for id in SIEGE_CELLS.keys():
+		var siege = lib.unit_spec(str(id))
+		if siege.is_empty():
+			print("ART FAIL siege spec ", id)
+			failed = true
+			continue
+		var cells: Dictionary = SIEGE_CELLS[id]
+		for anim_name in ["idle", "walk", "attack", "death"]:
+			var want: Array = cells[anim_name]
+			var cell = lib.frame_size_of(siege, anim_name)
+			var piv = lib.pivot_of(siege, anim_name)
+			if int(cell.x) != int(want[0]) or int(cell.y) != int(want[1]) or int(piv.x) != int(want[2]) or int(piv.y) != int(want[3]):
+				print("ART FAIL siege cell ", id, " ", anim_name, " ", cell, " ", piv)
+				failed = true
+			if absf(lib.render_scale_of(siege, anim_name) - 1.0) > 0.001:
+				print("ART FAIL siege scale ", id, " ", anim_name)
+				failed = true
 	var elf = lib.unit_spec("elf_sylvan_archer")
 	if elf.is_empty():
 		print("ART FAIL elf spec")
@@ -93,16 +275,117 @@ func run() -> int:
 		if str(elf.get("team_color", {}).get("channel", "")) == "none":
 			print("ART FAIL elf should keep the overlay")
 			failed = true
+		if absf(lib.render_scale_of(elf, "idle") - float(SimConst.VISUAL_SCALE)) > 0.001:
+			print("ART FAIL elf scale")
+			failed = true
 		var a = lib.sheet_texture(elf, "idle", Color.RED)
 		var b = lib.sheet_texture(elf, "idle", Color.BLUE)
 		if a == null or b == null or _same(a.get_image(), b.get_image()):
 			print("ART FAIL procedural tint missing")
 			failed = true
+	if _check_building_states(lib):
+		failed = true
 	if failed:
 		print("ART SHEETS FAIL")
 		return 1
 	print("ART SHEETS PASS")
 	return 0
+
+
+func _check_building_states(lib: SpriteLib) -> bool:
+	var failed = false
+	var counted = 0
+	for id in lib.buildings.keys():
+		var spec: Dictionary = lib.building_spec(str(id))
+		var anims: Dictionary = spec.get("animations", {})
+		if not anims.has("rubble"):
+			continue
+		counted += 1
+		if int(anims["construct"].get("frames", 0)) != 4:
+			print("ART FAIL construct frames ", id)
+			failed = true
+		if int(anims["construct"].get("flag_from_frame", -1)) != 2:
+			print("ART FAIL flag frame ", id)
+			failed = true
+		if int(anims["damaged"].get("frames", 0)) != 3 or int(anims["damaged"].get("fps", -1)) != 0:
+			print("ART FAIL damaged frames ", id)
+			failed = true
+		var bands: Array = anims["damaged"].get("hp_below_pct", [])
+		if bands.size() != 3 or int(bands[0]) != 75 or int(bands[1]) != 50 or int(bands[2]) != 25:
+			print("ART FAIL damage bands ", id)
+			failed = true
+		if int(anims["rubble"].get("frames", 0)) != 1:
+			print("ART FAIL rubble frames ", id)
+			failed = true
+		if absf(float(anims["rubble"].get("linger_s", 0.0)) - 6.0) > 0.01:
+			print("ART FAIL rubble linger ", id)
+			failed = true
+		if absf(float(anims["rubble"].get("fade_s", 0.0)) - 1.5) > 0.01:
+			print("ART FAIL rubble fade ", id)
+			failed = true
+		if spec.has("fx"):
+			print("ART FAIL old fx strip ", id)
+			failed = true
+		if not spec.has("fx_anchors"):
+			print("ART FAIL anchors ", id)
+			failed = true
+		for anim_name in ["construct", "damaged", "rubble", "idle"]:
+			var info: Dictionary = anims[anim_name]
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path) or not FileAccess.file_exists(str(info.get("mask", ""))):
+				print("ART FAIL state file ", id, " ", anim_name)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL state import ", path)
+				failed = true
+				continue
+			var sheet = loaded as Texture2D
+			var size = lib.frame_size_of(spec, anim_name)
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * spec.get("directions", ["s"]).size()
+			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
+				print("ART FAIL state size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
+				failed = true
+	if counted != 38:
+		print("ART FAIL building state count ", counted)
+		failed = true
+	var fire = JSON.parse_string(FileAccess.get_file_as_string("res://data/art/fx/building_fire.json"))
+	if typeof(fire) != TYPE_DICTIONARY:
+		print("ART FAIL fire library")
+		return true
+	for size_name in ["S", "M", "L"]:
+		var flame: Dictionary = fire.get("flames", {}).get(size_name, {})
+		var path = str(flame.get("file", ""))
+		if not FileAccess.file_exists(path):
+			print("ART FAIL flame ", size_name)
+			failed = true
+			continue
+		var tex = load(path)
+		if not tex is Texture2D:
+			print("ART FAIL flame import ", path)
+			failed = true
+			continue
+		var cell = flame.get("frame_size", [0, 0])
+		var want_w = int(cell[0]) * int(flame.get("frames", 1))
+		var want_h = int(cell[1])
+		if (tex as Texture2D).get_width() != want_w or (tex as Texture2D).get_height() != want_h:
+			print("ART FAIL flame size ", size_name)
+			failed = true
+	for group in ["dark", "ash"]:
+		for path in fire.get("smoke", {}).get(group, []):
+			if not FileAccess.file_exists(str(path)):
+				print("ART FAIL smoke ", path)
+				failed = true
+	for path in fire.get("embers", []):
+		if not FileAccess.file_exists(str(path)):
+			print("ART FAIL ember ", path)
+			failed = true
+	if not FileAccess.file_exists(str(fire.get("glow", {}).get("file", ""))):
+		print("ART FAIL glow")
+		failed = true
+	return failed
 
 
 func _same(a: Image, b: Image) -> bool:

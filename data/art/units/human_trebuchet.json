@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "kind": "unit",
+  "id": "human_trebuchet",
+  "role": "siege",
+  "faction": "human",
+  "frame_size": [
+    160,
+    152
+  ],
+  "pivot": [
+    80,
+    85
+  ],
+  "render_scale": 1.0,
+  "directions": [
+    "s",
+    "sw",
+    "w",
+    "nw",
+    "n",
+    "ne",
+    "e",
+    "se"
+  ],
+  "layout": "direction_rows_frame_columns",
+  "team_color": {
+    "channel": "none"
+  },
+  "animations": {
+    "idle": {
+      "frames": 4,
+      "fps": 8,
+      "file": "res://art/sheets/units/human_trebuchet_idle.png"
+    },
+    "walk": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        160,
+        152
+      ],
+      "pivot": [
+        80,
+        86
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_trebuchet_walk.png"
+    },
+    "attack": {
+      "frames": 4,
+      "fps": 12,
+      "frame_size": [
+        160,
+        220
+      ],
+      "pivot": [
+        80,
+        154
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_trebuchet_attack.png"
+    },
+    "death": {
+      "frames": 5,
+      "fps": 8,
+      "frame_size": [
+        252,
+        216
+      ],
+      "pivot": [
+        126,
+        134
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_trebuchet_death.png"
+    }
+  }
+}

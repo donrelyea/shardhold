@@ -113,16 +113,26 @@ func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
 	return Vector2(float(s[0]), float(s[1]))
 
 
-## World pixels per source pixel. Painted buildings set 1.0 so a source pixel
-## lands on one screen pixel at zoom 1. Sheets that omit it were painted for
-## the 32 px grid and are nearest-upscaled. The pivot stays in source pixels;
-## the view multiplies it by this scale.
-func render_scale_of(spec: Dictionary) -> float:
+## World pixels per source pixel. Painted buildings, and the Human and Orc
+## idle, walk, and action sheets, set 1.0 so a source pixel lands on one
+## screen pixel at zoom 1. An animation may set its own scale and pivot.
+## The pivot is the ground point in that cell, so a larger attack or death
+## frame stays planted on the same foot. Sheets that omit the scale were
+## painted for the 32 px grid and are nearest-upscaled. The view multiplies
+## the pivot by this scale.
+func render_scale_of(spec: Dictionary, anim: String = "") -> float:
 	if spec.is_empty():
 		return 1.0
-	if not spec.has("render_scale"):
+	var raw = null
+	if anim != "":
+		var info: Dictionary = spec.get("animations", {}).get(anim, {})
+		if info.has("render_scale"):
+			raw = info["render_scale"]
+	if raw == null and spec.has("render_scale"):
+		raw = spec["render_scale"]
+	if raw == null:
 		return float(SimConst.VISUAL_SCALE)
-	var s = float(spec["render_scale"])
+	var s = float(raw)
 	if s <= 0.0:
 		return 1.0
 	return s
@@ -423,6 +433,9 @@ func _load_dir(path: String) -> Dictionary:
 			continue
 		var spec = _read_json(path + "/" + str(name))
 		if typeof(spec) != TYPE_DICTIONARY:
+			continue
+		# The shared building fire library is not a projectile sheet.
+		if str(spec.get("kind", "")) == "fx_library":
 			continue
 		out[str(spec.get("id", name))] = spec
 	return out

@@ -15,7 +15,9 @@ Each animation is its own PNG:
 - columns are frames, left to right, starting at 0
 - rows are directions, top to bottom
 
-Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character. An animation may set its own `frame_size` and `pivot`. The footman, ravager, longbowman, and axe thrower death cells are 72×64 with pivot `[36, 44]`, so the feet stay on the same point as the 48×48 poses and the fallen body has room inside the cell.
+Default frame size is 48×48. `pivot` is the foot point, in pixels from the top-left of the frame. The default pivot is `[24, 44]`. The foot sits on the ground under the character. An animation may set its own `frame_size`, `pivot`, and `render_scale`. The view draws every animation from the same ground point: the foot is fixed, and the cell's pivot is subtracted, so a larger attack or death frame does not make the body jump. Death plays at 8 fps and holds its last frame.
+
+Human and Orc idle, walk, attack, death, work, and carry sheets are 2× art, drawn at `render_scale` 1.0 like the painted buildings. Foot units idle and walk at 96×96 with pivot `[48, 88]`. Mounts and the ogre idle and walk at 128×128 with pivot `[64, 100]`. Siege engines do not share that cart cell. Each siege animation has its own non-square cell and pivot, all on one ground point, at `render_scale` 1.0 and with no team mask. The unit `frame_size` and `pivot` are the idle cell. Walk stays 6 frames at 10 fps and may use a different cell. Attack is 4 frames at 12 fps and releases on frame 1. Death is 5 frames at 8 fps and holds the last frame. `human_trebuchet` and `orc_war_wagon` are sheets and manifests only. They are not entries in `data/units.json`, so they are not trained, built, or used by the AI. Attack and death cells on the rest of the roster are often larger than the idle cell, with their own pivot on the same ground point, so a swing or a fallen body has room inside the cell. Elf, Dwarf, and Goblin manifests omit `render_scale` and stay on the 48×48 grid. The view reads `render_scale` per animation, then falls back to the unit, then to `VISUAL_SCALE`. Ranged attacks release on frame 1 unless a manifest sets `release_frame`.
 
 Directions, in this order:
 
@@ -72,11 +74,18 @@ For painted 2x sheets, use 64 in place of 32 (and double the overhang). Pivot is
 
 | Animation | Frames | How it is played |
 | --- | --- | --- |
-| construct | 3 | foundation, framed walls, roof going on. The frame comes from build progress, not from fps. |
+| construct | 4 | foundation, scaffold and frame, walls and roof, nearly done. The frame is `progress / build_time`, not fps. The team flag stays hidden until `flag_from_frame` (2). |
 | idle | 1 | finished building |
-| damaged | 2 | scorched, then burning, looped while hit points are under 45% |
+| damaged | 3 | light below 75% HP, medium below 50%, heavy below 25%. The frame is chosen by those integer compares. It does not loop. |
+| rubble | 1 | after the sim removes a finished building, the view holds this frame for 6 s, then fades it over 1.5 s. Render-only. A building cancelled before it was finished plays a short dust puff instead. |
 
-The team-color mask uses the same red-channel rule, usually on the banner.
+Palisade, stone wall, and gate sheets are unchanged: 3 construction frames and 2 looping damaged frames.
+
+Construction dust is render-only, so it is not in the simulation hash. Placing a site, each advance of the construct frame, and finishing the building each kick a dust burst along the footprint base. The mote count and size follow `fw` and `fh`, and the finishing burst is slightly larger. While a worker is on the site and construction is moving, a few warm khaki and bone motes drift low around that base and fade. Those tones stay mid-range, under about 200 luma, on the Ochre Steppe palette. A paused site emits none. Cancelling an unfinished building still plays the short dust puff.
+
+Fire and smoke are not full-frame strips. `data/art/fx/building_fire.json` is the shared library (gouache flame loops S/M/L, glow, smoke, embers) and the PNGs live in `art/sheets/fx/building_fire/`. Each building manifest carries `fx_anchors`: fire points `[x, y, S|M|L]` and smoke vents `[x, y]` in frame pixels, plus how many of each list are active in the light, medium, and heavy states. The same anchors are kept for editing in `data/art/buildings/anchors/<id>.json`. Flames sit on those points. Smoke and embers are stamps of the painted particle textures. A warm glow uses the additive child. Nothing in that pass is simulated.
+
+The team-color mask uses the same red-channel rule, usually on the banner. Painted human and orc sheets set the channel to `none`, so the mask is never sampled.
 
 ## Terrain, projectiles, UI
 

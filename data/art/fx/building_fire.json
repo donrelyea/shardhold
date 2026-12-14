@@ -1,0 +1,182 @@
+{
+  "schema": 1,
+  "kind": "fx_library",
+  "note": "Shared building fire/smoke library. Sizes are in game pixels at render_scale 1.0 (64 px tiles). Flame pivot = bottom centre of each cell.",
+  "flames": {
+    "S": {
+      "file": "res://art/sheets/fx/building_fire/flame_S_6f.png",
+      "frames": 6,
+      "fps": 12,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        2,
+        0,
+        4,
+        1,
+        5,
+        3
+      ],
+      "frame_size": [
+        32,
+        45
+      ],
+      "pivot": [
+        16,
+        44
+      ],
+      "blend": "mix"
+    },
+    "M": {
+      "file": "res://art/sheets/fx/building_fire/flame_M_6f.png",
+      "frames": 6,
+      "fps": 12,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        2,
+        0,
+        4,
+        1,
+        5,
+        3
+      ],
+      "frame_size": [
+        48,
+        68
+      ],
+      "pivot": [
+        24,
+        67
+      ],
+      "blend": "mix"
+    },
+    "L": {
+      "file": "res://art/sheets/fx/building_fire/flame_L_6f.png",
+      "frames": 6,
+      "fps": 12,
+      "order": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        2,
+        0,
+        4,
+        1,
+        5,
+        3
+      ],
+      "frame_size": [
+        74,
+        104
+      ],
+      "pivot": [
+        37,
+        103
+      ],
+      "blend": "mix"
+    }
+  },
+  "smoke": {
+    "dark": [
+      "res://art/sheets/fx/building_fire/smoke_dark_0.png",
+      "res://art/sheets/fx/building_fire/smoke_dark_1.png",
+      "res://art/sheets/fx/building_fire/smoke_dark_2.png",
+      "res://art/sheets/fx/building_fire/smoke_dark_3.png",
+      "res://art/sheets/fx/building_fire/smoke_dark_4.png"
+    ],
+    "ash": [
+      "res://art/sheets/fx/building_fire/smoke_ash_0.png",
+      "res://art/sheets/fx/building_fire/smoke_ash_1.png",
+      "res://art/sheets/fx/building_fire/smoke_ash_2.png",
+      "res://art/sheets/fx/building_fire/smoke_ash_3.png",
+      "res://art/sheets/fx/building_fire/smoke_ash_4.png"
+    ]
+  },
+  "embers": [
+    "res://art/sheets/fx/building_fire/ember_00.png",
+    "res://art/sheets/fx/building_fire/ember_01.png",
+    "res://art/sheets/fx/building_fire/ember_02.png",
+    "res://art/sheets/fx/building_fire/ember_03.png",
+    "res://art/sheets/fx/building_fire/ember_04.png",
+    "res://art/sheets/fx/building_fire/ember_05.png",
+    "res://art/sheets/fx/building_fire/ember_06.png",
+    "res://art/sheets/fx/building_fire/ember_07.png",
+    "res://art/sheets/fx/building_fire/ember_08.png",
+    "res://art/sheets/fx/building_fire/ember_09.png",
+    "res://art/sheets/fx/building_fire/ember_10.png",
+    "res://art/sheets/fx/building_fire/ember_11.png",
+    "res://art/sheets/fx/building_fire/ember_12.png",
+    "res://art/sheets/fx/building_fire/ember_13.png",
+    "res://art/sheets/fx/building_fire/ember_14.png",
+    "res://art/sheets/fx/building_fire/ember_15.png"
+  ],
+  "glow": {
+    "file": "res://art/sheets/fx/building_fire/glow.png",
+    "blend": "add",
+    "radius_px": {
+      "S": 45,
+      "M": 70,
+      "L": 110
+    },
+    "intensity": 0.4,
+    "flicker_hz": [
+      2.2,
+      3.7
+    ]
+  },
+  "particles": {
+    "smoke": {
+      "texture_pool": "dark -> ash crossfade over life",
+      "rate_per_vent": 5.5,
+      "lifetime_s": 3.2,
+      "scale_px": [
+        8,
+        40
+      ],
+      "rise_px_s": 40,
+      "wind_px_s": [
+        12,
+        0
+      ],
+      "wobble_px": 7,
+      "rotation_deg": [
+        -25,
+        25
+      ],
+      "alpha_curve": "in 0.1, out (1-t)^1.3",
+      "blend": "mix",
+      "note": "GPUParticles2D with a ParticleProcessMaterial, or draw-pen stamps"
+    },
+    "embers": {
+      "rate_per_fire": 4,
+      "lifetime_s": 1.5,
+      "size_px": [
+        7,
+        13
+      ],
+      "rise_px_s": [
+        40,
+        90
+      ],
+      "spread_px": [
+        -30,
+        45
+      ],
+      "flicker_hz": 5,
+      "blend": "mix"
+    }
+  },
+  "luma_note": "Only flame cores and ember centres go above ~230 luma; smoke stays 40-190."
+}

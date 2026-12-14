@@ -5,13 +5,14 @@
   "role": "infantry",
   "faction": "human",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    88
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -30,34 +31,40 @@
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/human_shieldman_idle.png",
-      "mask": "res://art/sheets/units/human_shieldman_idle_mask.png"
+      "file": "res://art/sheets/units/human_shieldman_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/human_shieldman_walk.png",
-      "mask": "res://art/sheets/units/human_shieldman_walk_mask.png"
+      "file": "res://art/sheets/units/human_shieldman_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/human_shieldman_attack.png",
-      "mask": "res://art/sheets/units/human_shieldman_attack_mask.png"
+      "frame_size": [
+        152,
+        136
+      ],
+      "pivot": [
+        76,
+        93
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_shieldman_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        72,
-        64
+        256,
+        136
       ],
       "pivot": [
-        36,
-        44
+        128,
+        113
       ],
-      "file": "res://art/sheets/units/human_shieldman_death.png",
-      "mask": "res://art/sheets/units/human_shieldman_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_shieldman_death.png"
     }
   }
 }

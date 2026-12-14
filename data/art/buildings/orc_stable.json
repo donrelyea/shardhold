@@ -25,10 +25,17 @@
   },
   "animations": {
     "construct": {
-      "frames": 3,
+      "frames": 4,
       "fps": 0,
       "file": "res://art/sheets/buildings/orc_stable_construct.png",
-      "mask": "res://art/sheets/buildings/orc_stable_construct_mask.png"
+      "mask": "res://art/sheets/buildings/orc_stable_construct_mask.png",
+      "stages": [
+        "foundation",
+        "scaffold_frame",
+        "walls_roof",
+        "nearly_done"
+      ],
+      "flag_from_frame": 2
     },
     "idle": {
       "frames": 1,
@@ -37,11 +44,89 @@
       "mask": "res://art/sheets/buildings/orc_stable_idle_mask.png"
     },
     "damaged": {
-      "frames": 2,
-      "fps": 6,
+      "frames": 3,
+      "fps": 0,
       "file": "res://art/sheets/buildings/orc_stable_damaged.png",
-      "mask": "res://art/sheets/buildings/orc_stable_damaged_mask.png"
+      "mask": "res://art/sheets/buildings/orc_stable_damaged_mask.png",
+      "states": [
+        "light",
+        "medium",
+        "heavy"
+      ],
+      "hp_below_pct": [
+        75,
+        50,
+        25
+      ]
+    },
+    "rubble": {
+      "frames": 1,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/orc_stable_rubble.png",
+      "mask": "res://art/sheets/buildings/orc_stable_rubble_mask.png",
+      "linger_s": 6.0,
+      "fade_s": 1.5
     }
   },
-  "render_scale": 1.0
+  "render_scale": 1.0,
+  "fx_library": "res://data/art/fx/building_fire.json",
+  "fx_anchors": {
+    "fires": [
+      [
+        156,
+        162,
+        "S"
+      ],
+      [
+        106,
+        164,
+        "S"
+      ],
+      [
+        146,
+        188,
+        "S"
+      ],
+      [
+        94,
+        190,
+        "S"
+      ]
+    ],
+    "smoke_vents": [
+      [
+        156,
+        158
+      ],
+      [
+        106,
+        160
+      ],
+      [
+        146,
+        184
+      ],
+      [
+        94,
+        186
+      ]
+    ],
+    "active": {
+      "light": {
+        "fires": 0,
+        "vents": 1,
+        "size_step": 0
+      },
+      "medium": {
+        "fires": 2,
+        "vents": 2,
+        "size_step": 0
+      },
+      "heavy": {
+        "fires": 4,
+        "vents": 4,
+        "size_step": 0
+      }
+    }
+  }
 }

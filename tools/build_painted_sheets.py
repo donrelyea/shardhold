@@ -18,9 +18,9 @@ What it writes:
   damaged is a darkened copy, with a few embers on frame 2.
 - Fire, smoke, and glow strips for the lit buildings. Overlay strips in
   the pack are the flattened alternative and are not copied into the sheets.
-- Unit sheets for the six painted unit types. Each direction and frame is
-  the south-facing still. Workers also get carry_gold / carry_timber /
-  carry_stone sheets from the carry stills.
+- Unit sheets are not written. Human and Orc idle, walk, attack, death,
+  work, and carry are the 3D roster in art/sheets/units. Stamping the old
+  48px stills would replace those files. `units` prints a warning and skips.
 
 Team-color masks are generated. Human cloth, banners, and roofs are the
 blue pixels. Orc cloth, banners, and roofs are the vermilion pixels. Browns,
@@ -324,41 +324,20 @@ def _patch_building_manifest(entry: dict, layers: list) -> None:
 
 
 def build_buildings() -> None:
-    if PACK_JSON.exists():
-        pack = json.loads(PACK_JSON.read_text())
-        entries = pack["buildings"]
-    else:
-        entries = [{"id": name, "file": f"buildings/{name}.png", "canvas": None, "footprint": None, "pivot": None, "fx": None} for name in BUILDINGS]
-    for entry in entries:
-        name = entry["id"]
-        src = Image.open(APPROVED / entry["file"]).convert("RGBA")
-        if entry.get("canvas") and list(src.size) != list(entry["canvas"]):
-            raise SystemExit(f"{name} is {src.size}, manifest canvas is {entry['canvas']}")
-        faction = "orc" if name.startswith("orc_") else "human"
-        covered = _save_building(name, src, faction)
-        layers = _fx_layers(entry) if entry.get("canvas") else []
-        if entry.get("canvas"):
-            _patch_building_manifest(entry, layers)
-        print(f"building {name} {src.size} mask_px={covered} fx={','.join(layer['id'] for layer in layers) or '-'}")
+    print(
+        "skipping building sheets: construction, damage, rubble, and fire "
+        "are the painted state pass under art/sheets/buildings and "
+        "art/sheets/fx/building_fire. This tool would replace those files "
+        "with the older 3-frame construct sheets and full-frame fx strips."
+    )
 
 
 def build_units() -> None:
-    out_dir = SHEETS / "units"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    cache: dict[tuple[str, str], Image.Image] = {}
-    for filename, unit_id, faction, anim, frames in UNITS:
-        key = (filename, faction)
-        if key not in cache:
-            still = Image.open(APPROVED / "units" / filename).convert("RGBA")
-            if still.size != (48, 48):
-                raise SystemExit(f"{filename} is {still.size}, expected 48x48")
-            cache[key] = make_mask(still, faction)
-        still = Image.open(APPROVED / "units" / filename).convert("RGBA")
-        sheet, mask = stamp(still, cache[key], frames)
-        sheet.save(out_dir / f"{unit_id}_{anim}.png")
-        mask.save(out_dir / f"{unit_id}_{anim}_mask.png")
-        covered = sum(1 for p in cache[key].getdata() if p[0] > 0)
-        print(f"unit {unit_id} {anim} {sheet.size} mask_px={covered}")
+    print(
+        "skipping unit sheets: Human and Orc idle, walk, attack, death, work, "
+        "and carry are the 3D roster in art/sheets/units. This tool stamps "
+        "48px stills and would replace those files."
+    )
 
 
 def grass_like(r: int, g: int, b: int) -> bool:

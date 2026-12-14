@@ -5,13 +5,14 @@
   "role": "ranged",
   "faction": "orc",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    88
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -26,39 +27,44 @@
   "team_color": {
     "channel": "none"
   },
-  "release_frame": 1,
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_axe_thrower_idle.png",
-      "mask": "res://art/sheets/units/orc_axe_thrower_idle_mask.png"
+      "file": "res://art/sheets/units/orc_axe_thrower_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/orc_axe_thrower_walk.png",
-      "mask": "res://art/sheets/units/orc_axe_thrower_walk_mask.png"
+      "file": "res://art/sheets/units/orc_axe_thrower_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/orc_axe_thrower_attack.png",
-      "mask": "res://art/sheets/units/orc_axe_thrower_attack_mask.png"
+      "frame_size": [
+        96,
+        120
+      ],
+      "pivot": [
+        48,
+        91
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_axe_thrower_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        72,
-        64
+        192,
+        120
       ],
       "pivot": [
-        36,
-        44
+        96,
+        90
       ],
-      "file": "res://art/sheets/units/orc_axe_thrower_death.png",
-      "mask": "res://art/sheets/units/orc_axe_thrower_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_axe_thrower_death.png"
     }
   }
 }
