@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        96,
+        136
       ],
       "pivot": [
-        24,
-        44
+        48,
+        117
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_cleric_attack.png",
-      "mask": "res://art/sheets/units/human_cleric_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_cleric_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        232,
+        160
       ],
       "pivot": [
-        24,
-        44
+        116,
+        96
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_cleric_death.png",
-      "mask": "res://art/sheets/units/human_cleric_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_cleric_death.png"
     }
   }
 }

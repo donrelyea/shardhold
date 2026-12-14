@@ -114,12 +114,12 @@ func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
 
 
 ## World pixels per source pixel. Painted buildings, and the Human and Orc
-## idle/walk sheets, set 1.0 so a source pixel lands on one screen pixel at
-## zoom 1. An animation may set its own scale: the legacy attack, death,
-## work, and carry cells stay at 2 so a 48 px frame still draws at 96.
-## Sheets that omit it were painted for the 32 px grid and are
-## nearest-upscaled. The pivot stays in source pixels; the view multiplies
-## it by this scale.
+## idle, walk, and action sheets, set 1.0 so a source pixel lands on one
+## screen pixel at zoom 1. An animation may set its own scale and pivot.
+## The pivot is the ground point in that cell, so a larger attack or death
+## frame stays planted on the same foot. Sheets that omit the scale were
+## painted for the 32 px grid and are nearest-upscaled. The view multiplies
+## the pivot by this scale.
 func render_scale_of(spec: Dictionary, anim: String = "") -> float:
 	if spec.is_empty():
 		return 1.0

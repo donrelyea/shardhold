@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        152,
+        152
       ],
       "pivot": [
-        24,
-        44
+        76,
+        121
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_bone_shaman_attack.png",
-      "mask": "res://art/sheets/units/orc_bone_shaman_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_bone_shaman_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        200,
+        128
       ],
       "pivot": [
-        24,
-        44
+        100,
+        88
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_bone_shaman_death.png",
-      "mask": "res://art/sheets/units/orc_bone_shaman_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_bone_shaman_death.png"
     }
   }
 }

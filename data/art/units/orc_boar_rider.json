@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        128,
+        136
       ],
       "pivot": [
-        24,
-        44
+        64,
+        103
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_boar_rider_attack.png",
-      "mask": "res://art/sheets/units/orc_boar_rider_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_boar_rider_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        176,
+        168
       ],
       "pivot": [
-        24,
-        44
+        88,
+        102
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_boar_rider_death.png",
-      "mask": "res://art/sheets/units/orc_boar_rider_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_boar_rider_death.png"
     }
   }
 }

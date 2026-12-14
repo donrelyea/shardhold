@@ -42,91 +42,85 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        104,
+        120
       ],
       "pivot": [
-        24,
-        44
+        52,
+        91
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_attack.png",
-      "mask": "res://art/sheets/units/orc_drudge_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_attack.png"
     },
     "work": {
       "frames": 6,
       "fps": 10,
       "frame_size": [
-        48,
-        48
+        104,
+        120
       ],
       "pivot": [
-        24,
-        44
+        52,
+        90
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_work.png",
-      "mask": "res://art/sheets/units/orc_drudge_work_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_work.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        72,
-        64
+        160,
+        112
       ],
       "pivot": [
-        36,
-        44
+        80,
+        91
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_death.png",
-      "mask": "res://art/sheets/units/orc_drudge_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_death.png"
     },
     "carry_gold": {
       "frames": 6,
       "fps": 10,
       "frame_size": [
-        48,
-        48
+        96,
+        104
       ],
       "pivot": [
-        24,
-        44
+        48,
+        90
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_carry_gold.png",
-      "mask": "res://art/sheets/units/orc_drudge_carry_gold_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_carry_gold.png"
     },
     "carry_timber": {
       "frames": 6,
       "fps": 10,
       "frame_size": [
-        48,
-        48
+        96,
+        104
       ],
       "pivot": [
-        24,
-        44
+        48,
+        90
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_carry_timber.png",
-      "mask": "res://art/sheets/units/orc_drudge_carry_timber_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_carry_timber.png"
     },
     "carry_stone": {
       "frames": 6,
       "fps": 10,
       "frame_size": [
-        48,
-        48
+        96,
+        104
       ],
       "pivot": [
-        24,
-        44
+        48,
+        90
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_drudge_carry_stone.png",
-      "mask": "res://art/sheets/units/orc_drudge_carry_stone_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_drudge_carry_stone.png"
     }
   }
 }

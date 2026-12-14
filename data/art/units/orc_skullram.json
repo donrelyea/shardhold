@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        184,
+        160
       ],
       "pivot": [
-        24,
-        44
+        92,
+        103
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_skullram_attack.png",
-      "mask": "res://art/sheets/units/orc_skullram_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_skullram_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        144,
+        160
       ],
       "pivot": [
-        24,
-        44
+        72,
+        100
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_skullram_death.png",
-      "mask": "res://art/sheets/units/orc_skullram_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_skullram_death.png"
     }
   }
 }

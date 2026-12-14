@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        128,
+        144
       ],
       "pivot": [
-        24,
-        44
+        64,
+        103
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_ballista_attack.png",
-      "mask": "res://art/sheets/units/human_ballista_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_ballista_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        144,
+        160
       ],
       "pivot": [
-        24,
-        44
+        72,
+        101
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_ballista_death.png",
-      "mask": "res://art/sheets/units/human_ballista_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_ballista_death.png"
     }
   }
 }

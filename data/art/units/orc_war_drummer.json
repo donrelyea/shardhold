@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        96,
+        112
       ],
       "pivot": [
-        24,
-        44
+        48,
+        90
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_war_drummer_attack.png",
-      "mask": "res://art/sheets/units/orc_war_drummer_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_war_drummer_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        200,
+        120
       ],
       "pivot": [
-        24,
-        44
+        100,
+        91
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/orc_war_drummer_death.png",
-      "mask": "res://art/sheets/units/orc_war_drummer_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_war_drummer_death.png"
     }
   }
 }

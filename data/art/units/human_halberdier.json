@@ -42,31 +42,29 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        48,
-        48
+        224,
+        208
       ],
       "pivot": [
-        24,
-        44
+        112,
+        127
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_halberdier_attack.png",
-      "mask": "res://art/sheets/units/human_halberdier_attack_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_halberdier_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        48,
-        48
+        232,
+        184
       ],
       "pivot": [
-        24,
-        44
+        116,
+        108
       ],
-      "render_scale": 2.0,
-      "file": "res://art/sheets/units/human_halberdier_death.png",
-      "mask": "res://art/sheets/units/human_halberdier_death_mask.png"
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_halberdier_death.png"
     }
   }
 }
