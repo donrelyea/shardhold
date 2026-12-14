@@ -103,6 +103,7 @@ var ranged_shots: bool = false
 var gather_shots: bool = false
 var ochre_stills: bool = false
 var build_ui_shots: bool = false
+var art_ui_shots: bool = false
 var painted_bases: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
@@ -141,6 +142,8 @@ func _ready() -> void:
 		_capture_ochre()
 	elif build_ui_shots:
 		_capture_build_ui()
+	elif art_ui_shots:
+		_capture_art_ui()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif scale_stills != "":
@@ -3320,6 +3323,90 @@ func _seed_showcase() -> void:
 		if e.alive and e.owner == 0 and e.role == "worker":
 			selected = [e.id]
 			break
+
+
+func _capture_art_ui() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[1].omniscient = true
+	var hall = sim.town_hall(0)
+	if hall == null:
+		push_error("no hall for art shots")
+		get_tree().quit(1)
+		return
+	_spawn_roster(hall.tile_x + 5, hall.tile_y + 2)
+	camera.zoom = Vector2(1.35, 1.35)
+	center_camera(Vector2((hall.tile_x + 8) * SimConst.TILE_PX, (hall.tile_y + 4) * SimConst.TILE_PX))
+	hide_chrome = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("art-ui-units")
+	var site = _first_open_site("human_barracks", hall.tile_x, hall.tile_y)
+	var hurt = _first_open_site("human_blacksmith", hall.tile_x + 4, hall.tile_y)
+	var barracks = sim.debug_spawn_building(0, "human_barracks", site.x, site.y)
+	var smith = sim.debug_spawn_building(0, "human_blacksmith", hurt.x, hurt.y)
+	if barracks != null:
+		barracks.complete = false
+		barracks.build_time = 400
+		barracks.progress = 80
+		var worker = sim.debug_spawn(0, "human_peasant", site.x - 1, site.y)
+		if worker != null:
+			worker.order = SimEntity.Order.BUILD
+			worker.target_id = barracks.id
+	if smith != null:
+		smith.hp = maxi(1, smith.hp_max * 30 / 100)
+	for _i in 20:
+		await get_tree().process_frame
+	if barracks != null:
+		barracks.progress = 220
+	for _i in 50:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	center_camera(Vector2((site.x + 2) * SimConst.TILE_PX, (site.y + 2) * SimConst.TILE_PX))
+	_save_named("art-ui-construction")
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker" and e.order != SimEntity.Order.BUILD:
+			selected = [e.id]
+			break
+	forced_tip = "human_mage_tower"
+	force_tree = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("MENU HEIGHT ", hud._panel_h)
+	var dbg_w = hud.debug_panel.offset_right - hud.debug_panel.offset_left
+	var dbg_h = hud.debug_panel.offset_bottom - hud.debug_panel.offset_top
+	print("DEBUG PANEL ", dbg_w, "x", dbg_h)
+	_save_named("art-ui-build-menu")
+	get_tree().quit(0)
+
+
+func _spawn_roster(tx: int, ty: int) -> void:
+	var kinds = [
+		"human_peasant", "human_shieldman", "human_longbowman", "human_trebuchet",
+		"orc_drudge", "orc_ravager", "orc_axe_thrower", "orc_skullram",
+	]
+	var n = 0
+	for kind in kinds:
+		var owner = 0 if str(kind).begins_with("human") else 1
+		var col = n % 4
+		var row = int(n / 4)
+		sim.debug_spawn(owner, kind, tx + col * 2, ty + row * 2)
+		n += 1
+
+
+func _first_open_site(building_id: String, ox: int, oy: int) -> Vector2i:
+	for r in range(2, 14):
+		for y in range(oy - r, oy + r + 1):
+			for x in range(ox - r, ox + r + 1):
+				if sim.can_place(0, building_id, x, y):
+					return Vector2i(x, y)
+	return Vector2i(ox + 6, oy)
 
 
 func _capture_build_ui() -> void:

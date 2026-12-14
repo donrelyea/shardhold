@@ -30,7 +30,10 @@ var status_label: Label
 var button_row: GridContainer
 var button_scroll: ScrollContainer
 var bottom_panel: Panel
+var command_box: VBoxContainer
 var minimap: Control
+var ai_column: VBoxContainer
+var ai_buttons: Dictionary = {}
 var button_key: String = ""
 var _buttons: Array = []
 var portrait: TextureRect
@@ -95,12 +98,13 @@ func _build() -> void:
 	bottom.clip_contents = true
 	add_child(bottom)
 	var box = VBoxContainer.new()
+	command_box = box
 	_fill(box)
 	box.offset_left = 12
-	box.offset_top = 8
-	box.offset_right = -180
-	box.offset_bottom = -6
-	box.add_theme_constant_override("separation", 4)
+	box.offset_top = 6
+	box.offset_right = -16
+	box.offset_bottom = -4
+	box.add_theme_constant_override("separation", 2)
 	bottom.add_child(box)
 	portrait = TextureRect.new()
 	portrait.custom_minimum_size = Vector2(36, 36)
@@ -187,6 +191,7 @@ func _build() -> void:
 	minimap.offset_bottom = -128.0
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(minimap)
+	_build_ai_column()
 	_build_tip_layer()
 
 
@@ -222,6 +227,7 @@ func sync(session) -> void:
 		ping,
 	]
 	_fit_debug_height()
+	_sync_ai_column(session)
 	select_label.text = _selection_text(session)
 	status_label.text = _status_text(session)
 	_sync_buttons(session)
@@ -412,7 +418,7 @@ func _sync_buttons(session) -> void:
 			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 			btn.clip_text = true
 			btn.add_theme_font_size_override("font_size", 13)
-			btn.custom_minimum_size = Vector2(108, 22)
+			btn.custom_minimum_size = Vector2(108, 30)
 			btn.gui_input.connect(_on_button_gui.bind(btn))
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -456,6 +462,7 @@ func _sync_buttons(session) -> void:
 			elif kind == "sandbox":
 				btn.pressed.connect(func(): sandbox_pressed.emit(id))
 			button_row.add_child(btn)
+			_tighten_button(btn)
 			_buttons.append({"button": btn, "spec": spec})
 		_fit_command_panel()
 	for i in _buttons.size():
@@ -489,13 +496,6 @@ func _signature_of(specs: Array) -> String:
 func _button_specs(session) -> Array:
 	var sim = session.sim
 	var specs: Array = []
-	if sim.sandbox:
-		specs.append({"kind": "sandbox", "id": "attack", "text": "AI: Attack now", "enabled": true})
-		specs.append({"kind": "sandbox", "id": "attack_point", "text": "AI: Attack point", "enabled": true})
-		var hold_label = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
-		specs.append({"kind": "sandbox", "id": "hold", "text": hold_label, "enabled": true})
-		specs.append({"kind": "sandbox", "id": "spawn_ally", "text": "Spawn your soldier", "enabled": true})
-		specs.append({"kind": "sandbox", "id": "spawn_enemy", "text": "Spawn AI soldier", "enabled": true})
 	var units = _selected_units(session)
 	var workers = _selected_workers(session)
 	if not units.is_empty():
@@ -834,18 +834,22 @@ func _fit_command_panel() -> void:
 	var vp = get_viewport_rect().size
 	if vp.x < 64 or vp.y < 64:
 		return
-	var btn_h = 22.0
+	var btn_h = 30.0
 	var gap = 2.0
-	var chrome = 128.0
+	# Portrait, the selection line, a two-line info row, and a little padding.
+	var chrome = 118.0
+	var reserve = 196.0 if ai_column != null and ai_column.visible else 24.0
+	if command_box != null:
+		command_box.offset_right = -reserve
 	var n = maxi(1, _buttons.size())
-	var usable = vp.x - 220.0
+	var usable = vp.x - reserve - 28.0
 	if usable < 160.0:
 		usable = maxf(80.0, vp.x - 24.0)
 	var min_w = 148.0
 	var max_cols = int(usable / (min_w + 6.0))
 	if max_cols < 2:
 		max_cols = 2
-	var panel_h = minf(280.0, maxf(150.0, vp.y * 0.34))
+	var panel_h = minf(260.0, maxf(140.0, vp.y * 0.32))
 	var rows_fit = int((panel_h - chrome) / (btn_h + gap))
 	if rows_fit < 1:
 		rows_fit = 1
@@ -855,8 +859,8 @@ func _fit_command_panel() -> void:
 	if cols > max_cols:
 		cols = max_cols
 	var rows = int((n + cols - 1) / float(cols))
-	panel_h = chrome + float(rows) * (btn_h + gap) + 18.0
-	panel_h = minf(panel_h, vp.y * 0.5)
+	panel_h = chrome + float(rows) * (btn_h + gap) + 8.0
+	panel_h = minf(panel_h, vp.y * 0.46)
 	_panel_h = panel_h
 	_pin_bottom(bottom_panel, panel_h)
 	var btn_w = usable / float(cols) - 6.0
@@ -867,6 +871,91 @@ func _fit_command_panel() -> void:
 		var btn: Button = entry["button"]
 		if is_instance_valid(btn):
 			btn.custom_minimum_size = Vector2(btn_w, btn_h)
+	_place_corner()
+
+
+func _build_ai_column() -> void:
+	ai_column = VBoxContainer.new()
+	ai_column.anchor_left = 1.0
+	ai_column.anchor_right = 1.0
+	ai_column.anchor_top = 1.0
+	ai_column.anchor_bottom = 1.0
+	ai_column.offset_left = -168.0
+	ai_column.offset_right = -12.0
+	ai_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ai_column.add_theme_constant_override("separation", 4)
+	ai_column.visible = false
+	add_child(ai_column)
+	var actions = [
+		["attack", "AI: Attack now"],
+		["attack_point", "AI: Attack point"],
+		["hold", "AI: Retreat/Hold"],
+		["spawn_ally", "Spawn your soldier"],
+		["spawn_enemy", "Spawn AI soldier"],
+	]
+	for pair in actions:
+		var btn = Button.new()
+		btn.text = pair[1]
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.clip_text = true
+		btn.custom_minimum_size = Vector2(156, 30)
+		btn.add_theme_font_size_override("font_size", 13)
+		var action = str(pair[0])
+		btn.pressed.connect(func(): sandbox_pressed.emit(action))
+		ai_column.add_child(btn)
+		_tighten_button(btn)
+		ai_buttons[action] = btn
+
+
+func _sync_ai_column(session) -> void:
+	if ai_column == null:
+		return
+	var sim = session.sim
+	var show = sim != null and sim.sandbox
+	var was = ai_column.visible
+	ai_column.visible = show
+	if show:
+		var hold: Button = ai_buttons.get("hold")
+		if hold != null:
+			hold.text = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
+	if was != show:
+		_fit_command_panel()
+	else:
+		_place_corner()
+
+
+func _place_corner() -> void:
+	if minimap == null:
+		return
+	var map_h = 148.0
+	var gap = 6.0
+	if ai_column != null and ai_column.visible:
+		var stack_h = ai_column.get_combined_minimum_size().y
+		if stack_h < 40.0:
+			stack_h = 166.0
+		ai_column.offset_bottom = -8.0
+		ai_column.offset_top = -8.0 - stack_h
+		var map_bottom = -8.0 - stack_h - gap
+		minimap.offset_bottom = map_bottom
+		minimap.offset_top = map_bottom - map_h
+	else:
+		var map_bottom = -_panel_h - gap
+		minimap.offset_bottom = map_bottom
+		minimap.offset_top = map_bottom - map_h
+
+
+func _tighten_button(btn: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box = btn.get_theme_stylebox(state, "Button")
+		if box == null:
+			continue
+		var copy = box.duplicate()
+		copy.content_margin_top = 2
+		copy.content_margin_bottom = 2
+		copy.content_margin_left = 8
+		copy.content_margin_right = 8
+		btn.add_theme_stylebox_override(state, copy)
 
 
 func command_band_height() -> float:
