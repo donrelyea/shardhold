@@ -11,16 +11,71 @@ const UPGRADED := [
 ]
 
 ## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
-## Attack and death cells are often larger than the idle cell. The pivot
-## is that cell's ground point, drawn at scale 1, so the foot does not move.
+## Walk, attack, and death cells may differ from idle. The pivot is that
+## cell's ground point, drawn at scale 1, so the foot does not move.
+## human_trebuchet and orc_war_wagon are art-only sheets. They are checked
+## here and are not units in data/units.json.
 const ROSTER := [
 	"human_peasant", "human_shieldman", "human_halberdier", "human_longbowman",
 	"human_knight", "human_battlemage", "human_cleric", "human_ballista",
-	"human_bannerguard", "human_mangonel", "human_battering_ram",
+	"human_bannerguard", "human_mangonel", "human_battering_ram", "human_trebuchet",
 	"orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower",
 	"orc_boar_rider", "orc_bone_shaman", "orc_war_drummer", "orc_spike_launcher",
-	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram",
+	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram", "orc_war_wagon",
 ]
+
+## Siege v2 cells, as width, height, pivot x, pivot y. These replace the
+## shared 128×128 cart at pivot [64, 100].
+const SIEGE_CELLS := {
+	"human_battering_ram": {
+		"idle": [120, 128, 60, 88],
+		"walk": [120, 128, 60, 88],
+		"attack": [152, 140, 76, 89],
+		"death": [180, 168, 90, 100],
+	},
+	"human_mangonel": {
+		"idle": [164, 148, 82, 92],
+		"walk": [164, 152, 82, 94],
+		"attack": [164, 160, 82, 100],
+		"death": [204, 180, 102, 113],
+	},
+	"human_ballista": {
+		"idle": [96, 104, 48, 68],
+		"walk": [100, 104, 50, 69],
+		"attack": [156, 132, 78, 86],
+		"death": [160, 144, 80, 77],
+	},
+	"orc_skullram": {
+		"idle": [128, 128, 64, 85],
+		"walk": [128, 128, 64, 84],
+		"attack": [156, 140, 78, 85],
+		"death": [164, 164, 82, 96],
+	},
+	"orc_rock_hurler": {
+		"idle": [152, 132, 76, 90],
+		"walk": [156, 132, 78, 91],
+		"attack": [128, 132, 64, 92],
+		"death": [164, 156, 82, 88],
+	},
+	"orc_spike_launcher": {
+		"idle": [104, 104, 52, 67],
+		"walk": [108, 104, 54, 68],
+		"attack": [168, 140, 84, 91],
+		"death": [168, 148, 84, 77],
+	},
+	"human_trebuchet": {
+		"idle": [160, 152, 80, 85],
+		"walk": [160, 152, 80, 86],
+		"attack": [160, 220, 80, 154],
+		"death": [252, 216, 126, 134],
+	},
+	"orc_war_wagon": {
+		"idle": [108, 124, 54, 82],
+		"walk": [112, 124, 56, 83],
+		"attack": [116, 124, 58, 81],
+		"death": [168, 164, 84, 96],
+	},
+}
 
 const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
 
@@ -195,6 +250,23 @@ func run() -> int:
 	if absf(lib.render_scale_of(foot, "death") - 1.0) > 0.001:
 		print("ART FAIL footman death scale")
 		failed = true
+	for id in SIEGE_CELLS.keys():
+		var siege = lib.unit_spec(str(id))
+		if siege.is_empty():
+			print("ART FAIL siege spec ", id)
+			failed = true
+			continue
+		var cells: Dictionary = SIEGE_CELLS[id]
+		for anim_name in ["idle", "walk", "attack", "death"]:
+			var want: Array = cells[anim_name]
+			var cell = lib.frame_size_of(siege, anim_name)
+			var piv = lib.pivot_of(siege, anim_name)
+			if int(cell.x) != int(want[0]) or int(cell.y) != int(want[1]) or int(piv.x) != int(want[2]) or int(piv.y) != int(want[3]):
+				print("ART FAIL siege cell ", id, " ", anim_name, " ", cell, " ", piv)
+				failed = true
+			if absf(lib.render_scale_of(siege, anim_name) - 1.0) > 0.001:
+				print("ART FAIL siege scale ", id, " ", anim_name)
+				failed = true
 	var elf = lib.unit_spec("elf_sylvan_archer")
 	if elf.is_empty():
 		print("ART FAIL elf spec")

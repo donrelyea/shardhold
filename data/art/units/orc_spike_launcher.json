@@ -5,12 +5,12 @@
   "role": "siege",
   "faction": "orc",
   "frame_size": [
-    128,
-    128
+    104,
+    104
   ],
   "pivot": [
-    64,
-    100
+    52,
+    67
   ],
   "render_scale": 1.0,
   "directions": [
@@ -36,18 +36,27 @@
     "walk": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        108,
+        104
+      ],
+      "pivot": [
+        54,
+        68
+      ],
+      "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_spike_launcher_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        128,
-        144
+        168,
+        140
       ],
       "pivot": [
-        64,
-        103
+        84,
+        91
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_spike_launcher_attack.png"
@@ -56,12 +65,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        144,
-        160
+        168,
+        148
       ],
       "pivot": [
-        72,
-        101
+        84,
+        77
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_spike_launcher_death.png"
