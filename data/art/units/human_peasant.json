@@ -5,13 +5,14 @@
   "role": "worker",
   "faction": "human",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    88
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -30,24 +31,40 @@
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/human_peasant_idle.png",
-      "mask": "res://art/sheets/units/human_peasant_idle_mask.png"
+      "file": "res://art/sheets/units/human_peasant_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/human_peasant_walk.png",
-      "mask": "res://art/sheets/units/human_peasant_walk_mask.png"
+      "file": "res://art/sheets/units/human_peasant_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_attack.png",
       "mask": "res://art/sheets/units/human_peasant_attack_mask.png"
     },
     "work": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_work.png",
       "mask": "res://art/sheets/units/human_peasant_work_mask.png"
     },
@@ -62,24 +79,52 @@
         36,
         44
       ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_death.png",
       "mask": "res://art/sheets/units/human_peasant_death_mask.png"
     },
     "carry_gold": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_carry_gold.png",
       "mask": "res://art/sheets/units/human_peasant_carry_gold_mask.png"
     },
     "carry_timber": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_carry_timber.png",
       "mask": "res://art/sheets/units/human_peasant_carry_timber_mask.png"
     },
     "carry_stone": {
       "frames": 6,
       "fps": 10,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_peasant_carry_stone.png",
       "mask": "res://art/sheets/units/human_peasant_carry_stone_mask.png"
     }

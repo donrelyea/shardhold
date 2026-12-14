@@ -5,13 +5,14 @@
   "role": "ranged",
   "faction": "human",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    88
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -31,18 +32,25 @@
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/human_longbowman_idle.png",
-      "mask": "res://art/sheets/units/human_longbowman_idle_mask.png"
+      "file": "res://art/sheets/units/human_longbowman_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/human_longbowman_walk.png",
-      "mask": "res://art/sheets/units/human_longbowman_walk_mask.png"
+      "file": "res://art/sheets/units/human_longbowman_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_longbowman_attack.png",
       "mask": "res://art/sheets/units/human_longbowman_attack_mask.png"
     },
@@ -57,6 +65,7 @@
         36,
         44
       ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/human_longbowman_death.png",
       "mask": "res://art/sheets/units/human_longbowman_death_mask.png"
     }

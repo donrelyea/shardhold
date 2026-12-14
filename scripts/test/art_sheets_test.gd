@@ -10,6 +10,19 @@ const UPGRADED := [
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 ]
 
+## Human and Orc idle/walk are 2x sheets at render_scale 1. The other
+## animations stay on the old cells at render_scale 2.
+const ROSTER := [
+	"human_peasant", "human_shieldman", "human_halberdier", "human_longbowman",
+	"human_knight", "human_battlemage", "human_cleric", "human_ballista",
+	"human_bannerguard", "human_mangonel", "human_battering_ram",
+	"orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower",
+	"orc_boar_rider", "orc_bone_shaman", "orc_war_drummer", "orc_spike_launcher",
+	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram",
+]
+
+const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
+
 
 func run() -> int:
 	var lib = SpriteLib.new()
@@ -80,10 +93,81 @@ func run() -> int:
 		if not disk is Texture2D or not _same(idle.get_image(), (disk as Texture2D).get_image()):
 			print("ART FAIL painted pixels ", id)
 			failed = true
+	for id in ROSTER:
+		var spec = lib.unit_spec(id)
+		if spec.is_empty():
+			print("ART FAIL roster missing ", id)
+			failed = true
+			continue
+		if absf(float(spec.get("render_scale", 0.0)) - 1.0) > 0.001:
+			print("ART FAIL roster scale ", id)
+			failed = true
+		if absf(lib.render_scale_of(spec, "idle") - 1.0) > 0.001:
+			print("ART FAIL idle scale ", id)
+			failed = true
+		if str(spec.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL roster channel ", id)
+			failed = true
+		var dirs: Array = spec.get("directions", [])
+		if dirs.size() != DIRS.size():
+			print("ART FAIL roster dirs ", id)
+			failed = true
+		else:
+			for i in DIRS.size():
+				if str(dirs[i]) != DIRS[i]:
+					print("ART FAIL roster dirs ", id)
+					failed = true
+					break
+		var anims: Dictionary = spec.get("animations", {})
+		for anim_name in anims.keys():
+			var info: Dictionary = anims[anim_name]
+			var legacy = anim_name != "idle" and anim_name != "walk"
+			var want = 2.0 if legacy else 1.0
+			if absf(lib.render_scale_of(spec, str(anim_name)) - want) > 0.001:
+				print("ART FAIL anim scale ", id, " ", anim_name)
+				failed = true
+			if legacy:
+				var cell = lib.frame_size_of(spec, str(anim_name))
+				if int(cell.x) >= 96:
+					print("ART FAIL legacy cell ", id, " ", anim_name, " ", cell)
+					failed = true
+				continue
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path):
+				print("ART FAIL roster file ", id, " ", anim_name, " ", path)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL roster import ", path)
+				failed = true
+				continue
+			var sheet = lib.sheet_texture(spec, str(anim_name), Color.RED)
+			var other = lib.sheet_texture(spec, str(anim_name), Color.BLUE)
+			if sheet == null or other == null or not _same(sheet.get_image(), other.get_image()):
+				print("ART FAIL roster tint ", id, " ", anim_name)
+				failed = true
+				continue
+			if not _same(sheet.get_image(), (loaded as Texture2D).get_image()):
+				print("ART FAIL roster pixels ", id, " ", anim_name)
+				failed = true
+			var size = lib.frame_size_of(spec, str(anim_name))
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * dirs.size()
+			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
+				print("ART FAIL roster size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
+				failed = true
+			var want_frames = 6 if anim_name == "walk" else 4
+			if int(info.get("frames", 0)) != want_frames:
+				print("ART FAIL roster frames ", id, " ", anim_name)
+				failed = true
 	var foot = lib.unit_spec("human_shieldman")
 	var death = lib.frame_size_of(foot, "death")
 	if int(death.x) != 72 or int(death.y) != 64:
 		print("ART FAIL footman death cell ", death)
+		failed = true
+	if absf(lib.render_scale_of(foot, "death") - 2.0) > 0.001:
+		print("ART FAIL footman death scale")
 		failed = true
 	var elf = lib.unit_spec("elf_sylvan_archer")
 	if elf.is_empty():
@@ -92,6 +176,9 @@ func run() -> int:
 	else:
 		if str(elf.get("team_color", {}).get("channel", "")) == "none":
 			print("ART FAIL elf should keep the overlay")
+			failed = true
+		if absf(lib.render_scale_of(elf, "idle") - float(SimConst.VISUAL_SCALE)) > 0.001:
+			print("ART FAIL elf scale")
 			failed = true
 		var a = lib.sheet_texture(elf, "idle", Color.RED)
 		var b = lib.sheet_texture(elf, "idle", Color.BLUE)

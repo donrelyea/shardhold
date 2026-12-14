@@ -5,8 +5,9 @@ extends RefCounted
 const FP := 1024
 ## Simulation rate. Rendering may interpolate between ticks; it never advances state.
 const TICK_RATE := 20
-## 1x art pixels per tile. Unit frames stay on this grid. The simulation
-## never reads either pixel size.
+## 1x art pixels per tile. Unpainted unit frames stay on this grid.
+## Human and Orc idle/walk sheets are 2x and set render_scale to 1.
+## The simulation never reads either pixel size.
 const ART_PX := 32
 ## Screen pixels per tile at zoom 1. Painted buildings and the 2x terrain
 ## sheets are authored here, so one source pixel is one screen pixel.

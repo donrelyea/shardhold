@@ -5,13 +5,14 @@
   "role": "cavalry",
   "faction": "orc",
   "frame_size": [
-    48,
-    48
+    128,
+    128
   ],
   "pivot": [
-    24,
-    44
+    64,
+    100
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,30 +25,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_boar_rider_idle.png",
-      "mask": "res://art/sheets/units/orc_boar_rider_idle_mask.png"
+      "file": "res://art/sheets/units/orc_boar_rider_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/orc_boar_rider_walk.png",
-      "mask": "res://art/sheets/units/orc_boar_rider_walk_mask.png"
+      "file": "res://art/sheets/units/orc_boar_rider_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/orc_boar_rider_attack.png",
       "mask": "res://art/sheets/units/orc_boar_rider_attack_mask.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
+      "frame_size": [
+        48,
+        48
+      ],
+      "pivot": [
+        24,
+        44
+      ],
+      "render_scale": 2.0,
       "file": "res://art/sheets/units/orc_boar_rider_death.png",
       "mask": "res://art/sheets/units/orc_boar_rider_death_mask.png"
     }
