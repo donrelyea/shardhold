@@ -283,11 +283,109 @@ func run() -> int:
 		if a == null or b == null or _same(a.get_image(), b.get_image()):
 			print("ART FAIL procedural tint missing")
 			failed = true
+	if _check_building_states(lib):
+		failed = true
 	if failed:
 		print("ART SHEETS FAIL")
 		return 1
 	print("ART SHEETS PASS")
 	return 0
+
+
+func _check_building_states(lib: SpriteLib) -> bool:
+	var failed = false
+	var counted = 0
+	for id in lib.buildings.keys():
+		var spec: Dictionary = lib.building_spec(str(id))
+		var anims: Dictionary = spec.get("animations", {})
+		if not anims.has("rubble"):
+			continue
+		counted += 1
+		if int(anims["construct"].get("frames", 0)) != 4:
+			print("ART FAIL construct frames ", id)
+			failed = true
+		if int(anims["construct"].get("flag_from_frame", -1)) != 2:
+			print("ART FAIL flag frame ", id)
+			failed = true
+		if int(anims["damaged"].get("frames", 0)) != 3 or int(anims["damaged"].get("fps", -1)) != 0:
+			print("ART FAIL damaged frames ", id)
+			failed = true
+		var bands: Array = anims["damaged"].get("hp_below_pct", [])
+		if bands.size() != 3 or int(bands[0]) != 75 or int(bands[1]) != 50 or int(bands[2]) != 25:
+			print("ART FAIL damage bands ", id)
+			failed = true
+		if int(anims["rubble"].get("frames", 0)) != 1:
+			print("ART FAIL rubble frames ", id)
+			failed = true
+		if absf(float(anims["rubble"].get("linger_s", 0.0)) - 6.0) > 0.01:
+			print("ART FAIL rubble linger ", id)
+			failed = true
+		if absf(float(anims["rubble"].get("fade_s", 0.0)) - 1.5) > 0.01:
+			print("ART FAIL rubble fade ", id)
+			failed = true
+		if spec.has("fx"):
+			print("ART FAIL old fx strip ", id)
+			failed = true
+		if not spec.has("fx_anchors"):
+			print("ART FAIL anchors ", id)
+			failed = true
+		for anim_name in ["construct", "damaged", "rubble", "idle"]:
+			var info: Dictionary = anims[anim_name]
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path) or not FileAccess.file_exists(str(info.get("mask", ""))):
+				print("ART FAIL state file ", id, " ", anim_name)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL state import ", path)
+				failed = true
+				continue
+			var sheet = loaded as Texture2D
+			var size = lib.frame_size_of(spec, anim_name)
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * spec.get("directions", ["s"]).size()
+			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
+				print("ART FAIL state size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
+				failed = true
+	if counted != 38:
+		print("ART FAIL building state count ", counted)
+		failed = true
+	var fire = JSON.parse_string(FileAccess.get_file_as_string("res://data/art/fx/building_fire.json"))
+	if typeof(fire) != TYPE_DICTIONARY:
+		print("ART FAIL fire library")
+		return true
+	for size_name in ["S", "M", "L"]:
+		var flame: Dictionary = fire.get("flames", {}).get(size_name, {})
+		var path = str(flame.get("file", ""))
+		if not FileAccess.file_exists(path):
+			print("ART FAIL flame ", size_name)
+			failed = true
+			continue
+		var tex = load(path)
+		if not tex is Texture2D:
+			print("ART FAIL flame import ", path)
+			failed = true
+			continue
+		var cell = flame.get("frame_size", [0, 0])
+		var want_w = int(cell[0]) * int(flame.get("frames", 1))
+		var want_h = int(cell[1])
+		if (tex as Texture2D).get_width() != want_w or (tex as Texture2D).get_height() != want_h:
+			print("ART FAIL flame size ", size_name)
+			failed = true
+	for group in ["dark", "ash"]:
+		for path in fire.get("smoke", {}).get(group, []):
+			if not FileAccess.file_exists(str(path)):
+				print("ART FAIL smoke ", path)
+				failed = true
+	for path in fire.get("embers", []):
+		if not FileAccess.file_exists(str(path)):
+			print("ART FAIL ember ", path)
+			failed = true
+	if not FileAccess.file_exists(str(fire.get("glow", {}).get("file", ""))):
+		print("ART FAIL glow")
+		failed = true
+	return failed
 
 
 func _same(a: Image, b: Image) -> bool:

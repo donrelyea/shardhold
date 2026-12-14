@@ -1,0 +1,69 @@
+{
+  "id": "human_siege",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      138,
+      148,
+      "S"
+    ],
+    [
+      123,
+      172,
+      "S"
+    ],
+    [
+      157,
+      179,
+      "S"
+    ],
+    [
+      93,
+      180,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      138,
+      144
+    ],
+    [
+      123,
+      168
+    ],
+    [
+      157,
+      175
+    ],
+    [
+      93,
+      176
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": 0
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point, drawn upward); vents = [x, y]; a state uses the first N of each list. Fires sit on roof surfaces and walls/windows, never on spire tips. L flames are in the library for extra fire later."
+}

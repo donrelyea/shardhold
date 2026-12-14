@@ -25,10 +25,17 @@
   },
   "animations": {
     "construct": {
-      "frames": 3,
+      "frames": 4,
       "fps": 0,
       "file": "res://art/sheets/buildings/orc_blacksmith_construct.png",
-      "mask": "res://art/sheets/buildings/orc_blacksmith_construct_mask.png"
+      "mask": "res://art/sheets/buildings/orc_blacksmith_construct_mask.png",
+      "stages": [
+        "foundation",
+        "scaffold_frame",
+        "walls_roof",
+        "nearly_done"
+      ],
+      "flag_from_frame": 2
     },
     "idle": {
       "frames": 1,
@@ -37,88 +44,89 @@
       "mask": "res://art/sheets/buildings/orc_blacksmith_idle_mask.png"
     },
     "damaged": {
-      "frames": 2,
-      "fps": 6,
+      "frames": 3,
+      "fps": 0,
       "file": "res://art/sheets/buildings/orc_blacksmith_damaged.png",
-      "mask": "res://art/sheets/buildings/orc_blacksmith_damaged_mask.png"
+      "mask": "res://art/sheets/buildings/orc_blacksmith_damaged_mask.png",
+      "states": [
+        "light",
+        "medium",
+        "heavy"
+      ],
+      "hp_below_pct": [
+        75,
+        50,
+        25
+      ]
+    },
+    "rubble": {
+      "frames": 1,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/orc_blacksmith_rubble.png",
+      "mask": "res://art/sheets/buildings/orc_blacksmith_rubble_mask.png",
+      "linger_s": 6.0,
+      "fade_s": 1.5
     }
   },
   "render_scale": 1.0,
-  "fx": [
-    {
-      "id": "flame",
-      "blend": "mix",
-      "frames": 6,
-      "fps": 12,
-      "order": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        2,
-        0,
-        4,
-        1,
-        5,
-        3
+  "fx_library": "res://data/art/fx/building_fire.json",
+  "fx_anchors": {
+    "fires": [
+      [
+        111,
+        155,
+        "S"
       ],
-      "file": "res://art/sheets/buildings/fx/orc_blacksmith_flame.png",
-      "frame_size": [
-        256,
-        320
-      ]
-    },
-    {
-      "id": "smoke",
-      "blend": "mix",
-      "frames": 6,
-      "fps": 12,
-      "order": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        2,
-        0,
-        4,
-        1,
-        5,
-        3
+      [
+        161,
+        177,
+        "S"
       ],
-      "file": "res://art/sheets/buildings/fx/orc_blacksmith_smoke.png",
-      "frame_size": [
-        256,
-        320
-      ]
-    },
-    {
-      "id": "glow",
-      "blend": "add",
-      "frames": 6,
-      "fps": 12,
-      "order": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5,
-        2,
-        0,
-        4,
-        1,
-        5,
-        3
+      [
+        117,
+        181,
+        "S"
       ],
-      "file": "res://art/sheets/buildings/fx/orc_blacksmith_glow.png",
-      "frame_size": [
-        256,
-        320
+      [
+        146,
+        189,
+        "S"
       ]
+    ],
+    "smoke_vents": [
+      [
+        111,
+        151
+      ],
+      [
+        161,
+        173
+      ],
+      [
+        117,
+        177
+      ],
+      [
+        146,
+        185
+      ]
+    ],
+    "active": {
+      "light": {
+        "fires": 0,
+        "vents": 1,
+        "size_step": 0
+      },
+      "medium": {
+        "fires": 2,
+        "vents": 2,
+        "size_step": 0
+      },
+      "heavy": {
+        "fires": 4,
+        "vents": 4,
+        "size_step": 0
+      }
     }
-  ]
+  }
 }

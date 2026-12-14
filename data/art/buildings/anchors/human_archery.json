@@ -1,0 +1,69 @@
+{
+  "id": "human_archery",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      168,
+      123,
+      "S"
+    ],
+    [
+      84,
+      149,
+      "S"
+    ],
+    [
+      181,
+      156,
+      "S"
+    ],
+    [
+      57,
+      179,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      168,
+      119
+    ],
+    [
+      84,
+      145
+    ],
+    [
+      181,
+      152
+    ],
+    [
+      57,
+      175
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": 0
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point, drawn upward); vents = [x, y]; a state uses the first N of each list. Fires sit on roof surfaces and walls/windows, never on spire tips. L flames are in the library for extra fire later."
+}

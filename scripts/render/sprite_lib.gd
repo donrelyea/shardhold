@@ -434,6 +434,9 @@ func _load_dir(path: String) -> Dictionary:
 		var spec = _read_json(path + "/" + str(name))
 		if typeof(spec) != TYPE_DICTIONARY:
 			continue
+		# The shared building fire library is not a projectile sheet.
+		if str(spec.get("kind", "")) == "fx_library":
+			continue
 		out[str(spec.get("id", name))] = spec
 	return out
 
