@@ -10,6 +10,20 @@ const UPGRADED := [
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 ]
 
+## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
+## Attack and death cells are often larger than the idle cell. The pivot
+## is that cell's ground point, drawn at scale 1, so the foot does not move.
+const ROSTER := [
+	"human_peasant", "human_shieldman", "human_halberdier", "human_longbowman",
+	"human_knight", "human_battlemage", "human_cleric", "human_ballista",
+	"human_bannerguard", "human_mangonel", "human_battering_ram",
+	"orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower",
+	"orc_boar_rider", "orc_bone_shaman", "orc_war_drummer", "orc_spike_launcher",
+	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram",
+]
+
+const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
+
 
 func run() -> int:
 	var lib = SpriteLib.new()
@@ -80,10 +94,106 @@ func run() -> int:
 		if not disk is Texture2D or not _same(idle.get_image(), (disk as Texture2D).get_image()):
 			print("ART FAIL painted pixels ", id)
 			failed = true
+	for id in ROSTER:
+		var spec = lib.unit_spec(id)
+		if spec.is_empty():
+			print("ART FAIL roster missing ", id)
+			failed = true
+			continue
+		if absf(float(spec.get("render_scale", 0.0)) - 1.0) > 0.001:
+			print("ART FAIL roster scale ", id)
+			failed = true
+		if absf(lib.render_scale_of(spec, "idle") - 1.0) > 0.001:
+			print("ART FAIL idle scale ", id)
+			failed = true
+		if str(spec.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL roster channel ", id)
+			failed = true
+		var dirs: Array = spec.get("directions", [])
+		if dirs.size() != DIRS.size():
+			print("ART FAIL roster dirs ", id)
+			failed = true
+		else:
+			for i in DIRS.size():
+				if str(dirs[i]) != DIRS[i]:
+					print("ART FAIL roster dirs ", id)
+					failed = true
+					break
+		if spec.has("release_frame") and int(spec["release_frame"]) != 1:
+			print("ART FAIL release frame ", id)
+			failed = true
+		var anims: Dictionary = spec.get("animations", {})
+		var idle_pivot = lib.pivot_of(spec, "idle") * lib.render_scale_of(spec, "idle")
+		for anim_name in anims.keys():
+			var info: Dictionary = anims[anim_name]
+			var name = str(anim_name)
+			if absf(lib.render_scale_of(spec, name) - 1.0) > 0.001:
+				print("ART FAIL anim scale ", id, " ", name)
+				failed = true
+			if info.has("mask"):
+				print("ART FAIL mask ", id, " ", name)
+				failed = true
+			var want_frames = 4
+			if name == "walk" or name == "work" or name.begins_with("carry_"):
+				want_frames = 6
+			elif name == "death":
+				want_frames = 5
+			if int(info.get("frames", 0)) != want_frames:
+				print("ART FAIL roster frames ", id, " ", name)
+				failed = true
+			var want_fps = 8
+			if name == "walk" or name == "work" or name.begins_with("carry_"):
+				want_fps = 10
+			elif name == "attack":
+				want_fps = 12
+			if int(info.get("fps", 0)) != want_fps:
+				print("ART FAIL roster fps ", id, " ", name)
+				failed = true
+			# The view subtracts pivot * scale from one shared foot. Scale 1
+			# keeps that subtraction in source pixels, so a bigger cell stays put.
+			var planted = lib.pivot_of(spec, name) * lib.render_scale_of(spec, name)
+			if planted.x < 1.0 or planted.y < 1.0:
+				print("ART FAIL pivot ", id, " ", name)
+				failed = true
+			if name != "idle" and planted.is_equal_approx(idle_pivot) and lib.frame_size_of(spec, name) != lib.frame_size_of(spec, "idle"):
+				print("ART FAIL pivot not on the new cell ", id, " ", name)
+				failed = true
+			var path = str(info.get("file", ""))
+			if not FileAccess.file_exists(path):
+				print("ART FAIL roster file ", id, " ", name, " ", path)
+				failed = true
+				continue
+			var loaded = load(path)
+			if not loaded is Texture2D:
+				print("ART FAIL roster import ", path)
+				failed = true
+				continue
+			var sheet = lib.sheet_texture(spec, name, Color.RED)
+			var other = lib.sheet_texture(spec, name, Color.BLUE)
+			if sheet == null or other == null or not _same(sheet.get_image(), other.get_image()):
+				print("ART FAIL roster tint ", id, " ", name)
+				failed = true
+				continue
+			if not _same(sheet.get_image(), (loaded as Texture2D).get_image()):
+				print("ART FAIL roster pixels ", id, " ", name)
+				failed = true
+			var size = lib.frame_size_of(spec, name)
+			var expect_w = int(size.x) * int(info.get("frames", 1))
+			var expect_h = int(size.y) * dirs.size()
+			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
+				print("ART FAIL roster size ", id, " ", name, " ", sheet.get_width(), "x", sheet.get_height())
+				failed = true
 	var foot = lib.unit_spec("human_shieldman")
 	var death = lib.frame_size_of(foot, "death")
-	if int(death.x) != 72 or int(death.y) != 64:
+	if int(death.x) != 256 or int(death.y) != 136:
 		print("ART FAIL footman death cell ", death)
+		failed = true
+	var death_pivot = lib.pivot_of(foot, "death")
+	if int(death_pivot.x) != 128 or int(death_pivot.y) != 113:
+		print("ART FAIL footman death pivot ", death_pivot)
+		failed = true
+	if absf(lib.render_scale_of(foot, "death") - 1.0) > 0.001:
+		print("ART FAIL footman death scale")
 		failed = true
 	var elf = lib.unit_spec("elf_sylvan_archer")
 	if elf.is_empty():
@@ -92,6 +202,9 @@ func run() -> int:
 	else:
 		if str(elf.get("team_color", {}).get("channel", "")) == "none":
 			print("ART FAIL elf should keep the overlay")
+			failed = true
+		if absf(lib.render_scale_of(elf, "idle") - float(SimConst.VISUAL_SCALE)) > 0.001:
+			print("ART FAIL elf scale")
 			failed = true
 		var a = lib.sheet_texture(elf, "idle", Color.RED)
 		var b = lib.sheet_texture(elf, "idle", Color.BLUE)

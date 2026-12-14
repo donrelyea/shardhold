@@ -4,12 +4,16 @@ extends Node2D
 ## Draws the map and entities from SpriteLib. Positions are interpolated.
 ## Nothing here is simulated, and no pixel path is special-cased by faction.
 ##
-## Entities are child canvas items sorted by simulation y. Painted buildings
-## and the terrain sheets are 2x art. Buildings use render_scale 1.0, and the
-## ground image is baked at TILE_PX so a terrain source pixel is one world
-## pixel. 1x sheets (units, unpainted buildings) are nearest-upscaled by
-## SimConst.VISUAL_SCALE. A fractional render_scale still uses linear
-## filtering. Glow layers are a child with an additive material.
+## Entities are child canvas items sorted by simulation y. Painted buildings,
+## the terrain, and the Human and Orc idle/walk sheets are 2x art drawn at
+## render_scale 1.0, so a source pixel is one world pixel. The ground image
+## is baked at TILE_PX. Sheets that omit render_scale (other factions, and
+## unpainted buildings) are nearest-upscaled by SimConst.VISUAL_SCALE. A
+## unit animation may set its own frame size, pivot, and render_scale.
+## Human and Orc actions are 2x cells at 1.0, often larger than idle, and
+## the pivot is the same ground point so a swing or a fall does not jump.
+## A fractional render_scale uses linear filtering.
+## Glow layers are a child with an additive material.
 
 var sim: SimWorld
 var session = null
@@ -1208,6 +1212,9 @@ func _sync_actors() -> void:
 		if e.kind == SimEntity.Kind.BUILDING:
 			var spec = sprites.building_spec(e.type_id)
 			filt = _filter_for_scale(sprites.render_scale_of(spec))
+		elif e.kind == SimEntity.Kind.UNIT:
+			var spec = sprites.unit_spec(e.type_id)
+			filt = _filter_for_scale(sprites.render_scale_of(spec))
 		node.texture_filter = filt
 		# Shots sit above the y-sort so an arc over a tall hall is not buried in the roof.
 		node.z_index = 8 if e.kind == SimEntity.Kind.PROJECTILE else 0
@@ -1434,15 +1441,20 @@ func _unit_pose(e: SimEntity) -> Dictionary:
 	var frame = int((Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.17) * float(fps)) % sprites.frame_count(spec, anim)
 	if anim == "attack" and e.attack_range > 2000:
 		frame = _ranged_release_frame(spec, e, anim)
-	var s = float(SimConst.VISUAL_SCALE)
-	var size = sprites.frame_size_of(spec, anim) * s
-	var pivot = sprites.pivot_of(spec, anim) * s
-	var foot = _unit_px(e) + Vector2(0, 10.0 * s)
+	# Every animation is anchored on this foot. A wider attack cell or a
+	# longer death cell uses its own pivot, which is the same ground point,
+	# so the body does not jump when the anim changes. The 10 px drop is a
+	# world nudge, not a sprite scale. Death FX uses that same nudged point.
+	var scale = sprites.render_scale_of(spec, anim)
+	var size = sprites.frame_size_of(spec, anim) * scale
+	var pivot = sprites.pivot_of(spec, anim) * scale
+	var foot = _unit_px(e) + Vector2(0, 10.0 * float(SimConst.VISUAL_SCALE))
 	return {
 		"spec": spec,
 		"anim": anim,
 		"frame": frame,
 		"dir": dir_name,
+		"scale": scale,
 		"size": size,
 		"foot": foot,
 		"top": foot - pivot,
@@ -1459,6 +1471,7 @@ func _draw_unit(e: SimEntity) -> void:
 		return
 	var top: Vector2 = pose["top"]
 	var size: Vector2 = pose["size"]
+	_pen.texture_filter = _filter_for_scale(float(pose["scale"]))
 	var region = sprites.frame_region(spec, str(pose["anim"]), sprites.direction_index(spec, str(pose["dir"])), int(pose["frame"]))
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
 	if _team_channel(spec) == "none":
@@ -1473,10 +1486,18 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 		return
 	var foot: Vector2 = pose["foot"]
 	var top: Vector2 = pose["top"]
+	var spec: Dictionary = pose["spec"]
 	var s = float(SimConst.VISUAL_SCALE)
+	# Ring and bar width follow the idle body, not the current cell. An
+	# attack frame is wider because the weapon reaches, and sizing the ring
+	# from that cell makes it jump. The bar's top still tracks this frame
+	# so it clears a raised weapon. Mounts and siege are wider than 96 px.
+	var body = sprites.frame_size_of(spec, "idle") * sprites.render_scale_of(spec, "idle")
+	var bulk = maxf(1.0, body.x / (48.0 * s))
 	if selected:
-		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s, 0.0, TAU, 24, Color("f0d56a"), 2.0 * s)
-	_draw_bar(foot.x - 12.0 * s, top.y - 4.0 * s, 24.0 * s, e.hp, e.hp_max)
+		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s * bulk, 0.0, TAU, 28, Color("f0d56a"), 2.0 * s)
+	var bar_w = 24.0 * s * bulk
+	_draw_bar(foot.x - bar_w * 0.5, top.y - 4.0 * s, bar_w, e.hp, e.hp_max)
 
 
 ## The shot leaves the hand on this frame of the attack sheet. The cooldown
@@ -1603,9 +1624,9 @@ func _draw_fx(fx: Dictionary) -> void:
 	var tex = sprites.sheet_texture(spec, anim, fx.get("color", Color.WHITE))
 	if tex == null:
 		return
-	var s = float(SimConst.VISUAL_SCALE)
-	var size = sprites.frame_size_of(spec, anim) * s
-	var pivot = sprites.pivot_of(spec, anim) * s
+	var scale = sprites.render_scale_of(spec, anim)
+	var size = sprites.frame_size_of(spec, anim) * scale
+	var pivot = sprites.pivot_of(spec, anim) * scale
 	var top = fx["pos"] - pivot
 	var alpha = 1.0
 	if age > 0.8:

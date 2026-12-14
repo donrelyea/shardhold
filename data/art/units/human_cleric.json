@@ -5,13 +5,14 @@
   "role": "healer",
   "faction": "human",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    88
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +25,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/human_cleric_idle.png",
-      "mask": "res://art/sheets/units/human_cleric_idle_mask.png"
+      "file": "res://art/sheets/units/human_cleric_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/human_cleric_walk.png",
-      "mask": "res://art/sheets/units/human_cleric_walk_mask.png"
+      "file": "res://art/sheets/units/human_cleric_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/human_cleric_attack.png",
-      "mask": "res://art/sheets/units/human_cleric_attack_mask.png"
+      "frame_size": [
+        96,
+        136
+      ],
+      "pivot": [
+        48,
+        117
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_cleric_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/human_cleric_death.png",
-      "mask": "res://art/sheets/units/human_cleric_death_mask.png"
+      "frame_size": [
+        232,
+        160
+      ],
+      "pivot": [
+        116,
+        96
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/human_cleric_death.png"
     }
   }
 }

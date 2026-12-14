@@ -5,13 +5,14 @@
   "role": "siege",
   "faction": "orc",
   "frame_size": [
-    48,
-    48
+    128,
+    128
   ],
   "pivot": [
-    24,
-    44
+    64,
+    100
   ],
+  "render_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +25,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_rock_hurler_idle.png",
-      "mask": "res://art/sheets/units/orc_rock_hurler_idle_mask.png"
+      "file": "res://art/sheets/units/orc_rock_hurler_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/orc_rock_hurler_walk.png",
-      "mask": "res://art/sheets/units/orc_rock_hurler_walk_mask.png"
+      "file": "res://art/sheets/units/orc_rock_hurler_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/orc_rock_hurler_attack.png",
-      "mask": "res://art/sheets/units/orc_rock_hurler_attack_mask.png"
+      "frame_size": [
+        128,
+        136
+      ],
+      "pivot": [
+        64,
+        101
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_rock_hurler_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/orc_rock_hurler_death.png",
-      "mask": "res://art/sheets/units/orc_rock_hurler_death_mask.png"
+      "frame_size": [
+        144,
+        160
+      ],
+      "pivot": [
+        72,
+        101
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/orc_rock_hurler_death.png"
     }
   }
 }
