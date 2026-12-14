@@ -74,11 +74,16 @@ For painted 2x sheets, use 64 in place of 32 (and double the overhang). Pivot is
 
 | Animation | Frames | How it is played |
 | --- | --- | --- |
-| construct | 3 | foundation, framed walls, roof going on. The frame comes from build progress, not from fps. |
+| construct | 4 | foundation, scaffold and frame, walls and roof, nearly done. The frame is `progress / build_time`, not fps. The team flag stays hidden until `flag_from_frame` (2). |
 | idle | 1 | finished building |
-| damaged | 2 | scorched, then burning, looped while hit points are under 45% |
+| damaged | 3 | light below 75% HP, medium below 50%, heavy below 25%. The frame is chosen by those integer compares. It does not loop. |
+| rubble | 1 | after the sim removes a finished building, the view holds this frame for 6 s, then fades it over 1.5 s. Render-only. A building cancelled before it was finished plays a short dust puff instead. |
 
-The team-color mask uses the same red-channel rule, usually on the banner.
+Palisade, stone wall, and gate sheets are unchanged: 3 construction frames and 2 looping damaged frames.
+
+Fire and smoke are not full-frame strips. `data/art/fx/building_fire.json` is the shared library (gouache flame loops S/M/L, glow, smoke, embers) and the PNGs live in `art/sheets/fx/building_fire/`. Each building manifest carries `fx_anchors`: fire points `[x, y, S|M|L]` and smoke vents `[x, y]` in frame pixels, plus how many of each list are active in the light, medium, and heavy states. The same anchors are kept for editing in `data/art/buildings/anchors/<id>.json`. Flames sit on those points. Smoke and embers are stamps of the painted particle textures. A warm glow uses the additive child. Nothing in that pass is simulated.
+
+The team-color mask uses the same red-channel rule, usually on the banner. Painted human and orc sheets set the channel to `none`, so the mask is never sampled.
 
 ## Terrain, projectiles, UI
 

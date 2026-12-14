@@ -25,10 +25,17 @@
   },
   "animations": {
     "construct": {
-      "frames": 3,
+      "frames": 4,
       "fps": 0,
       "file": "res://art/sheets/buildings/human_mage_tower_construct.png",
-      "mask": "res://art/sheets/buildings/human_mage_tower_construct_mask.png"
+      "mask": "res://art/sheets/buildings/human_mage_tower_construct_mask.png",
+      "stages": [
+        "foundation",
+        "scaffold_frame",
+        "walls_roof",
+        "nearly_done"
+      ],
+      "flag_from_frame": 2
     },
     "idle": {
       "frames": 1,
@@ -37,32 +44,80 @@
       "mask": "res://art/sheets/buildings/human_mage_tower_idle_mask.png"
     },
     "damaged": {
-      "frames": 2,
-      "fps": 6,
+      "frames": 3,
+      "fps": 0,
       "file": "res://art/sheets/buildings/human_mage_tower_damaged.png",
-      "mask": "res://art/sheets/buildings/human_mage_tower_damaged_mask.png"
+      "mask": "res://art/sheets/buildings/human_mage_tower_damaged_mask.png",
+      "states": [
+        "light",
+        "medium",
+        "heavy"
+      ],
+      "hp_below_pct": [
+        75,
+        50,
+        25
+      ]
+    },
+    "rubble": {
+      "frames": 1,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/human_mage_tower_rubble.png",
+      "mask": "res://art/sheets/buildings/human_mage_tower_rubble_mask.png",
+      "linger_s": 6.0,
+      "fade_s": 1.5
     }
   },
   "render_scale": 1.0,
-  "fx": [
-    {
-      "id": "glow",
-      "blend": "add",
-      "frames": 6,
-      "fps": 10,
-      "order": [
-        0,
-        1,
-        2,
-        3,
-        4,
-        5
+  "fx_library": "res://data/art/fx/building_fire.json",
+  "fx_anchors": {
+    "fires": [
+      [
+        79,
+        94,
+        "S"
       ],
-      "file": "res://art/sheets/buildings/fx/human_mage_tower_glow.png",
-      "frame_size": [
-        160,
-        272
+      [
+        96,
+        178,
+        "S"
+      ],
+      [
+        63,
+        191,
+        "S"
       ]
+    ],
+    "smoke_vents": [
+      [
+        79,
+        90
+      ],
+      [
+        96,
+        174
+      ],
+      [
+        63,
+        187
+      ]
+    ],
+    "active": {
+      "light": {
+        "fires": 0,
+        "vents": 1,
+        "size_step": 0
+      },
+      "medium": {
+        "fires": 1,
+        "vents": 2,
+        "size_step": 0
+      },
+      "heavy": {
+        "fires": 3,
+        "vents": 3,
+        "size_step": 0
+      }
     }
-  ]
+  }
 }

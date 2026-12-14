@@ -13,7 +13,10 @@ extends Node2D
 ## Human and Orc actions are 2x cells at 1.0, often larger than idle, and
 ## the pivot is the same ground point so a swing or a fall does not jump.
 ## A fractional render_scale uses linear filtering.
-## Glow layers are a child with an additive material.
+## A damaged building draws shared flames on its fire anchors. The additive
+## child is only the warm glow. Smoke and embers are draw-pen stamps from
+## the same painted textures: one particle material cannot crossfade the
+## dark and ash pools over a puff's life. Rubble is render-only.
 
 var sim: SimWorld
 var session = null
@@ -34,6 +37,14 @@ var _ghost_layer: GhostLayer
 var _actors: Dictionary = {}
 var _actors_sim: SimWorld
 var _art_top: Dictionary = {}
+var _fire_lib: Dictionary = {}
+var _fire_lib_loaded: bool = false
+var _motes: Array = []
+var _emit_acc: Dictionary = {}
+var _rubble_nodes: Dictionary = {}
+var _fx_seq: int = 1
+var _fx_sim: SimWorld
+var _art_rng := RandomNumberGenerator.new()
 var _pen: CanvasItem
 var _org: Vector2 = Vector2.ZERO
 var detail_grass_tiles: int = 0
@@ -47,6 +58,7 @@ const ROCK_BOULDER := [0, 1, 3, 5]
 
 
 func _ready() -> void:
+	_art_rng.randomize()
 	sprites = SpriteLib.get_shared()
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_ground = GroundLayer.new()
@@ -89,6 +101,8 @@ func _process(_delta: float) -> void:
 		_rebuild_terrain()
 		seen_rev = sim.terrain_rev
 	_track_fx(_delta)
+	_sync_rubble_nodes()
+	_step_motes(_delta)
 	_sync_actors()
 	_sync_ghost_filter()
 	if _ground != null:
@@ -1122,6 +1136,7 @@ func _paint_fog(canvas: CanvasItem) -> void:
 
 func _paint_overlay(canvas: CanvasItem) -> void:
 	_bind(canvas)
+	_draw_motes("dust", 1.0, "smoke")
 	for fx in _fx:
 		_draw_fx(fx)
 	_draw_paths()
@@ -1157,8 +1172,12 @@ func _paint_glow(canvas: CanvasItem, entity_id: int) -> void:
 	var spec = sprites.building_spec(e.type_id)
 	if spec.is_empty():
 		return
-	var placed = _placed_building(e, spec, "idle")
-	_draw_fx_layers(e, spec, placed, "add")
+	var anim = _building_anim(e, spec)
+	if anim != "damaged":
+		return
+	var frame = _building_frame(e, spec, anim)
+	var placed = _placed_building(e, spec, anim)
+	_draw_fire_glow(e, spec, placed, frame)
 
 
 func _paint_chrome(canvas: CanvasItem, entity_id: int) -> void:
@@ -1297,31 +1316,47 @@ func _draw_resource(e: SimEntity) -> void:
 func _building_anim(e: SimEntity, spec: Dictionary) -> String:
 	if not e.complete and e.build_time > 0:
 		return "construct"
-	if e.hp * 100 < e.hp_max * 45:
+	if e.hp * 100 < e.hp_max * 75:
 		return "damaged"
 	return "idle"
 
 
 func _building_frame(e: SimEntity, spec: Dictionary, anim: String) -> int:
 	if anim == "construct":
+		# Four even stages when the sheet has four frames: progress/build_time * 4.
+		var count = sprites.frame_count(spec, anim)
 		var ratio = float(e.progress) / float(maxi(1, e.build_time))
-		return mini(sprites.frame_count(spec, anim) - 1, int(ratio * float(sprites.frame_count(spec, anim))))
+		return mini(count - 1, int(ratio * float(count)))
 	if anim == "damaged":
+		var info: Dictionary = spec.get("animations", {}).get("damaged", {})
+		if info.has("hp_below_pct") or int(info.get("fps", 6)) == 0:
+			var count = sprites.frame_count(spec, anim)
+			return mini(count - 1, _damage_band(e))
 		var fps = maxi(1, sprites.anim_fps(spec, anim))
 		return int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, anim)
 	return 0
 
 
-## First opaque row of this frame, in source pixels. Cached per building and anim.
-func _frame_art_top(spec: Dictionary, anim: String) -> float:
-	var key = "%s|%s" % [str(spec.get("id", "")), anim]
+## 0 light, 1 medium, 2 heavy. Integer compares, so 75% is still healthy.
+func _damage_band(e: SimEntity) -> int:
+	if e.hp * 100 < e.hp_max * 25:
+		return 2
+	if e.hp * 100 < e.hp_max * 50:
+		return 1
+	return 0
+
+
+## First opaque row of this frame, in source pixels. Cached per building, anim, and frame
+## so a short construction stage does not plant the bar on a later roof.
+func _frame_art_top(spec: Dictionary, anim: String, frame: int = 0) -> float:
+	var key = "%s|%s|%d" % [str(spec.get("id", "")), anim, frame]
 	if _art_top.has(key):
 		return float(_art_top[key])
 	var found = 0
 	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
 	if tex != null:
 		var img = tex.get_image()
-		var region = sprites.frame_region(spec, anim, 0, 0)
+		var region = sprites.frame_region(spec, anim, 0, frame)
 		var x0 = int(region.position.x)
 		var y0 = int(region.position.y)
 		var w = int(region.size.x)
@@ -1363,13 +1398,16 @@ func _draw_building(e: SimEntity) -> void:
 	var top: Vector2 = placed["top"]
 	var size: Vector2 = placed["size"]
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
-	if _team_channel(spec) == "none":
+	if anim == "damaged" and e.alive and e.complete:
+		var host = "b%d" % e.id
+		_draw_motes(host, 1.0, "smoke")
+		_draw_flames(e, spec, placed, frame)
+		_draw_motes(host, 1.0, "ember")
+	if _team_channel(spec) == "none" and _show_building_flag(spec, anim, frame):
 		var pole = _building_flag_pole(e)
-		var planted = _building_flag_spot(e, spec, anim, placed)
+		var planted = _building_flag_spot(e, spec, anim, placed, frame)
 		# Cloth sits just above the roof. The pole foot stays on the paint.
 		_draw_team_flag(planted - Vector2(0, pole * 0.42), _marker_color(e.owner), pole)
-	if e.complete:
-		_draw_fx_layers(e, spec, placed, "mix")
 
 
 func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
@@ -1377,13 +1415,14 @@ func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
 	if spec.is_empty():
 		return
 	var anim = _building_anim(e, spec)
+	var frame = _building_frame(e, spec, anim)
 	var placed = _placed_building(e, spec, anim)
 	var foot: Vector2 = placed["foot"]
 	var top: Vector2 = placed["top"]
 	var s = float(SimConst.VISUAL_SCALE)
 	# Painted canvases keep empty sky above the roof. Sit the bar on the
-	# first opaque row, not on that padding, or it floats above the building.
-	var bar_y = top.y + _frame_art_top(spec, anim) * float(placed["scale"]) - 6.0 * s
+	# first opaque row of this frame, not on that padding.
+	var bar_y = top.y + _frame_art_top(spec, anim, frame) * float(placed["scale"]) - 6.0 * s
 	if selected:
 		var box = Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX)
 		_pen.draw_rect(Rect2(_p(box.position), box.size), Color("f0d56a"), false, 2.0 * s)
@@ -1396,31 +1435,346 @@ func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
 		_pen.draw_rect(Rect2(_p(Vector2(bx + s, by + s)), Vector2(30.0 * s * ratio, 3.0 * s)), Color("f0c14a"))
 
 
-## Flame and smoke are normal blends on the building. Glow is drawn by the
-## additive child. Hidden until the building is finished and still alive.
-func _draw_fx_layers(e: SimEntity, spec: Dictionary, placed: Dictionary, blend: String) -> void:
-	if not e.alive or not e.complete:
-		return
-	var layers: Array = spec.get("fx", [])
-	if typeof(layers) != TYPE_ARRAY:
-		return
+const DAMAGE_STATES := ["light", "medium", "heavy"]
+const FLAME_SIZES := ["S", "M", "L"]
+
+
+func _show_building_flag(spec: Dictionary, anim: String, frame: int) -> bool:
+	if anim != "construct":
+		return true
+	var info: Dictionary = spec.get("animations", {}).get("construct", {})
+	return frame >= int(info.get("flag_from_frame", 0))
+
+
+func _fire_library() -> Dictionary:
+	if _fire_lib_loaded:
+		return _fire_lib
+	_fire_lib_loaded = true
+	var path = "res://data/art/fx/building_fire.json"
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			_fire_lib = parsed
+	return _fire_lib
+
+
+func _damage_state_name(band: int) -> String:
+	var i = clampi(band, 0, DAMAGE_STATES.size() - 1)
+	return DAMAGE_STATES[i]
+
+
+## size_step -1 draws L as M and M as S. S stays S.
+func _flame_size_name(raw: String, step: int) -> String:
+	var i = FLAME_SIZES.find(raw)
+	if i < 0:
+		i = 0
+	return FLAME_SIZES[clampi(i + step, 0, FLAME_SIZES.size() - 1)]
+
+
+func _anchor_points(spec: Dictionary, state: String, key: String) -> Array:
+	var anchors: Dictionary = spec.get("fx_anchors", {})
+	var listed: Array = anchors.get(key, [])
+	var active: Dictionary = anchors.get("active", {}).get(state, {})
+	var field = "fires" if key == "fires" else "vents"
+	var n = mini(int(active.get(field, 0)), listed.size())
+	if n <= 0:
+		return []
+	return listed.slice(0, n)
+
+
+func _flame_layer(size_name: String) -> Dictionary:
+	var flames: Dictionary = _fire_library().get("flames", {})
+	var layer: Dictionary = flames.get(size_name, flames.get("S", {}))
+	return layer
+
+
+func _anchor_world(top: Vector2, scale: float, pt: Array) -> Vector2:
+	return top + Vector2(float(pt[0]), float(pt[1])) * scale
+
+
+func _draw_flames(e: SimEntity, spec: Dictionary, placed: Dictionary, frame: int) -> void:
+	var state = _damage_state_name(_damage_band(e))
+	var active: Dictionary = spec.get("fx_anchors", {}).get("active", {}).get(state, {})
+	var step = int(active.get("size_step", 0))
+	var fires = _anchor_points(spec, state, "fires")
 	var scale = float(placed["scale"])
-	var foot: Vector2 = placed["foot"]
-	var pivot: Vector2 = placed["pivot"]
-	var time_sec = Time.get_ticks_msec() / 1000.0 + float(e.id) * 0.05
-	for layer in layers:
-		if typeof(layer) != TYPE_DICTIONARY:
-			continue
-		if str(layer.get("blend", "mix")) != blend:
+	var top: Vector2 = placed["top"]
+	var time_sec = Time.get_ticks_msec() / 1000.0
+	for k in fires.size():
+		var pt: Array = fires[k]
+		var size_name = _flame_size_name(str(pt[2]) if pt.size() > 2 else "S", step)
+		var layer = _flame_layer(size_name)
+		if layer.is_empty():
 			continue
 		var tex = sprites.fx_texture(layer)
 		if tex == null:
 			continue
-		var frame = sprites.fx_frame(layer, time_sec)
-		var src = layer.get("frame_size", spec.get("frame_size", [32, 32]))
+		var fps = maxi(1, int(layer.get("fps", 12)))
+		var tick = int(time_sec * float(fps)) + k * 3 + e.id
+		var order: Array = layer.get("order", [])
+		var cell = 0
+		if not order.is_empty():
+			cell = int(order[posmod(tick, order.size())])
+		else:
+			cell = posmod(tick, maxi(1, int(layer.get("frames", 1))))
+		var src = layer.get("frame_size", [32, 32])
+		var pivot = layer.get("pivot", [float(src[0]) * 0.5, float(src[1])])
 		var size = Vector2(float(src[0]), float(src[1])) * scale
-		var top = foot - pivot
-		_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), sprites.fx_region(layer, frame))
+		var base = _anchor_world(top, scale, pt)
+		var origin = base - Vector2(float(pivot[0]), float(pivot[1])) * scale
+		_pen.draw_texture_rect_region(tex, Rect2(_p(origin), size), sprites.fx_region(layer, cell))
+
+
+func _draw_fire_glow(e: SimEntity, spec: Dictionary, placed: Dictionary, _frame: int) -> void:
+	var lib = _fire_library()
+	var glow: Dictionary = lib.get("glow", {})
+	var tex = sprites.fx_texture(glow)
+	if tex == null:
+		return
+	var state = _damage_state_name(_damage_band(e))
+	var active: Dictionary = spec.get("fx_anchors", {}).get("active", {}).get(state, {})
+	var step = int(active.get("size_step", 0))
+	var fires = _anchor_points(spec, state, "fires")
+	var radii: Dictionary = glow.get("radius_px", {})
+	var intensity = float(glow.get("intensity", 0.4))
+	var scale = float(placed["scale"])
+	var top: Vector2 = placed["top"]
+	var t = Time.get_ticks_msec() / 1000.0
+	for k in fires.size():
+		var pt: Array = fires[k]
+		var size_name = _flame_size_name(str(pt[2]) if pt.size() > 2 else "S", step)
+		var radius = float(radii.get(size_name, 45)) * scale
+		var flick = 0.8 + 0.2 * sin(t * 14.0 + float(k) * 1.7) + 0.1 * sin(t * 23.0 + float(k))
+		var base = _anchor_world(top, scale, pt)
+		var dest = Rect2(_p(base) - Vector2(radius, radius), Vector2(radius * 2.0, radius * 2.0))
+		_pen.draw_texture_rect(tex, dest, false, Color(1, 1, 1, intensity * flick))
+
+
+func _smoke_bulk(fw: int, fh: int) -> float:
+	var n = maxi(fw, fh)
+	if n <= 1:
+		return 0.55
+	if n == 2:
+		return 0.7
+	if n == 3:
+		return 0.85
+	return 1.0
+
+
+func _spawn_mote(host: String, kind: String, at: Vector2, life: float, alpha_mul: float, bulk: float) -> void:
+	if _motes.size() > 2000:
+		return
+	var lib = _fire_library()
+	var mote := {
+		"host": host,
+		"kind": kind,
+		"x": at.x,
+		"y": at.y,
+		"age": 0.0,
+		"life": life,
+		"alpha_mul": alpha_mul,
+		"seed": _art_rng.randf() * TAU,
+		"rot": 0.0,
+		"tex_i": 0,
+		"w": 8.0,
+		"h": 8.0,
+		"grow": 1.0,
+		"vx": 0.0,
+		"vy": 0.0,
+	}
+	if kind == "ember":
+		var spec: Dictionary = lib.get("particles", {}).get("embers", {})
+		var size = spec.get("size_px", [7, 13])
+		var rise = spec.get("rise_px_s", [40, 90])
+		var spread = spec.get("spread_px", [-30, 45])
+		var px = _art_rng.randf_range(float(size[0]), float(size[1]))
+		mote["w"] = px
+		mote["h"] = px
+		mote["grow"] = 1.0
+		mote["vx"] = _art_rng.randf_range(float(spread[0]), float(spread[1]))
+		mote["vy"] = -_art_rng.randf_range(float(rise[0]), float(rise[1]))
+		mote["tex_i"] = _art_rng.randi_range(0, 15)
+		mote["rot"] = _art_rng.randf_range(-0.4, 0.4)
+	else:
+		var spec: Dictionary = lib.get("particles", {}).get("smoke", {})
+		var size = spec.get("scale_px", [8, 40])
+		var wind = spec.get("wind_px_s", [12, 0])
+		var rot = spec.get("rotation_deg", [-25, 25])
+		mote["w"] = float(size[0]) * bulk
+		mote["h"] = float(size[0]) * bulk * (88.0 / 96.0)
+		mote["grow"] = float(size[1]) / maxf(1.0, float(size[0]))
+		mote["vx"] = float(wind[0])
+		mote["vy"] = -float(spec.get("rise_px_s", 40))
+		mote["tex_i"] = _art_rng.randi_range(0, 4)
+		mote["rot"] = deg_to_rad(_art_rng.randf_range(float(rot[0]), float(rot[1])))
+	_motes.append(mote)
+
+
+func _emit_count(key: String, rate: float, delta: float) -> int:
+	var acc = float(_emit_acc.get(key, 0.0)) + rate * delta
+	var n = int(acc)
+	_emit_acc[key] = acc - float(n)
+	return mini(n, 6)
+
+
+func _emit_anchors(host: String, spec: Dictionary, state: String, top: Vector2, scale: float, fw: int, fh: int, delta: float, rate: float, life: float, alpha_mul: float, with_embers: bool) -> void:
+	var bulk = _smoke_bulk(fw, fh)
+	var vents = _anchor_points(spec, state, "smoke_vents")
+	for i in vents.size():
+		var n = _emit_count("%s|s%d" % [host, i], rate, delta)
+		var at = _anchor_world(top, scale, vents[i])
+		for _j in n:
+			_spawn_mote(host, "smoke", at, life, alpha_mul, bulk)
+	if not with_embers:
+		return
+	var ember_rate = float(_fire_library().get("particles", {}).get("embers", {}).get("rate_per_fire", 4))
+	var ember_life = float(_fire_library().get("particles", {}).get("embers", {}).get("lifetime_s", 1.5))
+	var fires = _anchor_points(spec, state, "fires")
+	for i in fires.size():
+		var n = _emit_count("%s|e%d" % [host, i], ember_rate, delta)
+		var at = _anchor_world(top, scale, fires[i])
+		for _j in n:
+			_spawn_mote(host, "ember", at, ember_life, 1.0, 1.0)
+
+
+func _step_motes(delta: float) -> void:
+	if sim == null or sprites == null:
+		return
+	var dt = clampf(delta, 0.0, 0.05)
+	var smoke = _fire_library().get("particles", {}).get("smoke", {})
+	var full_rate = float(smoke.get("rate_per_vent", 5.5))
+	var full_life = float(smoke.get("lifetime_s", 3.2))
+	for e in sim.entities:
+		if e.kind != SimEntity.Kind.BUILDING or not e.alive or not e.complete:
+			continue
+		var spec = sprites.building_spec(e.type_id)
+		if spec.is_empty() or not spec.has("fx_anchors"):
+			continue
+		if _building_anim(e, spec) != "damaged":
+			continue
+		var state = _damage_state_name(_damage_band(e))
+		var placed = _placed_building(e, spec, "damaged")
+		var light = state == "light"
+		var rate = 3.6 if light else full_rate
+		var life = 2.8 if light else full_life
+		var alpha_mul = 0.85 if light else 1.0
+		_emit_anchors("b%d" % e.id, spec, state, placed["top"], float(placed["scale"]), e.fw, e.fh, dt, rate, life, alpha_mul, not light)
+	for fx in _fx:
+		if str(fx.get("kind", "")) != "rubble":
+			continue
+		var spec = sprites.building_spec(str(fx.get("type_id", "")))
+		if spec.is_empty() or not spec.has("fx_anchors"):
+			continue
+		var placed = _placed_snap(fx, spec, "rubble")
+		if placed.is_empty():
+			continue
+		# One or two light vents on the ruin, fading with it.
+		var host = "r%d" % int(fx.get("uid", 0))
+		var vents: Array = spec.get("fx_anchors", {}).get("smoke_vents", [])
+		var keep = mini(2, vents.size())
+		if keep <= 0:
+			continue
+		var trimmed := spec.duplicate(true)
+		var anchors: Dictionary = trimmed["fx_anchors"]
+		var active: Dictionary = anchors.get("active", {})
+		var light: Dictionary = active.get("light", {}).duplicate(true)
+		light["vents"] = keep
+		light["fires"] = 0
+		active["light"] = light
+		anchors["active"] = active
+		trimmed["fx_anchors"] = anchors
+		_emit_anchors(host, trimmed, "light", placed["top"], float(placed["scale"]), int(fx.get("fw", 1)), int(fx.get("fh", 1)), dt, 3.6, 2.8, 0.85, false)
+	var kept: Array = []
+	for mote in _motes:
+		var age = float(mote["age"]) + dt
+		if age >= float(mote["life"]):
+			continue
+		if not _mote_host_live(str(mote["host"])):
+			continue
+		mote["age"] = age
+		mote["x"] = float(mote["x"]) + float(mote["vx"]) * dt
+		mote["y"] = float(mote["y"]) + float(mote["vy"]) * dt
+		kept.append(mote)
+	_motes = kept
+
+
+func _mote_host_live(host: String) -> bool:
+	if host == "dust":
+		return true
+	if host.begins_with("r"):
+		var uid = int(host.substr(1))
+		for fx in _fx:
+			if str(fx.get("kind", "")) == "rubble" and int(fx.get("uid", -1)) == uid:
+				return true
+		return false
+	if host.begins_with("b") and sim != null:
+		var ent = sim.entity_by_id(int(host.substr(1)))
+		return ent != null and ent.alive
+	return false
+
+
+func _draw_motes(host: String, extra_alpha: float, kind: String) -> void:
+	if _pen == null or extra_alpha <= 0.01:
+		return
+	var lib = _fire_library()
+	var wobble = float(lib.get("particles", {}).get("smoke", {}).get("wobble_px", 7))
+	for mote in _motes:
+		if str(mote["host"]) != host or str(mote["kind"]) != kind:
+			continue
+		var t = clampf(float(mote["age"]) / maxf(0.001, float(mote["life"])), 0.0, 1.0)
+		var fade_in = clampf(t / 0.1, 0.0, 1.0)
+		var fade_out = pow(1.0 - t, 1.3)
+		var alpha = fade_in * fade_out * float(mote["alpha_mul"]) * extra_alpha
+		if kind == "ember":
+			alpha *= 0.65 + 0.35 * absf(sin(float(mote["age"]) * TAU * 5.0 + float(mote["seed"])))
+		if alpha <= 0.02:
+			continue
+		var grow = lerpf(1.0, float(mote["grow"]), t) if kind == "smoke" else 1.0
+		var w = float(mote["w"]) * grow
+		var h = float(mote["h"]) * grow
+		var wob = sin(float(mote["age"]) * 2.4 + float(mote["seed"])) * wobble if kind == "smoke" else 0.0
+		var local = _p(Vector2(float(mote["x"]) + wob, float(mote["y"])))
+		var tex = _mote_texture(kind, int(mote["tex_i"]), t)
+		if tex == null:
+			continue
+		_pen.draw_set_transform(local, float(mote["rot"]), Vector2.ONE)
+		if kind == "smoke":
+			var ash = _mote_texture("ash", int(mote["tex_i"]), t)
+			_pen.draw_texture_rect(tex, Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), false, Color(1, 1, 1, alpha * (1.0 - t)))
+			if ash != null:
+				_pen.draw_texture_rect(ash, Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), false, Color(1, 1, 1, alpha * t))
+		else:
+			_pen.draw_texture_rect(tex, Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), false, Color(1, 1, 1, alpha))
+		_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _mote_texture(kind: String, index: int, _t: float) -> Texture2D:
+	var lib = _fire_library()
+	var path = ""
+	if kind == "ember":
+		var files: Array = lib.get("embers", [])
+		if files.is_empty():
+			return null
+		path = str(files[posmod(index, files.size())])
+	elif kind == "ash":
+		var files: Array = lib.get("smoke", {}).get("ash", [])
+		if files.is_empty():
+			return null
+		path = str(files[posmod(index, files.size())])
+	else:
+		var files: Array = lib.get("smoke", {}).get("dark", [])
+		if files.is_empty():
+			return null
+		path = str(files[posmod(index, files.size())])
+	return sprites.fx_texture({"file": path})
+
+
+func _puff_dust(snap: Dictionary) -> void:
+	var fw = maxi(1, int(snap.get("fw", 1)))
+	var fh = maxi(1, int(snap.get("fh", 1)))
+	var at = Vector2((float(snap.get("tile_x", 0)) + float(fw) * 0.5) * SimConst.TILE_PX, (float(snap.get("tile_y", 0)) + float(fh) * 0.5) * SimConst.TILE_PX)
+	for i in 5:
+		_spawn_mote("dust", "smoke", at + Vector2(float(i - 2) * 6.0, 0.0), 1.2, 0.7, _smoke_bulk(fw, fh) * 0.65)
 
 
 func _unit_pose(e: SimEntity) -> Dictionary:
@@ -1637,22 +1991,33 @@ func _draw_fx(fx: Dictionary) -> void:
 
 
 func _track_fx(delta: float) -> void:
+	if _fx_sim != sim:
+		_fx_sim = sim
+		_known.clear()
+		_fx.clear()
+		_motes.clear()
+		_emit_acc.clear()
+		_clear_rubble_nodes()
 	var now = {}
 	for e in sim.entities:
 		if not e.alive:
 			continue
 		now[e.id] = true
-		if _known.has(e.id):
-			_known[e.id]["pos"] = _tracked_pos(e)
-		else:
-			_known[e.id] = {
-				"pos": _tracked_pos(e),
-				"type_id": e.type_id,
-				"kind": e.kind,
-				"owner": e.owner,
-				"dir": sprites.direction_index(sprites.unit_spec(e.type_id), str(_facing.get(e.id, "s"))),
-				"attack": e.attack_type,
-			}
+		var row = _known.get(e.id, {})
+		row["pos"] = _tracked_pos(e)
+		row["type_id"] = e.type_id
+		row["kind"] = e.kind
+		row["owner"] = e.owner
+		row["dir"] = sprites.direction_index(sprites.unit_spec(e.type_id), str(_facing.get(e.id, "s")))
+		row["attack"] = e.attack_type
+		if e.kind == SimEntity.Kind.BUILDING:
+			row["tile_x"] = e.tile_x
+			row["tile_y"] = e.tile_y
+			row["fw"] = e.fw
+			row["fh"] = e.fh
+			row["complete"] = e.complete
+			row["sort_y"] = _sort_y(e)
+		_known[e.id] = row
 	var gone: Array = []
 	for id in _known.keys():
 		if now.has(id):
@@ -1679,6 +2044,26 @@ func _track_fx(delta: float) -> void:
 				"age": 0.0,
 				"color": Color.WHITE,
 			})
+		elif int(snap["kind"]) == SimEntity.Kind.BUILDING:
+			if bool(snap.get("complete", false)) and _has_rubble(str(snap.get("type_id", ""))):
+				var timing = _rubble_timing(str(snap.get("type_id", "")))
+				_fx.append({
+					"kind": "rubble",
+					"uid": _fx_seq,
+					"type_id": snap["type_id"],
+					"tile_x": snap.get("tile_x", 0),
+					"tile_y": snap.get("tile_y", 0),
+					"fw": snap.get("fw", 1),
+					"fh": snap.get("fh", 1),
+					"owner": snap.get("owner", 0),
+					"sort_y": snap.get("sort_y", 0.0),
+					"age": 0.0,
+					"linger": timing.x,
+					"fade": timing.y,
+				})
+				_fx_seq += 1
+			else:
+				_puff_dust(snap)
 		gone.append(id)
 	for id in gone:
 		_known.erase(id)
@@ -1686,9 +2071,116 @@ func _track_fx(delta: float) -> void:
 	var kept: Array = []
 	for fx in _fx:
 		fx["age"] = float(fx["age"]) + delta
-		if float(fx["age"]) < 1.7:
+		var limit = 1.7
+		if str(fx.get("kind", "")) == "rubble":
+			limit = float(fx.get("linger", 6.0)) + float(fx.get("fade", 1.5))
+		if float(fx["age"]) < limit:
 			kept.append(fx)
 	_fx = kept
+
+
+func _has_rubble(type_id: String) -> bool:
+	var spec = sprites.building_spec(type_id)
+	return spec.get("animations", {}).has("rubble")
+
+
+func _rubble_timing(type_id: String) -> Vector2:
+	var info: Dictionary = sprites.building_spec(type_id).get("animations", {}).get("rubble", {})
+	return Vector2(float(info.get("linger_s", 6.0)), float(info.get("fade_s", 1.5)))
+
+
+func _rubble_alpha(fx: Dictionary) -> float:
+	var age = float(fx.get("age", 0.0))
+	var linger = float(fx.get("linger", 6.0))
+	var fade = maxf(0.001, float(fx.get("fade", 1.5)))
+	if age <= linger:
+		return 1.0
+	return clampf(1.0 - (age - linger) / fade, 0.0, 1.0)
+
+
+func _placed_snap(fx: Dictionary, spec: Dictionary, anim: String) -> Dictionary:
+	if not spec.get("animations", {}).has(anim):
+		return {}
+	var scale = sprites.render_scale_of(spec, anim)
+	var size = sprites.frame_size_of(spec, anim) * scale
+	var pivot = sprites.pivot_of(spec, anim) * scale
+	var fw = float(fx.get("fw", 1))
+	var fh = float(fx.get("fh", 1))
+	var foot = Vector2((float(fx.get("tile_x", 0)) + fw * 0.5) * SimConst.TILE_PX, (float(fx.get("tile_y", 0)) + fh) * SimConst.TILE_PX)
+	return {"scale": scale, "size": size, "pivot": pivot, "foot": foot, "top": foot - pivot}
+
+
+func _sync_rubble_nodes() -> void:
+	if _actor_root == null:
+		return
+	var live := {}
+	for fx in _fx:
+		if str(fx.get("kind", "")) != "rubble":
+			continue
+		var uid = int(fx.get("uid", 0))
+		live[uid] = true
+		var node: RubbleNode = _rubble_nodes.get(uid)
+		if node == null:
+			node = RubbleNode.new()
+			node.view = self
+			node.uid = uid
+			node.name = "Rubble%d" % uid
+			node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			_actor_root.add_child(node)
+			_rubble_nodes[uid] = node
+		# A hair north of the old sort key, so a unit on the footprint draws in front.
+		node.position = Vector2(0, float(fx.get("sort_y", 0.0)) - 1.0)
+		node.visible = _rubble_visible(fx)
+		node.queue_redraw()
+	var drop: Array = []
+	for uid in _rubble_nodes.keys():
+		if not live.has(int(uid)):
+			drop.append(uid)
+	for uid in drop:
+		var gone: Node = _rubble_nodes[uid]
+		if is_instance_valid(gone):
+			gone.queue_free()
+		_rubble_nodes.erase(uid)
+
+
+func _clear_rubble_nodes() -> void:
+	for uid in _rubble_nodes.keys():
+		var gone: Node = _rubble_nodes[uid]
+		if is_instance_valid(gone):
+			gone.queue_free()
+	_rubble_nodes.clear()
+
+
+func _rubble_visible(fx: Dictionary) -> bool:
+	if sim == null or sim.players.is_empty():
+		return true
+	var tx = int(fx.get("tile_x", 0))
+	var ty = int(fx.get("tile_y", 0))
+	return sim.fog_at(_local_slot(), tx, ty) >= 1
+
+
+func _paint_rubble(canvas: CanvasItem, uid: int) -> void:
+	_bind(canvas)
+	var fx: Dictionary = {}
+	for row in _fx:
+		if str(row.get("kind", "")) == "rubble" and int(row.get("uid", -1)) == uid:
+			fx = row
+			break
+	if fx.is_empty() or sprites == null:
+		return
+	var spec = sprites.building_spec(str(fx.get("type_id", "")))
+	var placed = _placed_snap(fx, spec, "rubble")
+	if placed.is_empty():
+		return
+	var tex = sprites.sheet_texture(spec, "rubble", Color.WHITE)
+	if tex == null:
+		return
+	var alpha = _rubble_alpha(fx)
+	var top: Vector2 = placed["top"]
+	var size: Vector2 = placed["size"]
+	var region = sprites.frame_region(spec, "rubble", 0, 0)
+	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region, Color(1, 1, 1, alpha))
+	_draw_motes("r%d" % uid, alpha, "smoke")
 
 
 func _draw_paths() -> void:
@@ -1900,25 +2392,25 @@ func _marker_color(owner: int) -> Color:
 
 ## Where the pole is planted. A thin spire is not the roof: the first row
 ## with a real run of paint is. The empty sky above that row shows the grass.
-func _building_flag_spot(e: SimEntity, spec: Dictionary, anim: String, placed: Dictionary) -> Vector2:
+func _building_flag_spot(e: SimEntity, spec: Dictionary, anim: String, placed: Dictionary, frame: int = 0) -> Vector2:
 	var top: Vector2 = placed["top"]
 	var foot: Vector2 = placed["foot"]
-	var roof = top.y + _frame_roof(spec, anim) * float(placed["scale"])
+	var roof = top.y + _frame_roof(spec, anim, frame) * float(placed["scale"])
 	var left = float(e.tile_x) * float(SimConst.TILE_PX)
 	var span = float(maxi(e.fw, 1)) * float(SimConst.TILE_PX)
 	var x = clampf(foot.x + span * 0.16, left + 10.0, left + span - 12.0)
 	return Vector2(x, roof + 4.0)
 
 
-func _frame_roof(spec: Dictionary, anim: String) -> float:
-	var key = "%s|%s|roof" % [str(spec.get("id", "")), anim]
+func _frame_roof(spec: Dictionary, anim: String, frame: int = 0) -> float:
+	var key = "%s|%s|%d|roof" % [str(spec.get("id", "")), anim, frame]
 	if _art_top.has(key):
 		return float(_art_top[key])
-	var found = _frame_art_top(spec, anim)
+	var found = _frame_art_top(spec, anim, frame)
 	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
 	if tex != null:
 		var img = tex.get_image()
-		var region = sprites.frame_region(spec, anim, 0, 0)
+		var region = sprites.frame_region(spec, anim, 0, frame)
 		var x0 = int(region.position.x)
 		var y0 = int(region.position.y)
 		var w = int(region.size.x)
@@ -2094,3 +2586,13 @@ class ActorNode:
 	func _draw() -> void:
 		if view != null:
 			view._paint_actor(self, entity_id)
+
+
+class RubbleNode:
+	extends Node2D
+	var view: WorldView
+	var uid: int = -1
+
+	func _draw() -> void:
+		if view != null:
+			view._paint_rubble(self, uid)

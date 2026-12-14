@@ -324,22 +324,12 @@ def _patch_building_manifest(entry: dict, layers: list) -> None:
 
 
 def build_buildings() -> None:
-    if PACK_JSON.exists():
-        pack = json.loads(PACK_JSON.read_text())
-        entries = pack["buildings"]
-    else:
-        entries = [{"id": name, "file": f"buildings/{name}.png", "canvas": None, "footprint": None, "pivot": None, "fx": None} for name in BUILDINGS]
-    for entry in entries:
-        name = entry["id"]
-        src = Image.open(APPROVED / entry["file"]).convert("RGBA")
-        if entry.get("canvas") and list(src.size) != list(entry["canvas"]):
-            raise SystemExit(f"{name} is {src.size}, manifest canvas is {entry['canvas']}")
-        faction = "orc" if name.startswith("orc_") else "human"
-        covered = _save_building(name, src, faction)
-        layers = _fx_layers(entry) if entry.get("canvas") else []
-        if entry.get("canvas"):
-            _patch_building_manifest(entry, layers)
-        print(f"building {name} {src.size} mask_px={covered} fx={','.join(layer['id'] for layer in layers) or '-'}")
+    print(
+        "skipping building sheets: construction, damage, rubble, and fire "
+        "are the painted state pass under art/sheets/buildings and "
+        "art/sheets/fx/building_fire. This tool would replace those files "
+        "with the older 3-frame construct sheets and full-frame fx strips."
+    )
 
 
 def build_units() -> None:
