@@ -17,6 +17,10 @@ extends Node2D
 ## child is only the warm glow. Smoke and embers are draw-pen stamps from
 ## the same painted textures: one particle material cannot crossfade the
 ## dark and ash pools over a puff's life. Rubble is render-only.
+## Construction dust is render-only too. A site puffs along its base when it
+## is placed, each time the construct frame advances, and a little harder when
+## it finishes. While a worker is on the site, a few khaki motes drift low
+## and fade. A paused site emits none. Cancelling still plays the short puff.
 
 var sim: SimWorld
 var session = null
@@ -41,6 +45,9 @@ var _fire_lib: Dictionary = {}
 var _fire_lib_loaded: bool = false
 var _motes: Array = []
 var _emit_acc: Dictionary = {}
+var _build_stage: Dictionary = {}
+var _dust_stamps: Array = []
+var _dust_stamps_ready: bool = false
 var _rubble_nodes: Dictionary = {}
 var _fx_seq: int = 1
 var _fx_sim: SimWorld
@@ -1136,6 +1143,7 @@ func _paint_fog(canvas: CanvasItem) -> void:
 
 func _paint_overlay(canvas: CanvasItem) -> void:
 	_bind(canvas)
+	_draw_motes("dust", 1.0, "dust")
 	_draw_motes("dust", 1.0, "smoke")
 	for fx in _fx:
 		_draw_fx(fx)
@@ -1641,6 +1649,7 @@ func _step_motes(delta: float) -> void:
 	if sim == null or sprites == null:
 		return
 	var dt = clampf(delta, 0.0, 0.05)
+	_track_construction_dust(dt)
 	var smoke = _fire_library().get("particles", {}).get("smoke", {})
 	var full_rate = float(smoke.get("rate_per_vent", 5.5))
 	var full_life = float(smoke.get("lifetime_s", 3.2))
@@ -1723,22 +1732,31 @@ func _draw_motes(host: String, extra_alpha: float, kind: String) -> void:
 			continue
 		var t = clampf(float(mote["age"]) / maxf(0.001, float(mote["life"])), 0.0, 1.0)
 		var fade_in = clampf(t / 0.1, 0.0, 1.0)
-		var fade_out = pow(1.0 - t, 1.3)
+		var fade_out = pow(1.0 - t, 1.15 if kind == "dust" else 1.3)
 		var alpha = fade_in * fade_out * float(mote["alpha_mul"]) * extra_alpha
 		if kind == "ember":
 			alpha *= 0.65 + 0.35 * absf(sin(float(mote["age"]) * TAU * 5.0 + float(mote["seed"])))
 		if alpha <= 0.02:
 			continue
-		var grow = lerpf(1.0, float(mote["grow"]), t) if kind == "smoke" else 1.0
+		var grow = 1.0
+		if kind == "smoke" or kind == "dust":
+			grow = lerpf(1.0, float(mote["grow"]), t)
 		var w = float(mote["w"]) * grow
 		var h = float(mote["h"]) * grow
-		var wob = sin(float(mote["age"]) * 2.4 + float(mote["seed"])) * wobble if kind == "smoke" else 0.0
+		var wob = 0.0
+		if kind == "smoke":
+			wob = sin(float(mote["age"]) * 2.4 + float(mote["seed"])) * wobble
+		elif kind == "dust":
+			wob = sin(float(mote["age"]) * 1.5 + float(mote["seed"])) * 2.5
 		var local = _p(Vector2(float(mote["x"]) + wob, float(mote["y"])))
-		var tex = _mote_texture(kind, int(mote["tex_i"]), t)
+		var tex: Texture2D = _dust_stamp(int(mote["tex_i"])) if kind == "dust" else _mote_texture(kind, int(mote["tex_i"]), t)
 		if tex == null:
 			continue
 		_pen.draw_set_transform(local, float(mote["rot"]), Vector2.ONE)
-		if kind == "smoke":
+		if kind == "dust":
+			var tint: Color = mote.get("tint", Color(0.73, 0.64, 0.46))
+			_pen.draw_texture_rect(tex, Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), false, Color(tint.r, tint.g, tint.b, alpha))
+		elif kind == "smoke":
 			var ash = _mote_texture("ash", int(mote["tex_i"]), t)
 			_pen.draw_texture_rect(tex, Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), false, Color(1, 1, 1, alpha * (1.0 - t)))
 			if ash != null:
@@ -1775,6 +1793,191 @@ func _puff_dust(snap: Dictionary) -> void:
 	var at = Vector2((float(snap.get("tile_x", 0)) + float(fw) * 0.5) * SimConst.TILE_PX, (float(snap.get("tile_y", 0)) + float(fh) * 0.5) * SimConst.TILE_PX)
 	for i in 5:
 		_spawn_mote("dust", "smoke", at + Vector2(float(i - 2) * 6.0, 0.0), 1.2, 0.7, _smoke_bulk(fw, fh) * 0.65)
+
+
+## Ochre Steppe khaki and bone. Rec.601 luma stays under 200. 230+ is flame cores.
+const DUST_TONES: Array[Color] = [
+	Color(196.0 / 255.0, 168.0 / 255.0, 100.0 / 255.0),
+	Color(198.0 / 255.0, 170.0 / 255.0, 102.0 / 255.0),
+	Color(204.0 / 255.0, 176.0 / 255.0, 108.0 / 255.0),
+	Color(208.0 / 255.0, 184.0 / 255.0, 122.0 / 255.0),
+	Color(210.0 / 255.0, 184.0 / 255.0, 116.0 / 255.0),
+]
+
+
+## Placed sites, each construct-frame advance, and a slightly larger puff at the end.
+## Drift only while a worker is stood on the site and progress is moving.
+func _track_construction_dust(delta: float) -> void:
+	var live := {}
+	for e in sim.entities:
+		if e.kind != SimEntity.Kind.BUILDING or not e.alive:
+			continue
+		if e.complete:
+			if _build_stage.has(e.id):
+				_burst_build_dust(e, true)
+				_build_stage.erase(e.id)
+			continue
+		if e.build_time <= 0:
+			continue
+		live[e.id] = true
+		var spec = sprites.building_spec(e.type_id)
+		if spec.is_empty():
+			continue
+		var frame = _building_frame(e, spec, "construct")
+		if not _build_stage.has(e.id):
+			_build_stage[e.id] = frame
+			if frame == 0:
+				_burst_build_dust(e, false)
+		else:
+			var prev = int(_build_stage[e.id])
+			if frame > prev:
+				_burst_build_dust(e, false)
+				_build_stage[e.id] = frame
+		if _site_advancing(e):
+			_emit_site_dust(e, delta)
+	var drop: Array = []
+	for id in _build_stage.keys():
+		if not live.has(id):
+			drop.append(id)
+	for id in drop:
+		_build_stage.erase(id)
+
+
+func _burst_build_dust(e: SimEntity, bigger: bool) -> void:
+	var fw = maxi(1, e.fw)
+	var fh = maxi(1, e.fh)
+	var count = clampi(3 + fw + fh, 5, 12)
+	var bulk = _smoke_bulk(fw, fh) * 0.82
+	if bigger:
+		count = clampi(count + 2 + fw / 2, 7, 16)
+		bulk *= 1.28
+	var span = _base_span(e)
+	for i in count:
+		var u = 0.5 if count <= 1 else float(i) / float(count - 1)
+		var x = span.x + span.z * lerpf(0.06, 0.94, u) + _art_rng.randf_range(-4.0, 4.0)
+		var y = span.y - _art_rng.randf_range(0.0, 8.0 + float(fh) * 2.0)
+		_spawn_site_dust(Vector2(x, y), bulk, true, bigger)
+
+
+## South edge of the footprint: x, ground y, width. Dust sits on that base.
+func _base_span(e: SimEntity) -> Vector3:
+	var fw = maxi(1, e.fw)
+	var fh = maxi(1, e.fh)
+	var left = float(e.tile_x) * float(SimConst.TILE_PX)
+	var ground = float(e.tile_y + fh) * float(SimConst.TILE_PX)
+	return Vector3(left, ground, float(fw) * float(SimConst.TILE_PX))
+
+
+func _site_advancing(b: SimEntity) -> bool:
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+			continue
+		if e.order != SimEntity.Order.BUILD or e.target_id != b.id:
+			continue
+		if _beside_building(e, b):
+			return true
+	return false
+
+
+## Same ring the sim uses when a worker adds build progress. Read-only.
+func _beside_building(unit: SimEntity, building: SimEntity) -> bool:
+	var tx = unit.x / SimConst.FP
+	var ty = unit.y / SimConst.FP
+	var ox = building.tile_x
+	var oy = building.tile_y
+	var fw = maxi(building.fw, 1)
+	var fh = maxi(building.fh, 1)
+	if tx >= ox and tx < ox + fw and ty >= oy and ty < oy + fh:
+		return false
+	return tx >= ox - 1 and tx <= ox + fw and ty >= oy - 1 and ty <= oy + fh
+
+
+func _emit_site_dust(e: SimEntity, delta: float) -> void:
+	var fw = maxi(1, e.fw)
+	var fh = maxi(1, e.fh)
+	var rate = clampf(2.2 + float(maxi(fw, fh) - 1) * 0.4, 2.2, 3.6)
+	var n = _emit_count("cd%d" % e.id, rate, delta)
+	if n <= 0:
+		return
+	var bulk = _smoke_bulk(fw, fh) * 0.72
+	var span = _base_span(e)
+	for _i in n:
+		var x = span.x + span.z * _art_rng.randf_range(0.05, 0.95)
+		# In front of the footprint, on the ground the camera sees, not up in the yard.
+		var y = span.y + _art_rng.randf_range(8.0, 36.0)
+		_spawn_site_dust(Vector2(x, y), bulk, false, false)
+
+
+func _spawn_site_dust(at: Vector2, bulk: float, kick: bool, bigger: bool) -> void:
+	if _motes.size() > 2000:
+		return
+	var tone: Color = DUST_TONES[_art_rng.randi() % DUST_TONES.size()]
+	var span = 0.85 + 0.35 * clampf(bulk, 0.4, 1.6)
+	# The stamp is a soft cloud. These sizes are the visible puff, not a speck.
+	var px = _art_rng.randf_range(40.0, 64.0) if kick else _art_rng.randf_range(36.0, 58.0)
+	if bigger:
+		px *= 1.18
+	px *= span
+	var mote := {
+		"host": "dust",
+		"kind": "dust",
+		"x": at.x,
+		"y": at.y,
+		"age": 0.0,
+		"life": _art_rng.randf_range(1.05, 1.4) if kick else _art_rng.randf_range(1.35, 2.05),
+		"alpha_mul": _art_rng.randf_range(0.58, 0.74) if kick else _art_rng.randf_range(0.58, 0.74),
+		"seed": _art_rng.randf() * TAU,
+		"rot": _art_rng.randf_range(-0.55, 0.55),
+		"tex_i": _art_rng.randi_range(0, 4),
+		"w": px,
+		"h": px * 0.86,
+		"grow": _art_rng.randf_range(1.35, 1.75) if kick else _art_rng.randf_range(1.12, 1.4),
+		"vx": _art_rng.randf_range(-24.0, 28.0) if kick else _art_rng.randf_range(-12.0, 16.0),
+		"vy": _art_rng.randf_range(-34.0, -14.0) if kick else _art_rng.randf_range(-3.0, 10.0),
+		"tint": tone,
+	}
+	if bigger:
+		mote["life"] = float(mote["life"]) * 1.12
+		mote["vy"] = float(mote["vy"]) * 1.15
+	_motes.append(mote)
+
+
+## Smoke-stamp silhouette, lifted into a 0.72–1 shade so a khaki tint stays mid-tone.
+func _dust_stamp(index: int) -> Texture2D:
+	_ensure_dust_stamps()
+	if _dust_stamps.is_empty():
+		return null
+	return _dust_stamps[posmod(index, _dust_stamps.size())]
+
+
+func _ensure_dust_stamps() -> void:
+	if _dust_stamps_ready:
+		return
+	_dust_stamps_ready = true
+	var files: Array = _fire_library().get("smoke", {}).get("dark", [])
+	for path in files:
+		var src = sprites.fx_texture({"file": str(path)})
+		if src == null:
+			continue
+		var img = src.get_image()
+		if img == null:
+			continue
+		img = img.duplicate()
+		if img.get_format() != Image.FORMAT_RGBA8:
+			img.convert(Image.FORMAT_RGBA8)
+		var bytes = img.get_data()
+		var i = 0
+		while i + 3 < bytes.size():
+			var lum = 0.299 * float(bytes[i]) + 0.587 * float(bytes[i + 1]) + 0.114 * float(bytes[i + 2])
+			# Keep the puff near the tint. A dark stamp times khaki turns into soot on ochre dirt.
+			var shade = clampf(0.92 + lum / 255.0 * 0.08, 0.0, 1.0)
+			var s = int(round(shade * 255.0))
+			bytes[i] = s
+			bytes[i + 1] = s
+			bytes[i + 2] = s
+			i += 4
+		img.set_data(img.get_width(), img.get_height(), false, Image.FORMAT_RGBA8, bytes)
+		_dust_stamps.append(ImageTexture.create_from_image(img))
 
 
 func _unit_pose(e: SimEntity) -> Dictionary:
@@ -1997,6 +2200,7 @@ func _track_fx(delta: float) -> void:
 		_fx.clear()
 		_motes.clear()
 		_emit_acc.clear()
+		_build_stage.clear()
 		_clear_rubble_nodes()
 	var now = {}
 	for e in sim.entities:

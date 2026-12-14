@@ -81,6 +81,8 @@ For painted 2x sheets, use 64 in place of 32 (and double the overhang). Pivot is
 
 Palisade, stone wall, and gate sheets are unchanged: 3 construction frames and 2 looping damaged frames.
 
+Construction dust is render-only, so it is not in the simulation hash. Placing a site, each advance of the construct frame, and finishing the building each kick a dust burst along the footprint base. The mote count and size follow `fw` and `fh`, and the finishing burst is slightly larger. While a worker is on the site and construction is moving, a few warm khaki and bone motes drift low around that base and fade. Those tones stay mid-range, under about 200 luma, on the Ochre Steppe palette. A paused site emits none. Cancelling an unfinished building still plays the short dust puff.
+
 Fire and smoke are not full-frame strips. `data/art/fx/building_fire.json` is the shared library (gouache flame loops S/M/L, glow, smoke, embers) and the PNGs live in `art/sheets/fx/building_fire/`. Each building manifest carries `fx_anchors`: fire points `[x, y, S|M|L]` and smoke vents `[x, y]` in frame pixels, plus how many of each list are active in the light, medium, and heavy states. The same anchors are kept for editing in `data/art/buildings/anchors/<id>.json`. Flames sit on those points. Smoke and embers are stamps of the painted particle textures. A warm glow uses the additive child. Nothing in that pass is simulated.
 
 The team-color mask uses the same red-channel rule, usually on the banner. Painted human and orc sheets set the channel to `none`, so the mask is never sampled.
