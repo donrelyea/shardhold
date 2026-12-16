@@ -104,6 +104,7 @@ var gather_shots: bool = false
 var ochre_stills: bool = false
 var build_ui_shots: bool = false
 var art_ui_shots: bool = false
+var map_wide_shots: bool = false
 var painted_bases: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
@@ -144,6 +145,8 @@ func _ready() -> void:
 		_capture_build_ui()
 	elif art_ui_shots:
 		_capture_art_ui()
+	elif map_wide_shots:
+		_capture_map_wide()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif scale_stills != "":
@@ -3323,6 +3326,31 @@ func _seed_showcase() -> void:
 		if e.alive and e.owner == 0 and e.role == "worker":
 			selected = [e.id]
 			break
+
+
+func _capture_map_wide() -> void:
+	shots_mode = false
+	sandbox_mode = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	ai_profile = "very_easy"
+	_start_match(12345, true)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 2:
+		sim.step()
+	hide_chrome = false
+	var map_px = Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX)
+	var vp = get_viewport().get_visible_rect().size
+	var z = minf((vp.x - 24.0) / map_px.x, (vp.y - 36.0) / map_px.y)
+	camera.zoom = Vector2(z, z)
+	center_camera(map_px * 0.5)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("MAP ", sim.map_id, " ", sim.map_w, "x", sim.map_h, " zoom ", z)
+	_save_named("enlarged-skirmish")
+	get_tree().quit(0)
 
 
 func _capture_art_ui() -> void:

@@ -3,7 +3,8 @@ extends RefCounted
 
 ## Movement on the showcase map only. Not part of the determinism run.
 ## Groups walk the river bank past each bend, then two groups cross the
-## 3-tile bridge in opposite directions at the same time.
+## bridge in opposite directions at the same time.
+## Waypoints are the scaled road and the bridge on the 72x54 map.
 
 const MAP := "res://data/map_organic.json"
 const STUCK_TICKS := 80
@@ -38,12 +39,12 @@ func run() -> int:
 
 
 func _bank_march(sim: SimWorld) -> int:
-	var spots = _open_near(sim, Vector2i(8, 14), 8)
+	var spots = _open_near(sim, Vector2i(12, 21), 8)
 	if spots.size() < 8:
 		print("bank spawn only found %d tiles" % spots.size())
 		return 1
 	var units = _spawn(sim, spots, "human_shieldman")
-	var bends = [Vector2i(16, 14), Vector2i(22, 18), Vector2i(22, 25), Vector2i(40, 28)]
+	var bends = [Vector2i(24, 21), Vector2i(33, 27), Vector2i(33, 37), Vector2i(63, 36)]
 	print("bank group %d" % units.size())
 	for goal in bends:
 		var g: Vector2i = goal
@@ -61,8 +62,8 @@ func _bank_march(sim: SimWorld) -> int:
 
 
 func _bridge_cross(sim: SimWorld) -> int:
-	var north = _spawn(sim, _open_near(sim, Vector2i(30, 16), 6), "human_shieldman")
-	var south = _spawn(sim, _open_near(sim, Vector2i(30, 26), 6), "orc_ravager")
+	var north = _spawn(sim, _open_near(sim, Vector2i(45, 24), 6), "human_shieldman")
+	var south = _spawn(sim, _open_near(sim, Vector2i(45, 42), 6), "orc_ravager")
 	if north.size() < 6 or south.size() < 6:
 		print("bridge spawn %d/%d" % [north.size(), south.size()])
 		return 1
@@ -72,8 +73,8 @@ func _bridge_cross(sim: SimWorld) -> int:
 		ids_n.append(e.id)
 	for e in south:
 		ids_s.append(e.id)
-	sim.issue(0, SimCommand.Type.MOVE, ids_n, 0, 30, 27, "")
-	sim.issue(0, SimCommand.Type.MOVE, ids_s, 0, 30, 15, "")
+	sim.issue(0, SimCommand.Type.MOVE, ids_n, 0, 45, 40, "")
+	sim.issue(0, SimCommand.Type.MOVE, ids_s, 0, 45, 26, "")
 	var both: Array = []
 	both.append_array(north)
 	both.append_array(south)
@@ -87,10 +88,10 @@ func _bridge_cross(sim: SimWorld) -> int:
 		sim.step()
 		_note_water(sim, both, water)
 		_note_stuck(both, still, stuck)
-		if arrived_n < 0 and _all_near(north, Vector2i(30, 27), 4):
+		if arrived_n < 0 and _all_near(north, Vector2i(45, 40), 4):
 			arrived_n = sim.tick - started
 			print("  north group arrived tick %d" % arrived_n)
-		if arrived_s < 0 and _all_near(south, Vector2i(30, 15), 4):
+		if arrived_s < 0 and _all_near(south, Vector2i(45, 26), 4):
 			arrived_s = sim.tick - started
 			print("  south group arrived tick %d" % arrived_s)
 		if arrived_n >= 0 and arrived_s >= 0:
