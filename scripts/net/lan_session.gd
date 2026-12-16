@@ -38,6 +38,8 @@ var stall_count: int = 0
 var game_name: String = "Shardhold"
 var map_label: String = "River"
 var map_path: String = "res://data/map_skirmish.json"
+## Painted map JSON. Empty for the built-in res:// maps, so those packets stay the same.
+var map_body: String = ""
 var seed_value: int = 12345
 var max_players: int = 2
 var beacon_time: float = 0.0
@@ -57,12 +59,13 @@ var _lan_rows: Array = []
 var _lan_refresh_at: float = 0.0
 
 
-func host_lobby(display_name: String, label: String, path: String, seed_no: int, players: int) -> bool:
+func host_lobby(display_name: String, label: String, path: String, seed_no: int, players: int, body: String = "") -> bool:
 	close()
 	player_name = display_name
 	game_name = display_name
 	map_label = label
 	map_path = path
+	map_body = body
 	seed_value = seed_no
 	max_players = clampi(players, 2, 4)
 	is_host = true
@@ -201,6 +204,7 @@ func host_start() -> void:
 		"open_starts": max_players,
 		"slots": slots.duplicate(true),
 	}
+	_attach_body(packet)
 	_send(packet)
 	_begin_from_start(packet)
 	status = "Match started. Input delay %d." % input_delay
@@ -264,6 +268,7 @@ func on_local_command(cmd: SimCommand) -> void:
 func _begin_from_start(packet: Dictionary) -> void:
 	seed_value = int(packet.get("seed", seed_value))
 	map_path = str(packet.get("map", map_path))
+	_take_body(packet)
 	input_delay = int(packet.get("delay", 4))
 	old_delay = input_delay
 	slots = packet.get("slots", slots)
@@ -329,6 +334,7 @@ func _on_message(from_id: int, data: Dictionary) -> void:
 		max_players = int(data.get("max", max_players))
 		map_label = str(data.get("label", map_label))
 		map_path = str(data.get("map", map_path))
+		_take_body(data)
 		seed_value = int(data.get("seed", seed_value))
 		game_name = str(data.get("name", game_name))
 		for row in slots:
@@ -395,7 +401,7 @@ func _rebuild_slots() -> void:
 
 
 func _broadcast_lobby() -> void:
-	_send({
+	var packet = {
 		"k": "lobby",
 		"name": game_name,
 		"label": map_label,
@@ -403,7 +409,24 @@ func _broadcast_lobby() -> void:
 		"seed": seed_value,
 		"max": max_players,
 		"slots": slots,
-	})
+	}
+	_attach_body(packet)
+	_send(packet)
+
+
+func _attach_body(packet: Dictionary) -> void:
+	if map_body != "":
+		packet["body"] = map_body
+
+
+func _take_body(packet: Dictionary) -> void:
+	var body = str(packet.get("body", ""))
+	if body == "":
+		return
+	map_body = body
+	var path = MapCatalog.write_inbox(body)
+	if path != "":
+		map_path = path
 
 
 func _on_peer_gone(peer_id: int) -> void:

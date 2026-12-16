@@ -9,6 +9,10 @@ const _CORE := 0.34
 
 
 static func build(def: Dictionary) -> Dictionary:
+	# Editor maps set format to "painted" and store the exact grid.
+	# Shipped maps omit it and stay on the procedural painter below.
+	if str(def.get("format", "")) == "painted":
+		return _build_painted(def)
 	var w = int(def["width"])
 	var h = int(def["height"])
 	var terrain = PackedByteArray()
@@ -868,3 +872,40 @@ static func _seal_diagonal_roads(terrain: PackedByteArray, road: PackedByteArray
 						added += 1
 		if added == 0:
 			return
+
+
+## Exact grid from the map editor. Mine lists overwrite G and S in the rows.
+## Missing "format": "painted" never reaches this function.
+static func _build_painted(def: Dictionary) -> Dictionary:
+	var decoded: Dictionary = MapPaint.decode(def)
+	if not bool(decoded.get("ok", false)):
+		push_error("Painted map: " + str(decoded.get("error", "bad map")))
+		var w = clampi(int(def.get("width", 32)), MapPaint.MIN_EDGE, MapPaint.MAX_EDGE)
+		var h = clampi(int(def.get("height", 32)), MapPaint.MIN_EDGE, MapPaint.MAX_EDGE)
+		var terrain := PackedByteArray()
+		terrain.resize(w * h)
+		terrain.fill(SimConst.TILE_GRASS)
+		var road := PackedByteArray()
+		road.resize(w * h)
+		return {
+			"width": w,
+			"height": h,
+			"terrain": terrain,
+			"road": road,
+			"mines": [],
+			"stones": [],
+			"timber_per_tree": int(def.get("timber_per_tree", 50)),
+			"starts": [],
+			"id": str(def.get("id", "map")),
+		}
+	return {
+		"width": int(decoded["width"]),
+		"height": int(decoded["height"]),
+		"terrain": decoded["tiles"],
+		"road": decoded["roads"],
+		"mines": decoded["gold_mines"],
+		"stones": decoded["stone_mines"],
+		"timber_per_tree": int(decoded["timber_per_tree"]),
+		"starts": decoded["starts"],
+		"id": str(decoded["id"]),
+	}

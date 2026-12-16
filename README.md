@@ -29,6 +29,7 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 - Blacksmith buttons list each upgrade's cost and prerequisites. An unmet prerequisite is marked MISSING. The button fills a progress bar while the research runs. Melee Weapons also makes infantry and pike cost 10% less gold and train 20% faster.
 - Very Easy and Easy AI, plus a Sandbox mode that gathers and builds until you order an attack.
 - Replays (F8 / F9) and a headless determinism test that runs the same match twice and through a replay.
+- A map editor for custom skirmish and LAN maps: paint tiles, roads, bridges, mines, and starts, then check that every start can reach its resources.
 
 ## How to run
 
@@ -59,11 +60,11 @@ Very Easy gathers with one worker on gold and one on timber, pauses gathering on
 
 F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. In Sandbox, F6 orders the AI army to attack your base, F7 then a click aims that attack, and F5 tells it to retreat and hold. F10 and F11 place a soldier for you or for the AI. All of these go through the command queue, so a replay that contains them plays them back. They are not match rules.
 
-Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east.
+Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east. Custom maps from the editor show up in the same map list.
 
 ## LAN
 
-From the front menu, one Mac hosts and the others join. The host picks the map, the seed, and 2 or 4 players (4 only on Crossroads, which has four starts). Each player picks a faction and a color, readies, and the host starts.
+From the front menu, one Mac hosts and the others join. The host picks the map, the seed, and 2, 3, or 4 players. The map has to have a start for each of those players, so River stays a 2-player map and Crossroads can seat 4. A custom map seats however many starts it has. Each player picks a faction and a color, readies, and the host starts. For a painted custom map, the host sends the file with the lobby, and the other players do not need a copy in advance. Built-in maps are still named by their usual path, with no extra file attached.
 
 Games on the same Wi-Fi show up in the join list. The host sends a UDP beacon on port 24765, one copy to each interface's subnet broadcast (and to this computer, so a second instance on the same machine can see it). The match itself is ENet on UDP port 24766.
 
@@ -74,6 +75,18 @@ macOS may ask to allow Local Network access, and it may ask to allow incoming co
 The match is the same command queue as a skirmish, with a 4-tick delay that grows with the lobby ping (up to 12). The debug panel shows ping and delay. If a packet is late the game pauses on "Waiting for player". If someone leaves, it waits about 15 seconds and then ends. A hash mismatch stops on "Desync detected" and writes both digests under `user://desync/` (`local.txt` and `remote.txt`).
 
 Skirmish against the AI, Sandbox, and replays are unchanged.
+
+## Map editor
+
+The front menu opens the editor. It starts as grass. The tools on the left paint grass, water, trees, rock, and roads, with brush sizes 1, 3, and 5. Fill floods the connected tiles of one kind. Undo and redo step back through those strokes. Right-drag pans, and the wheel zooms. The minimap jumps the view.
+
+Gold and stone are 2x2 mines. The amount boxes set how much is in the ground. A bridge is a click on water: the editor cuts a grass deck along the channel, at most 4 tiles long, and leaves water on both sides. That is the shape the game already draws as a wooden bridge. There is no separate bridge tile.
+
+A start is a 4x4 hall. Players 1 and 2 are the skirmish. Players 3 and 4 stay closed there and open when a LAN host picks 3 or 4 players. "Open in skirmish" is the same flag the shipped Crossroads map uses for its extra corners. Map check walks from each hall and reports a start that cannot reach gold, timber, or a stone mine.
+
+Save writes `user://maps/<name>.json`. On a Mac build that folder is under Application Support for Shardhold. Skirmish and Host LAN list those files under River and Crossroads. Load can also open a painted copy of a built-in map. The copy is a new file. River and Crossroads themselves are not modified.
+
+The file format is the usual map JSON plus `"format": "painted"`. `tiles` and `roads` are one string per row. Tile characters are `.` grass, `~` water, `#` rock, `T` tree, `G` gold, `S` stone. Roads are `.` and `+`. The mine lists, not the letters G and S, decide where the gold and stone actually are. A headless check of save/load and of a match on a painted map is `godot --headless --path . -- --map-editor-test`.
 
 ## Options and sound
 
