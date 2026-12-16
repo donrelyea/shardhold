@@ -137,7 +137,7 @@ func _rebuild_terrain() -> void:
 	_pass_bridges(img)
 	_pass_decals(img)
 	_pass_decorations(img)
-	if terrain_tex == null:
+	if terrain_tex == null or terrain_tex.get_width() != w or terrain_tex.get_height() != h:
 		terrain_tex = ImageTexture.create_from_image(img)
 	else:
 		terrain_tex.update(img)
@@ -2406,6 +2406,7 @@ func _draw_paths() -> void:
 			_pen.draw_polyline(shifted, Color(1, 1, 1, 0.45), 1.5 * float(SimConst.VISUAL_SCALE))
 	_draw_move_preview()
 	_draw_flash_tiles()
+	_draw_tutorial_marker()
 
 
 func _draw_move_preview() -> void:
@@ -2430,6 +2431,44 @@ func _draw_move_preview() -> void:
 		var here = Vector2i(e.x / SimConst.FP, e.y / SimConst.FP)
 		if here != tile and sim._line_clear(here, tile, e.owner):
 			_pen.draw_line(_p(_unit_px(e)), _p(_tile_center(tile.x, tile.y)), Color(mark.r, mark.g, mark.b, 0.28), 1.0 * float(SimConst.VISUAL_SCALE))
+
+
+func _draw_tutorial_marker() -> void:
+	if session == null:
+		return
+	var lesson = session.get("tutorial")
+	if lesson == null:
+		return
+	var rect: Rect2i = lesson.marker
+	if rect.size.x <= 0 or rect.size.y <= 0:
+		return
+	var px := Rect2(float(rect.position.x) * SimConst.TILE_PX, float(rect.position.y) * SimConst.TILE_PX, float(rect.size.x) * SimConst.TILE_PX, float(rect.size.y) * SimConst.TILE_PX)
+	var fill := Color("f0d56a")
+	fill.a = 0.34
+	_pen.draw_rect(Rect2(_p(px.position), px.size), fill)
+	_pen.draw_rect(Rect2(_p(px.position), px.size), Color("f0d56a"), false, 3.0)
+	var cx = rect.position.x + rect.size.x / 2
+	var cy = rect.position.y + rect.size.y / 2
+	_draw_team_flag(_tile_center(cx, cy) + Vector2(0, -36), Color("f0d56a"), 28.0)
+
+
+func clear_match() -> void:
+	sim = null
+	seen_rev = -1
+	for id in _actors.keys():
+		var old: Node = _actors[id]
+		if is_instance_valid(old):
+			old.queue_free()
+	_actors.clear()
+	_actors_sim = null
+	if _ground != null:
+		_ground.queue_redraw()
+	if _fog_layer != null:
+		_fog_layer.queue_redraw()
+	if _overlay != null:
+		_overlay.queue_redraw()
+	if _ghost_layer != null:
+		_ghost_layer.queue_redraw()
 
 
 func _draw_flash_tiles() -> void:

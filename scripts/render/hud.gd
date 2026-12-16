@@ -11,6 +11,8 @@ signal upgrade_pressed(type_id: String)
 signal research_pressed(tech_id: String)
 signal ability_pressed(ability_id: String)
 signal sandbox_pressed(action: String)
+signal lesson_menu_pressed
+signal lesson_next_pressed
 
 var gold_label: Label
 var timber_label: Label
@@ -42,6 +44,12 @@ var research_bar: ProgressBar
 var tip_layer: CanvasLayer
 var tip_panel: PanelContainer
 var _panel_h: float = 168.0
+var lesson_panel: Panel
+var lesson_title: Label
+var lesson_objective: Label
+var lesson_hint: Label
+var lesson_menu: Button
+var lesson_next: Button
 
 
 func _notification(what: int) -> void:
@@ -178,6 +186,7 @@ func _build() -> void:
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.visible = false
 	add_child(banner)
+	_build_lesson()
 
 	minimap = Minimap.new()
 	minimap.custom_minimum_size = Vector2(148, 148)
@@ -257,9 +266,105 @@ func sync(session) -> void:
 	if session.status_text != "":
 		status_label.text = session.status_text
 	_sync_portrait(session, slot)
+	_sync_lesson(session)
 	minimap.sim = sim
 	minimap.session = session
 	minimap.queue_redraw()
+
+
+func _build_lesson() -> void:
+	lesson_panel = Panel.new()
+	lesson_panel.name = "Lesson"
+	lesson_panel.visible = false
+	lesson_panel.anchor_left = 0.5
+	lesson_panel.anchor_right = 0.5
+	lesson_panel.anchor_top = 0.0
+	lesson_panel.anchor_bottom = 0.0
+	lesson_panel.offset_left = -340
+	lesson_panel.offset_right = 340
+	lesson_panel.offset_top = 100
+	lesson_panel.offset_bottom = 248
+	lesson_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var frame = StyleBoxFlat.new()
+	frame.bg_color = Color("16130f")
+	frame.border_color = Color("8d7344")
+	frame.set_border_width_all(2)
+	frame.content_margin_left = 12
+	frame.content_margin_right = 12
+	frame.content_margin_top = 8
+	frame.content_margin_bottom = 8
+	lesson_panel.add_theme_stylebox_override("panel", frame)
+	add_child(lesson_panel)
+	var box = VBoxContainer.new()
+	_fill(box)
+	box.offset_left = 12
+	box.offset_top = 8
+	box.offset_right = -12
+	box.offset_bottom = -8
+	box.add_theme_constant_override("separation", 4)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lesson_panel.add_child(box)
+	lesson_title = Label.new()
+	lesson_title.add_theme_font_size_override("font_size", 18)
+	lesson_title.add_theme_color_override("font_color", Color("f3e6c8"))
+	lesson_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(lesson_title)
+	lesson_objective = Label.new()
+	lesson_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lesson_objective.add_theme_font_size_override("font_size", 15)
+	lesson_objective.add_theme_color_override("font_color", Color("f0d56a"))
+	lesson_objective.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(lesson_objective)
+	lesson_hint = Label.new()
+	lesson_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lesson_hint.add_theme_font_size_override("font_size", 13)
+	lesson_hint.add_theme_color_override("font_color", Color("e7d7b8"))
+	lesson_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(lesson_hint)
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(row)
+	lesson_menu = Button.new()
+	lesson_menu.text = "Tutorial menu"
+	lesson_menu.focus_mode = Control.FOCUS_NONE
+	lesson_menu.pressed.connect(func(): lesson_menu_pressed.emit())
+	row.add_child(lesson_menu)
+	lesson_next = Button.new()
+	lesson_next.text = "Next lesson"
+	lesson_next.focus_mode = Control.FOCUS_NONE
+	lesson_next.visible = false
+	lesson_next.pressed.connect(func(): lesson_next_pressed.emit())
+	row.add_child(lesson_next)
+
+
+func clear_lesson_chrome() -> void:
+	_info_text = ""
+	_info_until = 0.0
+	_tree_id = ""
+	if tip_panel != null:
+		tip_panel.visible = false
+
+
+func _sync_lesson(session) -> void:
+	if lesson_panel == null:
+		return
+	var lesson = session.get("tutorial")
+	if lesson == null or session.sim == null:
+		lesson_panel.visible = false
+		return
+	lesson_panel.visible = true
+	lesson_title.text = "%d  %s" % [int(lesson.index) + 1, str(lesson.title)]
+	lesson_objective.text = lesson.objective_text(session.sim)
+	lesson_hint.text = lesson.hint_text(session.sim)
+	var finished = bool(session.get("tutorial_saved"))
+	lesson_next.visible = finished
+	lesson_menu.visible = true
+	if finished and int(lesson.index) + 1 >= TutorialLesson.count():
+		lesson_next.text = "Skirmish"
+	else:
+		lesson_next.text = "Next lesson"
+	lesson_panel.offset_bottom = 292.0 if finished else 248.0
 
 
 func _enemies_defeated(sim, slot: int) -> bool:
@@ -324,6 +429,8 @@ func _selection_text(session) -> String:
 	var sim = session.sim
 	var ids: Array = session.selected
 	if ids.is_empty():
+		if session.get("tutorial") != null:
+			return "Nothing selected."
 		return "Nothing selected. Workers gather gold and timber, then haul it back to the hall."
 	if ids.size() == 1:
 		var e = sim.entity_by_id(int(ids[0]))
@@ -1137,7 +1244,7 @@ class Minimap extends Control:
 				elif tile == SimConst.TILE_STONE:
 					col = Color("9a9a9a")
 				img.set_pixel(x, y, col)
-		if _bg == null:
+		if _bg == null or _bg.get_width() != sim.map_w or _bg.get_height() != sim.map_h:
 			_bg = ImageTexture.create_from_image(img)
 		else:
 			_bg.update(img)

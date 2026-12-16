@@ -32,6 +32,10 @@ func _ready() -> void:
 		var code = FactionPickTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--tutorial-test"):
+		var code = TutorialTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--art-sheets-test"):
 		var code = ArtSheetsTest.new().run()
 		get_tree().quit(code)
@@ -66,6 +70,7 @@ func _ready() -> void:
 	session.ochre_stills = args.has("--ochre-stills")
 	session.build_ui_shots = args.has("--build-ui-shots")
 	session.art_ui_shots = args.has("--art-ui-shots")
+	session.tutorial_shots = args.has("--tutorial-shots")
 	session.painted_bases = args.has("--painted-bases")
 	var stills_at = args.find("--scale-stills")
 	if stills_at >= 0:

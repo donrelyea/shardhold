@@ -118,6 +118,16 @@ Art, audio, and the network session sit outside the tick. `SpriteLib` loads `dat
 
 `LanSession` is an ENet peer plus a UDP beacon. Local `issue` still enqueues the command, then the session broadcasts that record. A remote command is enqueued as-is, with the sender's tick and sequence. A peer steps only when every other peer has acknowledged far enough that no further command can still arrive for the next tick. The delay starts at 4 and rises with ping. Hashes ride along with those acknowledgements.
 
+## Tutorial
+
+The tutorial is a list of short matches, not a second simulation. `TutorialLesson` picks a small map in `data/map_tutorial_*.json`, then `prepare()` spawns the extra soldiers and sets `SimWorld.work_pace`. Those maps use the same fields as River skirmish and Crossroads. Nothing was added to the map schema. Soldiers, the pre-built barracks, and the orc warband are created after `setup()`, the way debug spawn already works.
+
+`work_pace` multiplies construction, training, hall upgrades, and gathering. It defaults to 1. Skirmish, LAN, and replays never change it, and it is not mixed into the state hash, so the locked match hashes stay on the same path. The tutorial sets it to 10 so a Keep does not take a full minute.
+
+Objectives are read off the simulation: units standing on a banner, resources deposited, finished buildings, a rally flag, a spread formation, or a dead warband. The live match does not script the player's orders. The battle lesson's `coach()` sends one attack-move for the orcs once the player's line is close, through `issue()`, and otherwise they hold. The headless drill uses the same `issue()` door as `ScenarioDriver`.
+
+Progress is `user://tutorial.json`, a list of cleared lesson ids. The first lesson is always open. Clearing one unlocks the next. The picture, the objective panel, and the menu are view state and are not hashed.
+
 ## Still outside the tick
 
 Audio. Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.

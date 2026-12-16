@@ -79,6 +79,9 @@ var _walk_owner: int = -999
 var _claim = PackedInt32Array()
 var ai_profile: String = "easy"
 var sandbox: bool = false
+## Extra ticks of construction, training, upgrades, and gathering.
+## Skirmish, replays, and LAN leave this at 1. It is not part of the state hash.
+var work_pace: int = 1
 var ai_hold: bool = false
 var faction_override: Dictionary = {}
 var open_starts: int = 0
@@ -1161,7 +1164,7 @@ func _update_buildings() -> void:
 			e.queue.pop_front()
 			e.train_progress = 0
 			continue
-		e.train_progress += 1
+		e.train_progress += work_pace
 		if e.train_progress >= train_ticks(e.owner, uname):
 			if _spawn_unit_near(e, uname):
 				e.queue.pop_front()
@@ -1332,7 +1335,7 @@ func _do_gather(e: SimEntity) -> void:
 			e.target_id = 0
 			return
 	if _adjacent_to_entity(e, node):
-		e.gather_timer += 1
+		e.gather_timer += work_pace
 		var res = lib.resource(node.resource_type)
 		var need = 30 if res == null else res.gather_ticks
 		if e.gather_timer >= need:
@@ -1393,7 +1396,7 @@ func _do_build(e: SimEntity) -> void:
 		_after_build(e)
 		return
 	if _adjacent_to_entity(e, b):
-		b.progress += 1
+		b.progress += work_pace
 		if b.progress >= b.build_time:
 			b.progress = b.build_time
 			b.complete = true
@@ -3691,7 +3694,7 @@ func _domain_allows(filter: String, domain: String) -> bool:
 func _advance_upgrade(b: SimEntity) -> void:
 	if b.upgrade_to == "":
 		return
-	b.upgrade_progress += 1
+	b.upgrade_progress += work_pace
 	if b.upgrade_progress < b.upgrade_time:
 		return
 	var data = lib.building(b.upgrade_to)

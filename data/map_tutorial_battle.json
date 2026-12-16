@@ -1,0 +1,35 @@
+{
+  "id": "tutorial_battle",
+  "width": 48,
+  "height": 28,
+  "border_water": 1,
+  "timber_per_tree": 80,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 4,
+      "hall_y": 12,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 200,
+      "timber": 100,
+      "stone": 0,
+      "workers": 0,
+      "enabled": true
+    },
+    {
+      "player": 1,
+      "faction": "orc",
+      "hall_x": 38,
+      "hall_y": 12,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 200,
+      "timber": 100,
+      "stone": 0,
+      "workers": 0,
+      "enabled": true
+    }
+  ]
+}
