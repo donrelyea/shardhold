@@ -2457,7 +2457,8 @@ func _draw_ghost() -> void:
 		var slot = 0
 		if session.get("local_slot") != null:
 			slot = int(session.local_slot)
-		var ok: bool = sim.can_place(slot, session.build_type, tile.x, tile.y) and sim.can_afford_building(slot, session.build_type)
+		var gate = sim.build_gate(slot, session.build_type)
+		var ok: bool = gate == "" and sim.can_place(slot, session.build_type, tile.x, tile.y)
 		var col = Color(0.25, 0.8, 0.3, 0.35)
 		if not ok:
 			col = Color(0.85, 0.2, 0.15, 0.4)

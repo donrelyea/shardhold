@@ -18,14 +18,22 @@ var stone_label: Label
 var supply_label: Label
 var upkeep_label: Label
 var debug_label: Label
+var debug_panel: Panel
 var select_label: Label
+var info_label: Label
 var hint_label: Label
+var _info_text: String = ""
+var _info_until: float = 0.0
+var _tree_id: String = ""
 var banner: Label
 var status_label: Label
 var button_row: GridContainer
 var button_scroll: ScrollContainer
 var bottom_panel: Panel
+var command_box: VBoxContainer
 var minimap: Control
+var ai_column: VBoxContainer
+var ai_buttons: Dictionary = {}
 var button_key: String = ""
 var _buttons: Array = []
 var portrait: TextureRect
@@ -33,6 +41,7 @@ var research_tip: Label
 var research_bar: ProgressBar
 var tip_layer: CanvasLayer
 var tip_panel: PanelContainer
+var _panel_h: float = 168.0
 
 
 func _notification(what: int) -> void:
@@ -89,15 +98,16 @@ func _build() -> void:
 	bottom.clip_contents = true
 	add_child(bottom)
 	var box = VBoxContainer.new()
+	command_box = box
 	_fill(box)
 	box.offset_left = 12
-	box.offset_top = 8
-	box.offset_right = -180
-	box.offset_bottom = -6
-	box.add_theme_constant_override("separation", 4)
+	box.offset_top = 6
+	box.offset_right = -16
+	box.offset_bottom = -4
+	box.add_theme_constant_override("separation", 2)
 	bottom.add_child(box)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(48, 48)
+	portrait.custom_minimum_size = Vector2(36, 36)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -105,54 +115,54 @@ func _build() -> void:
 	select_label = Label.new()
 	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(select_label)
+	info_label = Label.new()
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info_label.clip_text = false
+	info_label.add_theme_font_size_override("font_size", 14)
+	info_label.add_theme_color_override("font_color", Color("f0d56a"))
+	box.add_child(info_label)
 	status_label = Label.new()
+	status_label.visible = false
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(status_label)
 	button_scroll = ScrollContainer.new()
-	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	button_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	button_scroll.custom_minimum_size = Vector2(0, 56)
-	button_scroll.clip_contents = true
+	button_scroll.clip_contents = false
 	box.add_child(button_scroll)
 	button_row = GridContainer.new()
 	button_row.columns = 6
 	button_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button_row.add_theme_constant_override("h_separation", 6)
-	button_row.add_theme_constant_override("v_separation", 4)
+	button_row.add_theme_constant_override("v_separation", 2)
 	button_scroll.add_child(button_row)
-	hint_label = Label.new()
-	hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint_label.add_theme_font_size_override("font_size", 12)
-	hint_label.add_theme_color_override("font_color", Color("cbbfa6"))
-	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_label.text = "LMB select  ·  drag box  ·  RMB move (gold front, blue back, comma/period rotate)  ·  A attack-move  ·  S stop  ·  B barracks  ·  T/R train  ·  Ctrl/Cmd+1-9 groups  ·  wheel zoom  ·  P pause  ·  F8 replay"
-	box.add_child(hint_label)
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
 	_fit_command_panel()
 
 	var dbg = Panel.new()
+	debug_panel = dbg
 	dbg.anchor_left = 0.0
 	dbg.anchor_top = 0.0
 	dbg.anchor_right = 0.0
 	dbg.anchor_bottom = 0.0
-	dbg.offset_left = 10
-	dbg.offset_top = 54
-	dbg.offset_right = 280
-	dbg.offset_bottom = 196
+	dbg.offset_left = 8
+	dbg.offset_top = 50
 	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(dbg)
 	debug_label = Label.new()
-	_fill(debug_label)
-	debug_label.offset_left = 8
-	debug_label.offset_top = 6
-	debug_label.offset_right = -8
-	debug_label.offset_bottom = -6
+	debug_label.position = Vector2(5, 4)
 	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	debug_label.add_theme_font_size_override("font_size", 13)
+	debug_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	debug_label.clip_text = false
+	debug_label.add_theme_font_size_override("font_size", 11)
+	debug_label.add_theme_constant_override("line_spacing", 1)
 	dbg.add_child(debug_label)
+	_size_debug_panel()
 
 	banner = Label.new()
 	banner.anchor_left = 0.5
@@ -181,6 +191,7 @@ func _build() -> void:
 	minimap.offset_bottom = -128.0
 	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(minimap)
+	_build_ai_column()
 	_build_tip_layer()
 
 
@@ -215,6 +226,8 @@ func sync(session) -> void:
 		sim.lib.upkeep_label(p.supply),
 		ping,
 	]
+	_fit_debug_height()
+	_sync_ai_column(session)
 	select_label.text = _selection_text(session)
 	status_label.text = _status_text(session)
 	_sync_buttons(session)
@@ -404,11 +417,11 @@ func _sync_buttons(session) -> void:
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
 			btn.clip_text = true
-			btn.add_theme_font_size_override("font_size", 12)
-			btn.custom_minimum_size = Vector2(108, 46)
+			btn.add_theme_font_size_override("font_size", 13)
+			btn.custom_minimum_size = Vector2(108, 30)
+			btn.gui_input.connect(_on_button_gui.bind(btn))
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			btn.set_meta("tip", str(spec.get("tip", "")))
 			if int(spec.get("progress", -1)) >= 0:
 				var bar = ProgressBar.new()
 				bar.max_value = 100
@@ -429,6 +442,9 @@ func _sync_buttons(session) -> void:
 				btn.add_child(bar)
 			var kind = str(spec["kind"])
 			var id = str(spec["id"])
+			btn.set_meta("id", id)
+			btn.set_meta("line", str(spec.get("line", "")))
+			btn.set_meta("tip", str(spec.get("tip", "")))
 			if kind == "stop":
 				btn.pressed.connect(func(): stop_pressed.emit())
 			elif kind == "attack":
@@ -446,6 +462,7 @@ func _sync_buttons(session) -> void:
 			elif kind == "sandbox":
 				btn.pressed.connect(func(): sandbox_pressed.emit(id))
 			button_row.add_child(btn)
+			_tighten_button(btn)
 			_buttons.append({"button": btn, "spec": spec})
 		_fit_command_panel()
 	for i in _buttons.size():
@@ -454,7 +471,12 @@ func _sync_buttons(session) -> void:
 			continue
 		var spec = specs[i]
 		_buttons[i]["spec"] = spec
-		btn.disabled = not bool(spec["enabled"])
+		# Disabled buttons do not receive hover, so locked items stay clickable
+		# and the tooltip can explain the requirement. The action checks the flag.
+		btn.disabled = false
+		btn.set_meta("allowed", bool(spec["enabled"]))
+		btn.modulate = Color.WHITE if bool(spec["enabled"]) else Color(0.62, 0.6, 0.55)
+		btn.set_meta("line", str(spec.get("line", "")))
 		btn.set_meta("tip", str(spec.get("tip", "")))
 		var pct = int(spec.get("progress", -1))
 		for child in btn.get_children():
@@ -466,20 +488,14 @@ func _signature_of(specs: Array) -> String:
 	var parts: PackedStringArray = PackedStringArray()
 	for spec in specs:
 		var bar = "1" if int(spec.get("progress", -1)) >= 0 else "0"
-		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]) + ":" + bar)
+		var flag = "1" if bool(spec.get("enabled", true)) else "0"
+		parts.append(str(spec["kind"]) + ":" + str(spec["id"]) + ":" + str(spec["text"]) + ":" + bar + ":" + flag)
 	return "|".join(parts)
 
 
 func _button_specs(session) -> Array:
 	var sim = session.sim
 	var specs: Array = []
-	if sim.sandbox:
-		specs.append({"kind": "sandbox", "id": "attack", "text": "AI: Attack now", "enabled": true})
-		specs.append({"kind": "sandbox", "id": "attack_point", "text": "AI: Attack point", "enabled": true})
-		var hold_label = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
-		specs.append({"kind": "sandbox", "id": "hold", "text": hold_label, "enabled": true})
-		specs.append({"kind": "sandbox", "id": "spawn_ally", "text": "Spawn your soldier", "enabled": true})
-		specs.append({"kind": "sandbox", "id": "spawn_enemy", "text": "Spawn AI soldier", "enabled": true})
 	var units = _selected_units(session)
 	var workers = _selected_workers(session)
 	if not units.is_empty():
@@ -493,7 +509,8 @@ func _button_specs(session) -> Array:
 			seen_ability[u.ability] = true
 			specs.append({"kind": "ability", "id": u.ability, "text": str(labels[u.ability]), "enabled": true})
 	if not workers.is_empty():
-		var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
+		var slot = int(session.local_slot)
+		var faction = sim.lib.faction(sim.players[slot].faction)
 		if faction != null:
 			var roles = faction.buildings_by_role.keys()
 			roles.sort()
@@ -502,22 +519,21 @@ func _button_specs(session) -> Array:
 				var b = sim.lib.building(bid)
 				if b == null or not b.buildable:
 					continue
-				if b.role == "town_hall" and sim._hall_count(0) > 0:
+				if b.role == "town_hall" and sim._hall_count(slot) > 0:
 					continue
-				var need = sim.requirement_text(0, b)
-				var afford = need == "" and sim.can_afford_building(0, b.id)
-				var label = "%s %dg" % [b.display_name, b.gold]
-				var tip = need
-				if need != "":
-					label = "%s (locked)" % b.display_name
-				elif not sim.can_afford_building(0, b.id):
-					tip = "Not enough resources."
+				var gate = sim.build_gate(slot, b.id)
+				var letter = _build_hotkey(b.role)
+				var label = b.display_name
+				if letter != "":
+					label = letter + " " + label
 				specs.append({
 					"kind": "build",
 					"id": b.id,
 					"text": label,
-					"enabled": afford,
-					"tip": tip,
+					"enabled": gate == "",
+					"line": sim.requirement_line(slot, b),
+					"tip": sim.requirement_card(slot, b),
+					"hotkey": letter,
 				})
 	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
@@ -532,16 +548,17 @@ func _button_specs(session) -> Array:
 				if u == null:
 					continue
 				var reason = sim.train_block_reason(only.id, u.id)
-				var cost = "%dg" % sim.gold_price(only.owner, u.id)
-				var timber = sim.timber_price(only.owner, u.timber)
-				if timber > 0:
-					cost += " %dt" % timber
+				var hot = "T" if b.trains.find(unit_id) == 0 else ("R" if b.trains.find(unit_id) == 1 else "")
+				var label = "Train " + u.display_name
+				if hot != "":
+					label = hot + " " + label
 				specs.append({
 					"kind": "train",
 					"id": u.id,
-					"text": "Train %s  %s" % [u.display_name, cost],
+					"text": label,
 					"enabled": reason == "",
-					"tip": reason,
+					"line": sim.train_line(only.id, u.id),
+					"tip": sim.train_card(only.id, u.id),
 				})
 			var faction = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 			if faction != null:
@@ -549,22 +566,15 @@ func _button_specs(session) -> Array:
 					var nid = str(faction.buildings_by_role[role])
 					var nxt = sim.lib.building(nid)
 					if nxt != null and nxt.upgrade_of == b.role:
-						var need = sim.requirement_text(only.owner, nxt)
-						var tip = "Cost %dg" % nxt.gold
-						if nxt.timber > 0:
-							tip += "  %dt" % sim.timber_price(only.owner, nxt.timber)
-						if nxt.stone > 0:
-							tip += "  %ds" % nxt.stone
-						if need != "":
-							tip += "\nMISSING: " + need
-						else:
-							tip += "\nRequirements met"
+						var gate = sim.build_gate(only.owner, nxt.id)
+						var label = "Upgrade " + nxt.display_name
 						specs.append({
 							"kind": "upgrade",
 							"id": nxt.id,
-							"text": "Upgrade %s" % nxt.display_name,
-							"enabled": sim.can_afford_building(only.owner, nxt.id) and sim._requirements_met(only.owner, nxt),
-							"tip": tip,
+							"text": label,
+							"enabled": gate == "",
+							"line": sim.requirement_line(only.owner, nxt),
+							"tip": sim.requirement_card(only.owner, nxt),
 						})
 			for tid in sim.lib.techs.keys():
 				var tech = sim.lib.techs[tid]
@@ -594,6 +604,7 @@ func _button_specs(session) -> Array:
 					"id": str(uid),
 					"text": label,
 					"enabled": not busy and _upgrade_ready(sim, only, str(uid)),
+					"line": tip.replace("\n", "  "),
 					"tip": tip,
 					"progress": pct if busy else -1,
 				})
@@ -624,8 +635,8 @@ func _build_tip_layer() -> void:
 	research_tip = Label.new()
 	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	research_tip.custom_minimum_size = Vector2(260, 0)
-	research_tip.add_theme_font_size_override("font_size", 13)
+	research_tip.custom_minimum_size = Vector2(420, 0)
+	research_tip.add_theme_font_size_override("font_size", 15)
 	research_tip.add_theme_color_override("font_color", Color("fff6df"))
 	tip_box.add_child(research_tip)
 	research_bar = ProgressBar.new()
@@ -642,50 +653,72 @@ func _build_tip_layer() -> void:
 	tip_box.add_child(research_bar)
 
 
+func _on_button_gui(ev: InputEvent, btn: Button) -> void:
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+		_tree_id = str(btn.get_meta("id")) if btn.has_meta("id") else ""
+		btn.accept_event()
+
+
 func _show_research_tip(session) -> void:
+	if info_label == null:
+		return
+	var now = Time.get_ticks_msec() / 1000.0
+	var forced = str(session.get("forced_tip"))
+	var line = ""
+	var hovered_id = ""
+	if forced != "":
+		for entry in _buttons:
+			if str(entry["spec"].get("id", "")) == forced:
+				line = str(entry["spec"].get("line", ""))
+				break
+		if bool(session.get("force_tree")):
+			_tree_id = forced
+	else:
+		var hovered = get_viewport().gui_get_hovered_control()
+		if hovered is Button and hovered.has_meta("line"):
+			hovered_id = str(hovered.get_meta("id")) if hovered.has_meta("id") else ""
+			line = str(hovered.get_meta("line"))
+			if _tree_id != "" and hovered_id != _tree_id:
+				_tree_id = ""
+	if line != "":
+		if not line.ends_with("build tree"):
+			line += "    Right-click for build tree"
+		_info_text = line
+		_info_until = now + 5.0
+	elif str(session.status_text) != "" and now < float(session.status_until):
+		_info_text = str(session.status_text)
+		_info_until = float(session.status_until)
+	if now > _info_until and forced == "" and hovered_id == "":
+		_info_text = ""
+	info_label.text = _info_text
+	_place_tree_popup(session)
+
+
+func _place_tree_popup(session) -> void:
 	if tip_panel == null or research_tip == null:
 		return
-	var text = ""
 	var anchor: Control = null
-	var forced = str(session.get("forced_tip"))
-	if forced != "":
-		var only = _single_owned_building(session)
-		if only != null and session.sim.lib.upgrades.has(forced):
-			text = _upgrade_tip(session.sim, only, forced)
-			for entry in _buttons:
-				if str(entry["spec"].get("id", "")) == forced and is_instance_valid(entry["button"]):
-					anchor = entry["button"]
-					break
-	if text == "":
-		var hovered = get_viewport().gui_get_hovered_control()
-		if hovered is Button and hovered.has_meta("tip"):
-			text = str(hovered.get_meta("tip"))
-			anchor = hovered
-	var bar_value = -1
-	var selected_building = _single_owned_building(session)
-	if selected_building != null and selected_building.research_id != "" and selected_building.research_time > 0:
-		bar_value = int(selected_building.research_progress * 100 / selected_building.research_time)
-	if text == "":
+	var text = ""
+	if _tree_id != "":
+		for entry in _buttons:
+			if str(entry["spec"].get("id", "")) == _tree_id and is_instance_valid(entry["button"]):
+				text = str(entry["spec"].get("tip", ""))
+				anchor = entry["button"]
+				break
+	if text == "" or anchor == null:
 		tip_panel.visible = false
 		return
 	research_tip.text = text
 	if research_bar != null:
-		research_bar.visible = bar_value >= 0
-		if bar_value >= 0:
-			research_bar.value = bar_value
+		research_bar.visible = false
 	tip_panel.visible = true
 	tip_panel.reset_size()
 	var sz = tip_panel.get_combined_minimum_size()
 	var vp = get_viewport_rect().size
-	var x = 12.0
-	var y = vp.y - command_band_height() - sz.y - 10.0
-	if anchor != null:
-		var rect = anchor.get_global_rect()
-		x = rect.position.x
-		y = rect.position.y - sz.y - 6.0
-	var max_x = maxf(4.0, vp.x - sz.x - 4.0)
-	var max_y = maxf(4.0, vp.y - sz.y - 4.0)
-	tip_panel.position = Vector2(clampf(x, 4.0, max_x), clampf(y, 4.0, max_y))
+	var rect = anchor.get_global_rect()
+	var x = rect.position.x
+	var y = rect.position.y - sz.y - 6.0
+	tip_panel.position = Vector2(clampf(x, 4.0, maxf(4.0, vp.x - sz.x - 4.0)), clampf(y, 4.0, maxf(4.0, vp.y - sz.y - 4.0)))
 
 
 func _upgrade_ready(sim, building, uid: String) -> bool:
@@ -801,45 +834,173 @@ func _fit_command_panel() -> void:
 	var vp = get_viewport_rect().size
 	if vp.x < 64 or vp.y < 64:
 		return
-	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
-	panel_h = minf(panel_h, vp.y - 56.0)
-	_pin_bottom(bottom_panel, panel_h)
-	var usable = vp.x - 220.0
+	var btn_h = 30.0
+	var gap = 2.0
+	# Portrait, the selection line, a two-line info row, and a little padding.
+	var chrome = 118.0
+	var reserve = 196.0 if ai_column != null and ai_column.visible else 24.0
+	if command_box != null:
+		command_box.offset_right = -reserve
+	var n = maxi(1, _buttons.size())
+	var usable = vp.x - reserve - 28.0
 	if usable < 160.0:
 		usable = maxf(80.0, vp.x - 24.0)
-	var btn_w = 128.0
-	var btn_h = 46.0
-	if usable < 1100.0:
-		btn_w = 112.0
-	if usable < 860.0:
+	var min_w = 148.0
+	var max_cols = int(usable / (min_w + 6.0))
+	if max_cols < 2:
+		max_cols = 2
+	var panel_h = minf(260.0, maxf(140.0, vp.y * 0.32))
+	var rows_fit = int((panel_h - chrome) / (btn_h + gap))
+	if rows_fit < 1:
+		rows_fit = 1
+	var cols = int((n + rows_fit - 1) / float(rows_fit))
+	if cols < 2 and n > 1:
+		cols = 2
+	if cols > max_cols:
+		cols = max_cols
+	var rows = int((n + cols - 1) / float(cols))
+	panel_h = chrome + float(rows) * (btn_h + gap) + 8.0
+	panel_h = minf(panel_h, vp.y * 0.46)
+	_panel_h = panel_h
+	_pin_bottom(bottom_panel, panel_h)
+	var btn_w = usable / float(cols) - 6.0
+	if btn_w < 96.0:
 		btn_w = 96.0
-	if usable < 640.0:
-		btn_w = 84.0
-	var cols = int(usable / (btn_w + 6.0))
-	if cols < 1:
-		cols = 1
-	var rows_needed = 1
-	if _buttons.size() > 0:
-		rows_needed = (int(_buttons.size()) + cols - 1) / cols
-	var scroll_h = button_scroll.size.y
-	if scroll_h < 40.0:
-		scroll_h = panel_h - 78.0
-	var fit_rows = int(scroll_h / (btn_h + 4.0))
-	if fit_rows < 1:
-		fit_rows = 1
 	button_row.columns = cols
 	for entry in _buttons:
 		var btn: Button = entry["button"]
 		if is_instance_valid(btn):
 			btn.custom_minimum_size = Vector2(btn_w, btn_h)
+	_place_corner()
+
+
+func _build_ai_column() -> void:
+	ai_column = VBoxContainer.new()
+	ai_column.anchor_left = 1.0
+	ai_column.anchor_right = 1.0
+	ai_column.anchor_top = 1.0
+	ai_column.anchor_bottom = 1.0
+	ai_column.offset_left = -168.0
+	ai_column.offset_right = -12.0
+	ai_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ai_column.add_theme_constant_override("separation", 4)
+	ai_column.visible = false
+	add_child(ai_column)
+	var actions = [
+		["attack", "AI: Attack now"],
+		["attack_point", "AI: Attack point"],
+		["hold", "AI: Retreat/Hold"],
+		["spawn_ally", "Spawn your soldier"],
+		["spawn_enemy", "Spawn AI soldier"],
+	]
+	for pair in actions:
+		var btn = Button.new()
+		btn.text = pair[1]
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.clip_text = true
+		btn.custom_minimum_size = Vector2(156, 30)
+		btn.add_theme_font_size_override("font_size", 13)
+		var action = str(pair[0])
+		btn.pressed.connect(func(): sandbox_pressed.emit(action))
+		ai_column.add_child(btn)
+		_tighten_button(btn)
+		ai_buttons[action] = btn
+
+
+func _sync_ai_column(session) -> void:
+	if ai_column == null:
+		return
+	var sim = session.sim
+	var show = sim != null and sim.sandbox
+	var was = ai_column.visible
+	ai_column.visible = show
+	if show:
+		var hold: Button = ai_buttons.get("hold")
+		if hold != null:
+			hold.text = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
+	if was != show:
+		_fit_command_panel()
+	else:
+		_place_corner()
+
+
+func _place_corner() -> void:
+	if minimap == null:
+		return
+	var map_h = 148.0
+	var gap = 6.0
+	if ai_column != null and ai_column.visible:
+		var stack_h = ai_column.get_combined_minimum_size().y
+		if stack_h < 40.0:
+			stack_h = 166.0
+		ai_column.offset_bottom = -8.0
+		ai_column.offset_top = -8.0 - stack_h
+		var map_bottom = -8.0 - stack_h - gap
+		minimap.offset_bottom = map_bottom
+		minimap.offset_top = map_bottom - map_h
+	else:
+		var map_bottom = -_panel_h - gap
+		minimap.offset_bottom = map_bottom
+		minimap.offset_top = map_bottom - map_h
+
+
+func _tighten_button(btn: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var box = btn.get_theme_stylebox(state, "Button")
+		if box == null:
+			continue
+		var copy = box.duplicate()
+		copy.content_margin_top = 2
+		copy.content_margin_bottom = 2
+		copy.content_margin_left = 8
+		copy.content_margin_right = 8
+		btn.add_theme_stylebox_override(state, copy)
 
 
 func command_band_height() -> float:
-	var vp = get_viewport_rect().size
-	if vp.y < 64.0:
-		return 168.0
-	var panel_h = minf(240.0, maxf(120.0, vp.y * 0.32))
-	return minf(panel_h, vp.y - 56.0)
+	if _panel_h > 40.0:
+		return _panel_h
+	return 168.0
+
+
+func _size_debug_panel() -> void:
+	if debug_label == null or debug_panel == null:
+		return
+	# Width stays on the longest line the box can show, so a later upkeep band still fits.
+	debug_label.text = "Tithe (keep 40% gold)"
+	var wide = debug_label.get_minimum_size().x
+	debug_panel.offset_right = debug_panel.offset_left + wide + 10.0
+	_fit_debug_height()
+
+
+func _fit_debug_height() -> void:
+	if debug_label == null or debug_panel == null:
+		return
+	var tall = debug_label.get_minimum_size().y
+	debug_panel.offset_bottom = debug_panel.offset_top + tall + 8.0
+
+
+func _build_hotkey(role: String) -> String:
+	var keys = {
+		"barracks": "B",
+		"farm": "F",
+		"lumber_mill": "L",
+		"watchtower": "V",
+		"mage_tower": "M",
+		"blacksmith": "K",
+		"archery": "Y",
+		"stable": "H",
+		"temple": "C",
+		"siege": "G",
+		"storehouse": "U",
+		"market": "O",
+		"elite_hall": "N",
+		"palisade": "X",
+		"stone_wall": "Z",
+		"gate": "J",
+	}
+	return str(keys.get(role, ""))
 
 
 func _fill(c: Control) -> void:

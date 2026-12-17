@@ -23,6 +23,7 @@ func run() -> int:
 	_check_formations()
 	_check_siege_workshops()
 	_check_lockstep()
+	_check_lost_prereq()
 	if not failures.is_empty():
 		_report(0)
 		return 1
@@ -962,6 +963,50 @@ func _fresh() -> SimWorld:
 	sim.ai_enabled = false
 	sim.setup(MAPS[0])
 	return sim
+
+
+func _check_lost_prereq() -> void:
+	var sim = _fresh()
+	sim.players[0].gold = 5000
+	sim.players[0].timber = 5000
+	sim.players[0].stone = 5000
+	var keep = sim.debug_spawn_building(0, "human_keep", 30, 30)
+	var smith = sim.debug_spawn_building(0, "human_blacksmith", 24, 30)
+	_check(keep != null and smith != null, "prereq buildings spawned")
+	var ready = sim.requirement_card(0, sim.lib.building("human_mage_tower"))
+	_check(ready.find("[x] Keep") >= 0, "mage tower card checks off Keep")
+	keep.alive = false
+	keep.hp = 0
+	var lost = sim.requirement_card(0, sim.lib.building("human_mage_tower"))
+	_check(lost.find("[ ] Keep") >= 0, "destroyed Keep is unchecked")
+	_check(lost.find("Upgrade to Keep") >= 0, "card says how to get the Keep")
+	_check(lost.find("Town Hall") >= 0, "Keep chain includes the Town Hall")
+	var worker = null
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			worker = e
+			break
+	_check(worker != null, "worker present")
+	var spot = Vector2i(-1, -1)
+	for y in range(4, 34):
+		for x in range(4, 44):
+			if sim.can_place(0, "human_mage_tower", x, y):
+				spot = Vector2i(x, y)
+				break
+		if spot.x >= 0:
+			break
+	_check(spot.x >= 0, "open tile for the mage tower")
+	var before = worker.order
+	sim.issue(0, SimCommand.Type.BUILD, [worker.id], 0, spot.x, spot.y, "human_mage_tower", 1)
+	sim.step()
+	_check(worker.order == before, "worker was not sent to build")
+	_check(sim.reject_note.find("Keep") >= 0, "build rejected with the keep reason")
+	var built = false
+	for e2 in sim.entities:
+		if e2.alive and e2.type_id == "human_mage_tower":
+			built = true
+	_check(not built, "mage tower was not created")
+	print("LOST PREREQ rejected")
 
 
 func _check_guard_gate() -> void:

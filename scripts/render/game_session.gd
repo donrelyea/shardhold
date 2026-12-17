@@ -92,6 +92,7 @@ var preview_lock: bool = false
 var preview_turn: int = 0
 var preview_sel: String = ""
 var forced_tip: String = ""
+var force_tree: bool = false
 var phase4d_shots: bool = false
 var art_shots: bool = false
 var review_shots: bool = false
@@ -101,9 +102,16 @@ var lan_ui_shots: bool = false
 var ranged_shots: bool = false
 var gather_shots: bool = false
 var ochre_stills: bool = false
+var build_ui_shots: bool = false
+var art_ui_shots: bool = false
 var painted_bases: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
+var editor_shots: bool = false
+var menu_slots: int = 0
+var map_editor: MapEditor
+var menu_warn: Label
+var host_warn: Label
 var _join_sig: String = "\t"
 var _fullscreen_at: int = -1000
 
@@ -137,8 +145,14 @@ func _ready() -> void:
 		_capture_gather_shots()
 	elif ochre_stills:
 		_capture_ochre()
+	elif build_ui_shots:
+		_capture_build_ui()
+	elif art_ui_shots:
+		_capture_art_ui()
 	elif painted_bases:
 		_capture_painted_bases()
+	elif editor_shots:
+		_capture_editor_shots()
 	elif scale_stills != "":
 		_capture_scale_stills()
 	elif shots_mode:
@@ -222,6 +236,9 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 	sim.ai_enabled = with_ai
 	sim.ai_profile = ai_profile
 	sim.sandbox = sandbox_mode
+	if menu_slots > 0:
+		sim.open_starts = menu_slots
+	menu_slots = 0
 	if p1_faction != "":
 		sim.faction_override[0] = p1_faction
 	if p2_faction != "":
@@ -292,6 +309,8 @@ func _process(delta: float) -> void:
 	if not shot_busy:
 		_drain_input()
 		_advance(delta)
+		_read_reject()
+		_guard_build_arm()
 	if hud != null:
 		hud.sync(self)
 	var box = get_node_or_null("CanvasLayer/DragBox")
@@ -556,10 +575,7 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 			preview_turn += -1 if key == KEY_COMMA else 1
 			_refresh_move_preview()
 		return
-	if key == KEY_B:
-		var faction = sim.lib.faction(sim.players[local_slot].faction)
-		if faction != null:
-			_arm_build(faction.barracks)
+	if _build_hotkey(key):
 		return
 	if key == KEY_T:
 		_hotkey_train(0)
@@ -807,13 +823,16 @@ func _order_build(pos: Vector2) -> void:
 	var workers = _selected_role("worker")
 	if workers.is_empty():
 		_say("Select a worker to build.")
+		arming = ""
+		return
+	var gate = sim.build_gate(local_slot, build_type)
+	if gate != "":
+		_say(gate)
+		arming = ""
 		return
 	var tile = _tile_at(pos)
 	if not sim.can_place(local_slot, build_type, tile.x, tile.y):
-		_say("Can't build there.")
-		return
-	if not sim.can_afford_building(local_slot, build_type):
-		_say("Not enough resources.")
+		_say("No valid spot.")
 		return
 	workers.sort()
 	sim.issue(local_slot, SimCommand.Type.BUILD, [workers[0]], 0, tile.x, tile.y, build_type)
@@ -868,8 +887,71 @@ func _arm_build(type_id: String) -> void:
 	if _selected_role("worker").is_empty():
 		_say("Select a worker first.")
 		return
+	var gate = sim.build_gate(local_slot, type_id)
+	if gate != "":
+		arming = ""
+		_say(gate)
+		return
 	build_type = type_id
 	arming = "build"
+
+
+func _build_hotkey(key: int) -> bool:
+	if sim == null or ctrl_down():
+		return false
+	var role = {
+		KEY_B: "barracks",
+		KEY_F: "farm",
+		KEY_L: "lumber_mill",
+		KEY_V: "watchtower",
+		KEY_M: "mage_tower",
+		KEY_K: "blacksmith",
+		KEY_Y: "archery",
+		KEY_H: "stable",
+		KEY_C: "temple",
+		KEY_G: "siege",
+		KEY_U: "storehouse",
+		KEY_O: "market",
+		KEY_N: "elite_hall",
+		KEY_X: "palisade",
+		KEY_Z: "stone_wall",
+		KEY_J: "gate",
+	}.get(key, "")
+	if role == "":
+		return false
+	if _selected_role("worker").is_empty():
+		_say("Select a worker first.")
+		return true
+	var fac = sim.lib.faction(sim.players[local_slot].faction)
+	if fac == null:
+		return true
+	var bid = str(fac.buildings_by_role.get(role, ""))
+	if bid != "":
+		_arm_build(bid)
+	return true
+
+
+func ctrl_down() -> bool:
+	return Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)
+
+
+func _guard_build_arm() -> void:
+	if arming != "build" or sim == null:
+		return
+	var gate = sim.build_gate(local_slot, build_type)
+	if gate == "":
+		return
+	arming = ""
+	_say(gate)
+
+
+func _read_reject() -> void:
+	if sim == null or sim.reject_tick != sim.tick or sim.reject_player != local_slot:
+		return
+	if sim.reject_note == "":
+		return
+	arming = ""
+	_say(sim.reject_note)
 
 
 func _recall_group(slot: int, additive: bool) -> void:
@@ -1179,7 +1261,7 @@ func _single_building():
 
 func _say(text: String) -> void:
 	status_text = text
-	status_until = Time.get_ticks_msec() / 1000.0 + 3.0
+	status_until = Time.get_ticks_msec() / 1000.0 + 5.0
 
 
 func _prune_selection() -> void:
@@ -1197,7 +1279,7 @@ func _open_menu() -> void:
 	menu_layer.layer = 20
 	menu_layer.name = "Front"
 	add_child(menu_layer)
-	var panel = _menu_panel(240)
+	var panel = _menu_panel(280)
 	var box = _menu_box(panel)
 	var title = Label.new()
 	title.text = "Shardhold"
@@ -1207,7 +1289,82 @@ func _open_menu() -> void:
 	_menu_button(box, "Skirmish", _open_skirmish)
 	_menu_button(box, "Host LAN game", _open_lan_host)
 	_menu_button(box, "Join LAN game", _open_lan_join)
+	_menu_button(box, "Map editor", _open_editor)
 	_menu_button(box, "Options", _open_options)
+
+
+func _open_editor() -> void:
+	_close_menu()
+	_dismiss_editor()
+	map_editor = MapEditor.new()
+	map_editor.name = "MapEditor"
+	map_editor.closed.connect(_close_editor)
+	add_child(map_editor)
+	if router != null:
+		router.set_process_unhandled_input(false)
+	if world != null:
+		world.visible = false
+	if hud != null:
+		hud.visible = false
+
+
+func _close_editor() -> void:
+	_dismiss_editor()
+	_open_menu()
+
+
+func _dismiss_editor() -> void:
+	if map_editor != null:
+		if map_editor.closed.is_connected(_close_editor):
+			map_editor.closed.disconnect(_close_editor)
+		map_editor.queue_free()
+		map_editor = null
+	if router != null:
+		router.set_process_unhandled_input(true)
+	if world != null:
+		world.visible = true
+	if hud != null:
+		hud.visible = true
+
+
+func _capture_editor_shots() -> void:
+	shots_mode = false
+	_open_editor()
+	map_editor.show_showcase()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	map_editor.focus_shot_wide()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-overview")
+	map_editor.focus_shot_bridge()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-bridge")
+	var path = map_editor.save_current()
+	_dismiss_editor()
+	if path == "":
+		print("EDITOR SHOT save failed")
+		get_tree().quit(1)
+		return
+	p1_faction = "human"
+	p2_faction = "orc"
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	match_map = path
+	_start_match(12345, false)
+	if sim != null and sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 8:
+		sim.step()
+	camera.zoom = _zoom_px(22)
+	center_camera(Vector2(24 * SimConst.TILE_PX, 26 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-ingame")
+	get_tree().quit(0)
 
 
 func _open_skirmish() -> void:
@@ -1253,10 +1410,12 @@ func _open_skirmish() -> void:
 	box.add_child(menu_enemy)
 	box.add_child(_menu_label("Map"))
 	menu_map = OptionButton.new()
-	menu_map.add_item("River skirmish", 0)
-	menu_map.add_item("Crossroads (4 starts, 1v1)", 1)
+	MapCatalog.fill(menu_map, false)
 	menu_map.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_map)
+	menu_warn = _menu_label("")
+	menu_warn.visible = false
+	box.add_child(menu_warn)
 	box.add_child(_menu_label("AI difficulty"))
 	menu_diff = OptionButton.new()
 	menu_diff.add_item("Very Easy", 0)
@@ -1424,16 +1583,19 @@ func _open_lan_host() -> void:
 	box.add_child(lan_name)
 	box.add_child(_menu_label("Map"))
 	lan_map = OptionButton.new()
-	lan_map.add_item("River skirmish", 0)
-	lan_map.add_item("Crossroads", 1)
+	MapCatalog.fill(lan_map, true)
 	lan_map.focus_mode = Control.FOCUS_NONE
 	box.add_child(lan_map)
 	box.add_child(_menu_label("Players"))
 	lan_slots = OptionButton.new()
 	lan_slots.add_item("2 players", 2)
-	lan_slots.add_item("4 players (Crossroads)", 4)
+	lan_slots.add_item("3 players", 3)
+	lan_slots.add_item("4 players", 4)
 	lan_slots.focus_mode = Control.FOCUS_NONE
 	box.add_child(lan_slots)
+	host_warn = _menu_label("")
+	host_warn.visible = false
+	box.add_child(host_warn)
 	box.add_child(_menu_label("Your faction"))
 	menu_race = _faction_button()
 	box.add_child(menu_race)
@@ -1448,21 +1610,25 @@ func _open_lan_host() -> void:
 
 func _confirm_host() -> void:
 	var players = 2
-	if lan_slots != null and lan_slots.selected == 1:
-		players = 4
-	var path = MAP
-	var label = "River skirmish"
-	if lan_map != null and lan_map.selected == 1:
-		path = "res://data/map_crossroads.json"
-		label = "Crossroads"
-	if players > 2 and lan_map.selected == 0:
-		_say("Four players need the Crossroads map.")
+	if lan_slots != null:
+		players = lan_slots.get_selected_id()
+	var picked = MapCatalog.choice(lan_map)
+	var path = str(picked["path"])
+	var label = str(picked["label"])
+	var warning = MapCatalog.slot_warning(path, players)
+	if warning != "":
+		if host_warn != null:
+			host_warn.text = warning
+			host_warn.visible = true
+		_say(warning)
 		return
+	if host_warn != null:
+		host_warn.visible = false
 	var parsed = int(lan_seed.text) if lan_seed != null else 12345
 	if parsed == 0 and (lan_seed == null or lan_seed.text != "0"):
 		parsed = 12345
 	var who = lan_name.text if lan_name != null else "Host"
-	if not lan.host_lobby(who, label, path, parsed, players):
+	if not lan.host_lobby(who, label, path, parsed, players, MapCatalog.body_for(path)):
 		_say(lan.status)
 		return
 	lan.pick_faction = _faction_choice(menu_race.get_selected_id() if menu_race != null else 0)
@@ -1880,7 +2046,17 @@ func _faction_choice(which: int) -> String:
 func _begin_from_menu() -> void:
 	p1_faction = _faction_choice(menu_race.get_selected_id())
 	p2_faction = _faction_choice(menu_enemy.get_selected_id())
-	match_map = "res://data/map_crossroads.json" if menu_map.selected == 1 else "res://data/map_skirmish.json"
+	var picked = MapCatalog.choice(menu_map)
+	var warning = MapCatalog.slot_warning(str(picked["path"]), 2)
+	if warning != "":
+		if menu_warn != null:
+			menu_warn.text = warning
+			menu_warn.visible = true
+		return
+	if menu_warn != null:
+		menu_warn.visible = false
+	match_map = str(picked["path"])
+	menu_slots = 2
 	ai_profile = "easy" if menu_diff.selected == 1 else "very_easy"
 	sandbox_mode = menu_sandbox.button_pressed
 	var parsed = int(menu_seed.text)
@@ -3253,9 +3429,141 @@ func _seed_showcase() -> void:
 			break
 
 
+func _capture_art_ui() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[1].omniscient = true
+	var hall = sim.town_hall(0)
+	if hall == null:
+		push_error("no hall for art shots")
+		get_tree().quit(1)
+		return
+	_spawn_roster(hall.tile_x + 5, hall.tile_y + 2)
+	camera.zoom = Vector2(1.35, 1.35)
+	center_camera(Vector2((hall.tile_x + 8) * SimConst.TILE_PX, (hall.tile_y + 4) * SimConst.TILE_PX))
+	hide_chrome = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("art-ui-units")
+	var site = _first_open_site("human_barracks", hall.tile_x, hall.tile_y)
+	var hurt = _first_open_site("human_blacksmith", hall.tile_x + 4, hall.tile_y)
+	var barracks = sim.debug_spawn_building(0, "human_barracks", site.x, site.y)
+	var smith = sim.debug_spawn_building(0, "human_blacksmith", hurt.x, hurt.y)
+	if barracks != null:
+		barracks.complete = false
+		barracks.build_time = 400
+		barracks.progress = 80
+		var worker = sim.debug_spawn(0, "human_peasant", site.x - 1, site.y)
+		if worker != null:
+			worker.order = SimEntity.Order.BUILD
+			worker.target_id = barracks.id
+	if smith != null:
+		smith.hp = maxi(1, smith.hp_max * 30 / 100)
+	for _i in 20:
+		await get_tree().process_frame
+	if barracks != null:
+		barracks.progress = 220
+	for _i in 50:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	center_camera(Vector2((site.x + 2) * SimConst.TILE_PX, (site.y + 2) * SimConst.TILE_PX))
+	_save_named("art-ui-construction")
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker" and e.order != SimEntity.Order.BUILD:
+			selected = [e.id]
+			break
+	forced_tip = "human_mage_tower"
+	force_tree = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("MENU HEIGHT ", hud._panel_h)
+	var dbg_w = hud.debug_panel.offset_right - hud.debug_panel.offset_left
+	var dbg_h = hud.debug_panel.offset_bottom - hud.debug_panel.offset_top
+	print("DEBUG PANEL ", dbg_w, "x", dbg_h)
+	_save_named("art-ui-build-menu")
+	get_tree().quit(0)
+
+
+func _spawn_roster(tx: int, ty: int) -> void:
+	var kinds = [
+		"human_peasant", "human_shieldman", "human_longbowman", "human_trebuchet",
+		"orc_drudge", "orc_ravager", "orc_axe_thrower", "orc_skullram",
+	]
+	var n = 0
+	for kind in kinds:
+		var owner = 0 if str(kind).begins_with("human") else 1
+		var col = n % 4
+		var row = int(n / 4)
+		sim.debug_spawn(owner, kind, tx + col * 2, ty + row * 2)
+		n += 1
+
+
+func _first_open_site(building_id: String, ox: int, oy: int) -> Vector2i:
+	for r in range(2, 14):
+		for y in range(oy - r, oy + r + 1):
+			for x in range(ox - r, ox + r + 1):
+				if sim.can_place(0, building_id, x, y):
+					return Vector2i(x, y)
+	return Vector2i(ox + 6, oy)
+
+
+func _capture_build_ui() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	p1_faction = "human"
+	p2_faction = "orc"
+	match_map = MAP
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[0].gold = 40
+		sim.players[0].timber = 20
+		sim.players[0].stone = 0
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			selected = [e.id]
+			break
+	hide_chrome = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	forced_tip = "human_mage_tower"
+	force_tree = false
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	print("MENU HEIGHT ", hud._panel_h)
+	_save_named("build-menu")
+	force_tree = true
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("mage-tower-tree")
+	forced_tip = ""
+	force_tree = false
+	if hud != null:
+		hud._tree_id = ""
+	build_type = "human_mage_tower"
+	arming = "build"
+	_order_build(get_viewport().get_visible_rect().size * 0.5)
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("build-failed")
+	get_tree().quit(0)
+
+
 func _order_upgrade(type_id: String) -> void:
 	var building = _single_building()
 	if building == null:
+		_say("Select the building to upgrade.")
+		return
+	var gate = sim.build_gate(local_slot, type_id)
+	if gate != "":
+		_say(gate)
 		return
 	sim.issue(local_slot, SimCommand.Type.UPGRADE, [building.id], 0, 0, 0, type_id)
 
