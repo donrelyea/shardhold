@@ -105,6 +105,9 @@ var ochre_stills: bool = false
 var build_ui_shots: bool = false
 var art_ui_shots: bool = false
 var painted_bases: bool = false
+var tutorial: TutorialLesson = null
+var tutorial_saved: bool = false
+var tutorial_shots: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
 var editor_shots: bool = false
@@ -151,6 +154,8 @@ func _ready() -> void:
 		_capture_art_ui()
 	elif painted_bases:
 		_capture_painted_bases()
+	elif tutorial_shots:
+		_capture_tutorial_shots()
 	elif editor_shots:
 		_capture_editor_shots()
 	elif scale_stills != "":
@@ -193,6 +198,8 @@ func _build_view() -> void:
 	hud.research_pressed.connect(_order_research)
 	hud.ability_pressed.connect(_order_ability)
 	hud.sandbox_pressed.connect(_sandbox_action)
+	hud.lesson_menu_pressed.connect(_tutorial_menu)
+	hud.lesson_next_pressed.connect(_tutorial_next)
 	var box = Control.new()
 	box.name = "DragBox"
 	box.set_anchor(SIDE_LEFT, 0.0, false)
@@ -255,6 +262,153 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 	_say("Match seed %d." % seed_value)
 
 
+func _start_tutorial(index: int) -> void:
+	if not TutorialLesson.is_open(index):
+		return
+	_begin_tutorial(index)
+
+
+func _begin_tutorial(index: int) -> void:
+	if index < 0 or index >= TutorialLesson.count():
+		return
+	var lesson: TutorialLesson = TutorialLesson.all()[index]
+	_close_menu()
+	tutorial = lesson
+	tutorial_saved = false
+	forced_tip = ""
+	force_tree = false
+	sandbox_mode = false
+	both_ai = false
+	p1_faction = "human"
+	p2_faction = "orc"
+	ai_profile = "very_easy"
+	match_map = lesson.map_path
+	local_slot = 0
+	_start_match(lesson.seed, false)
+	lesson.prepare(sim)
+	status_text = ""
+	if hud != null:
+		hud.clear_lesson_chrome()
+	if camera != null:
+		camera.zoom = Vector2(lesson.zoom, lesson.zoom)
+	var focus = lesson.camera_tile
+	center_camera(Vector2((float(focus.x) + 0.5) * SimConst.TILE_PX, (float(focus.y) + 0.5) * SimConst.TILE_PX))
+
+
+func _finish_tutorial() -> bool:
+	if tutorial == null or tutorial_saved or sim == null:
+		return false
+	if not tutorial.done(sim):
+		return false
+	tutorial_saved = true
+	TutorialLesson.mark_cleared(tutorial.id)
+	paused = true
+	return true
+
+
+func _tutorial_menu() -> void:
+	paused = true
+	_open_tutorial()
+
+
+func _tutorial_next() -> void:
+	if tutorial == null:
+		return
+	var nxt = tutorial.index + 1
+	if nxt >= TutorialLesson.count():
+		_drop_match()
+		_open_skirmish()
+		return
+	_begin_tutorial(nxt)
+
+
+func _drop_match() -> void:
+	tutorial = null
+	tutorial_saved = false
+	forced_tip = ""
+	force_tree = false
+	paused = false
+	selected.clear()
+	arming = ""
+	sim = null
+	if world != null:
+		world.clear_match()
+
+
+func _open_tutorial() -> void:
+	_close_menu()
+	menu_layer = CanvasLayer.new()
+	menu_layer.layer = 20
+	menu_layer.name = "Tutorial"
+	add_child(menu_layer)
+	var panel = _menu_panel(280)
+	panel.offset_left = -390
+	panel.offset_right = 390
+	var box = _menu_box(panel)
+	var title = Label.new()
+	title.text = "Tutorial"
+	title.add_theme_font_size_override("font_size", 28)
+	box.add_child(title)
+	box.add_child(_menu_label("Six short lessons. Finish one to unlock the next. Progress is saved on this computer."))
+	var cleared = TutorialLesson.cleared_ids()
+	var rows = TutorialLesson.all()
+	for i in rows.size():
+		var lesson: TutorialLesson = rows[i]
+		var open = TutorialLesson.is_open(i)
+		var text = "%d   %s — %s" % [i + 1, lesson.title, lesson.teaches]
+		if cleared.has(lesson.id):
+			text += "   ·  done"
+		elif not open:
+			text += "   ·  locked"
+		var button = _menu_button(box, text, _start_tutorial.bind(i))
+		button.disabled = not open
+	_menu_button(box, "Back", _open_menu)
+
+
+func _capture_tutorial_shots() -> void:
+	shot_busy = true
+	await _shoot_lesson(0, "tutorial-march", "army")
+	await _shoot_lesson(2, "tutorial-foundations", "worker")
+	await _shoot_lesson(3, "tutorial-muster", "barracks")
+	await _shoot_lesson(5, "tutorial-battle", "army")
+	get_tree().quit(0)
+
+
+func _shoot_lesson(index: int, stem: String, pick: String) -> void:
+	_begin_tutorial(index)
+	shot_busy = true
+	preview_lock = true
+	move_preview.clear()
+	selected.clear()
+	if pick == "worker":
+		for id in sim.units_with_role(0, "worker"):
+			selected = [id]
+			break
+		forced_tip = "human_mage_tower"
+		force_tree = true
+	elif pick == "barracks":
+		for id in sim.buildings_with_role(0, "barracks"):
+			selected = [id]
+			break
+	else:
+		for e in sim.entities:
+			if e.alive and e.owner == 0 and e.kind == SimEntity.Kind.UNIT and e.role != "worker":
+				selected.append(e.id)
+	if hud != null:
+		hud.sync(self)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if tutorial != null:
+		var focus = tutorial.camera_tile
+		center_camera(Vector2((float(focus.x) + 0.5) * SimConst.TILE_PX, (float(focus.y) + 0.5) * SimConst.TILE_PX))
+	preview_lock = true
+	move_preview.clear()
+	if hud != null:
+		hud.sync(self)
+	await RenderingServer.frame_post_draw
+	_save_named(stem, true)
+
+
 func _start_replay(path: String) -> void:
 	var log = ReplayLog.load_file(path)
 	if log == null:
@@ -313,13 +467,15 @@ func _process(delta: float) -> void:
 		_guard_build_arm()
 	if hud != null:
 		hud.sync(self)
+		if menu_layer != null:
+			hud.visible = false
 	var box = get_node_or_null("CanvasLayer/DragBox")
 	if box != null:
 		box.queue_redraw()
 
 
 func _advance(delta: float) -> void:
-	if paused:
+	if paused or menu_layer != null:
 		return
 	if shots_mode and sim != null:
 		var goal = demo_quit
@@ -368,7 +524,11 @@ func _advance(delta: float) -> void:
 		acc -= STEP
 		if demo_mode and not playing_replay:
 			scenario.before(sim)
+		if tutorial != null and not playing_replay:
+			tutorial.coach(sim)
 		sim.step()
+		if _finish_tutorial():
+			break
 		if lan != null and lan.state == "playing":
 			lan.after_step()
 		steps += 1
@@ -976,7 +1136,7 @@ func _recall_group(slot: int, additive: bool) -> void:
 
 
 func _apply_camera(delta: float) -> void:
-	if camera == null or router == null or sim == null:
+	if camera == null or router == null or sim == null or shot_busy:
 		return
 	var pan = Vector2.ZERO
 	var edge = router.edge_vector()
@@ -1274,6 +1434,8 @@ func _prune_selection() -> void:
 
 
 func _open_menu() -> void:
+	if tutorial != null:
+		_drop_match()
 	_close_menu()
 	menu_layer = CanvasLayer.new()
 	menu_layer.layer = 20
@@ -1285,7 +1447,8 @@ func _open_menu() -> void:
 	title.text = "Shardhold"
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
-	box.add_child(_menu_label("A skirmish against the AI, or a game on this network."))
+	box.add_child(_menu_label("Start with the tutorial, or jump into a skirmish or a LAN game."))
+	_menu_button(box, "Tutorial", _open_tutorial)
 	_menu_button(box, "Skirmish", _open_skirmish)
 	_menu_button(box, "Host LAN game", _open_lan_host)
 	_menu_button(box, "Join LAN game", _open_lan_join)
@@ -3368,13 +3531,17 @@ func _ochre_tree(x: int, y: int) -> bool:
 	return sim.terrain[y * sim.map_w + x] == SimConst.TILE_TREE
 
 
-func _save_named(stem: String) -> void:
+func _save_named(stem: String, docs_copy: bool = false) -> void:
 	var img = get_viewport().get_texture().get_image()
 	DirAccess.make_dir_recursive_absolute("/tmp/shardhold-shots")
 	var path = "/tmp/shardhold-shots/%s.png" % stem
 	img.save_png(path)
 	if DirAccess.dir_exists_absolute("/opt/cursor/artifacts"):
 		img.save_png("/opt/cursor/artifacts/%s.png" % stem)
+	if docs_copy:
+		var docs = ProjectSettings.globalize_path("res://docs/screenshots")
+		DirAccess.make_dir_recursive_absolute(docs)
+		img.save_png(docs + "/%s.png" % stem)
 	print("SHOT ", path)
 
 

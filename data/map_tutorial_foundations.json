@@ -1,0 +1,31 @@
+{
+  "id": "tutorial_foundations",
+  "width": 46,
+  "height": 34,
+  "border_water": 1,
+  "forests": [
+    [36, 24, 6, 5]
+  ],
+  "gold_mines": [
+    {"x": 36, "y": 4, "w": 2, "h": 2, "amount": 8000}
+  ],
+  "stone_mines": [
+    {"x": 36, "y": 12, "w": 2, "h": 2, "amount": 4000}
+  ],
+  "timber_per_tree": 80,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 6,
+      "hall_y": 14,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 4000,
+      "timber": 3000,
+      "stone": 1200,
+      "workers": 4,
+      "enabled": true
+    }
+  ]
+}
