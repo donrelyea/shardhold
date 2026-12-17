@@ -26,10 +26,15 @@ var dummy_hp: int = 0
 var barracks_hp: int = 0
 var took := {}
 var stepped: int = 0
+var flight_only: bool = false
+var flight_phase: String = "seed"
 
 
 func _ready() -> void:
-	_boot()
+	if flight_only:
+		_boot_flight()
+	else:
+		_boot()
 
 
 func _boot() -> void:
@@ -98,6 +103,9 @@ func _boot() -> void:
 
 
 func _process(delta: float) -> void:
+	if flight_only:
+		_process_flight(delta)
+		return
 	if busy or sim == null:
 		return
 	if phase == "seed":
@@ -289,3 +297,163 @@ func _strike_cam(building: SimEntity, shooter: SimEntity) -> Vector2:
 
 func _tile_of(e: SimEntity) -> String:
 	return "%d,%d" % [e.tile_x, e.tile_y]
+
+
+func _boot_flight() -> void:
+	var lib = DataLibrary.load_default()
+	sim = SimWorld.new(lib, 7)
+	sim.ai_enabled = false
+	sim.setup("res://data/map_skirmish.json")
+	sim.players[0].omniscient = true
+	origin = _find_clear(16, 12)
+	if origin.x < 0:
+		print("FX FLIGHT FAIL ground")
+		get_tree().quit(1)
+		return
+	var ox = origin.x
+	var oy = origin.y
+	var archers = [
+		_unit(0, "human_longbowman", ox + 1, oy + 6),
+		_unit(0, "human_longbowman", ox + 1, oy + 7),
+		_unit(0, "human_longbowman", ox + 1, oy + 8),
+	]
+	var volley = _unit(1, "orc_ravager", ox + 7, oy + 7)
+	var mangonel = _unit(0, "human_mangonel", ox + 1, oy + 2)
+	var stone_tgt = _unit(1, "orc_ravager", ox + 9, oy + 2)
+	var tower = sim.debug_spawn_building(0, "human_arrow_tower", ox + 12, oy + 4)
+	var tower_tgt = _unit(1, "orc_ravager", ox + 12, oy + 10)
+	var mage = _unit(0, "human_battlemage", ox + 4, oy + 10)
+	var mage_tgt = _unit(1, "orc_ravager", ox + 9, oy + 10)
+	if volley == null or mangonel == null or stone_tgt == null or tower == null or tower_tgt == null or mage == null or mage_tgt == null:
+		print("FX FLIGHT FAIL spawn")
+		get_tree().quit(1)
+		return
+	for a in archers:
+		if a == null:
+			print("FX FLIGHT FAIL archer")
+			get_tree().quit(1)
+			return
+		_fight(a, volley)
+	_fight(mangonel, stone_tgt)
+	_fight(mage, mage_tgt)
+	for e in [volley, stone_tgt, tower_tgt, mage_tgt]:
+		e.order = SimEntity.Order.IDLE
+		e.auto_acquire = false
+		e.hp = e.hp_max
+	world = WorldView.new()
+	world.sim = sim
+	world.name = "World"
+	add_child(world)
+	camera = Camera2D.new()
+	camera.enabled = true
+	world.add_child(camera)
+	camera.make_current()
+	print("FX FLIGHT stage ", origin)
+
+
+func _process_flight(delta: float) -> void:
+	if busy or sim == null:
+		return
+	if flight_phase == "seed":
+		flight_phase = "open"
+		return
+	if flight_phase == "open":
+		_step_once()
+		flight_phase = "watch"
+		return
+	if flight_phase.begins_with("hold"):
+		hold += delta
+		if hold >= 0.06:
+			var stem = flight_phase.trim_prefix("hold-")
+			_capture_flight(stem)
+		return
+	var order = ["arrow", "boulder", "tower", "fireball"]
+	for style in order:
+		if took.has(style):
+			continue
+		if _style_ready(style):
+			_frame_flight(style)
+			flight_phase = "hold-" + style
+			hold = 0.0
+			return
+	if took.size() >= 4:
+		print("FX FLIGHT done")
+		get_tree().quit(0)
+		return
+	if stepped > 80:
+		print("FX FLIGHT FAIL took=", took, " tick=", sim.tick)
+		get_tree().quit(1)
+		return
+	_step_once()
+
+
+func _style_ready(style: String) -> bool:
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.PROJECTILE:
+			continue
+		if world._shot_style(e) != style:
+			continue
+		var along = _along(e)
+		if along >= 0.30 and along <= 0.62:
+			return true
+	return false
+
+
+func _frame_flight(style: String) -> void:
+	var spots: Array = []
+	var focus: Vector2 = Vector2.ZERO
+	var zoom = 1.8
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.PROJECTILE:
+			continue
+		if world._shot_style(e) != style:
+			continue
+		var pose = world._projectile_pose(e)
+		var pos: Vector2 = pose["pos"]
+		spots.append(pos)
+		if style == "boulder":
+			var ground: Vector2 = pose["ground"]
+			focus = ground + Vector2(0, -float(pose["lift"]) * 0.42)
+			zoom = 1.4
+		elif style == "tower":
+			focus = pos
+			zoom = 2.35
+		elif style == "fireball":
+			focus = pos
+			zoom = 1.65
+	if style == "arrow" and not spots.is_empty():
+		var acc = Vector2.ZERO
+		for p in spots:
+			acc += p
+		focus = acc / float(spots.size())
+		zoom = 1.85
+	if spots.is_empty():
+		return
+	_look(focus, zoom)
+
+
+func _along(e: SimEntity) -> float:
+	var dx = float(e.proj_x - e.proj_sx)
+	var dy = float(e.proj_y - e.proj_sy)
+	var total = sqrt(dx * dx + dy * dy)
+	if total < 1.0:
+		return 1.0
+	var done = sqrt(float(e.x - e.proj_sx) * float(e.x - e.proj_sx) + float(e.y - e.proj_sy) * float(e.y - e.proj_sy))
+	return done / total
+
+
+func _capture_flight(stem: String) -> void:
+	busy = true
+	took[stem] = true
+	flight_phase = "watch"
+	await RenderingServer.frame_post_draw
+	var img = get_viewport().get_texture().get_image()
+	DirAccess.make_dir_recursive_absolute("/opt/cursor/artifacts")
+	var path = "/opt/cursor/artifacts/projectile-%s.png" % stem
+	var err = img.save_png(path)
+	print("FX FLIGHT ", path, " err=", err, " tick=", sim.tick)
+	busy = false
+	hold = 0.0
+	if took.size() >= 4:
+		print("FX FLIGHT done")
+		get_tree().quit(0)

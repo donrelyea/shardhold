@@ -2119,33 +2119,30 @@ func _gathering_in_place(e: SimEntity) -> bool:
 
 
 func _draw_projectile(e: SimEntity) -> void:
-	if e.attack_type == "magic" and _wizard_shot(e):
-		_draw_fireball(e)
-		return
-	var fx_id = "arrow"
-	if e.attack_type == "siege":
-		fx_id = "boulder"
-	elif e.attack_type == "pierce" or e.line_attack:
-		fx_id = "bolt"
 	var pose = _projectile_pose(e)
-	var spec = sprites.fx_spec(fx_id)
-	if spec.is_empty():
-		_pen.draw_circle(_p(pose["pos"]), 3.0 * float(SimConst.VISUAL_SCALE), Color("f2d56a"))
+	if not _fx_visible(pose["pos"]):
 		return
-	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
-	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
-	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
-	var s = float(SimConst.VISUAL_SCALE)
-	var size = sprites.frame_size_of(spec) * s
-	var pivot = sprites.pivot_of(spec) * s
-	_pen.draw_set_transform(_p(pose["pos"]), pose["rot"], Vector2.ONE)
-	_pen.draw_texture_rect_region(tex, Rect2(-pivot, size), sprites.frame_region(spec, "idle", 0, frame))
-	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	match _shot_style(e):
+		"fireball":
+			_draw_fireball(e)
+		"boulder":
+			_draw_boulder(e, pose)
+		"tower":
+			_draw_shaft(pose, 16.0, 3.2, true)
+		"ballista":
+			_draw_shaft(pose, 22.0, 2.6, false)
+		"javelin":
+			_draw_javelin(pose)
+		"axe":
+			_draw_axe(e, pose)
+		"stone":
+			_draw_sling_stone(pose)
+		_:
+			_draw_arrow(pose)
 
 
-## Straight sim flight, drawn as an arc that leaves the hand and comes down on
-## the enemy. The peak clears a roof, so a shot past one's own hall does not
-## look like it lands on that hall. t is 0 at the hand and 1 at the target.
+## View arc only. The sim still flies in a straight integer line. Siege stones
+## climb higher; tower bolts stay flatter so a volley and a keep read apart.
 func _projectile_pose(e: SimEntity) -> Dictionary:
 	var t = 0.0
 	if session != null:
@@ -2161,11 +2158,177 @@ func _projectile_pose(e: SimEntity) -> Dictionary:
 	var along = 0.0
 	if total > 1.0:
 		along = clampf(done / total, 0.0, 1.0)
-	var cap = 56.0 * float(SimConst.VISUAL_SCALE)
-	var lift = sin(along * PI) * minf(total / float(SimConst.FP) * SimConst.TILE_PX * 0.35, cap)
-	var pos = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX - lift)
-	var rot = atan2(dy, dx)
-	return {"pos": pos, "rot": rot}
+	var glen = total / float(SimConst.FP) * SimConst.TILE_PX
+	var arc = _arc_scale(e)
+	var cap = 50.0 * float(SimConst.VISUAL_SCALE)
+	if arc > 1.4:
+		cap = 78.0 * float(SimConst.VISUAL_SCALE)
+	var amp = minf(glen * 0.30 * arc, cap)
+	var lift = sin(along * PI) * amp
+	var ground = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX)
+	var pos = ground + Vector2(0, -lift)
+	var flat = Vector2(dx, dy)
+	if flat.length() < 1.0:
+		flat = Vector2(glen, 0)
+	else:
+		flat = flat.normalized() * maxf(glen, 1.0)
+	var tangent = flat + Vector2(0, -cos(along * PI) * PI * amp)
+	if tangent.length() < 0.001:
+		tangent = Vector2(1, 0)
+	return {
+		"pos": pos,
+		"rot": atan2(tangent.y, tangent.x),
+		"along": along,
+		"lift": lift,
+		"ground": ground,
+		"amp": amp,
+	}
+
+
+## What the picture is. Read off the shot the sim already stored.
+func _shot_style(e: SimEntity) -> String:
+	if e.attack_type == "magic":
+		return "fireball"
+	if e.attack_type == "siege" or e.ability == "hurl_boulder" or e.ability == "flaming_rock":
+		return "boulder"
+	if e.ability == "hurl_spear" or e.attack_type == "spear":
+		return "javelin"
+	if e.ability == "twin_axes":
+		return "axe"
+	if e.ability == "swarm":
+		return "stone"
+	if e.role == "arrow_tower":
+		return "tower"
+	if e.line_attack or e.role == "siege":
+		return "ballista"
+	return "arrow"
+
+
+func _arc_scale(e: SimEntity) -> float:
+	var style = _shot_style(e)
+	if style == "boulder":
+		return 1.85
+	if style == "tower":
+		return 0.72
+	if style == "fireball":
+		return 1.12
+	if style == "ballista":
+		return 0.85
+	return 1.0
+
+
+func _draw_arrow(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	_pen.draw_line(Vector2(-20, 0), Vector2(-9, 0), Color(0.93, 0.95, 0.9, 0.35), 1.6)
+	_pen.draw_line(Vector2(-8, 0), Vector2(6, 0), Color(0.42, 0.26, 0.12), 2.2)
+	_pen.draw_line(Vector2(-8, -0.7), Vector2(5, -0.7), Color(0.66, 0.46, 0.22), 1.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(11.5, 0), Vector2(5.2, -2.6), Vector2(5.2, 2.6),
+	]), Color(0.78, 0.8, 0.84))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(10.2, 0), Vector2(6.0, -1.2), Vector2(6.0, 1.2),
+	]), Color(0.96, 0.97, 0.98))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(-7, 0), Vector2(-15.5, -4.8), Vector2(-5.5, -0.5),
+	]), Color(0.93, 0.9, 0.74))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(-7, 0), Vector2(-15.5, 4.8), Vector2(-5.5, 0.5),
+	]), Color(0.58, 0.26, 0.16))
+	_pen.draw_line(Vector2(-12, -1.2), Vector2(-7, 0), Color(0.95, 0.93, 0.82), 1.3)
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Guard-tower bolts are longer and iron. Ballista bolts keep a wooden shaft
+## but a heavier head, so neither one reads as an archer's arrow.
+func _draw_shaft(pose: Dictionary, length: float, thick: float, iron: bool) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	var tail = -length * 0.55
+	var tip = length * 0.42
+	if iron:
+		_pen.draw_line(Vector2(tail - 12.0, 0), Vector2(tail, 0), Color(1.0, 0.78, 0.35, 0.55), 2.4)
+		_pen.draw_line(Vector2(tail - 8.0, 0), Vector2(tail - 2.0, 0), Color(1.0, 0.95, 0.7, 0.4), 1.2)
+		_pen.draw_line(Vector2(tail, 0), Vector2(tip - 2.0, 0), Color(0.28, 0.26, 0.24), thick)
+		_pen.draw_line(Vector2(tail + 1.0, -0.8), Vector2(tip - 4.0, -0.8), Color(0.55, 0.52, 0.48), 1.1)
+	else:
+		_pen.draw_line(Vector2(tail - 10.0, 0), Vector2(tail, 0), Color(0.9, 0.92, 0.88, 0.3), 2.0)
+		_pen.draw_line(Vector2(tail, 0), Vector2(tip - 3.0, 0), Color(0.4, 0.26, 0.12), thick)
+		_pen.draw_line(Vector2(tail + 1.0, -0.7), Vector2(tip - 5.0, -0.7), Color(0.62, 0.42, 0.2), 1.0)
+	var head = Color(0.72, 0.74, 0.78) if iron else Color(0.62, 0.64, 0.68)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(tip + 5.0, 0), Vector2(tip - 2.0, -thick), Vector2(tip - 2.0, thick),
+	]), head)
+	_pen.draw_rect(Rect2(Vector2(tip + 1.0, -1.1), Vector2(2.2, 2.2)), Color(1, 1, 0.92, 0.95))
+	if not iron:
+		_pen.draw_line(Vector2(tail, -2.2), Vector2(tail + 4.0, 0), Color(0.35, 0.22, 0.12), 1.4)
+		_pen.draw_line(Vector2(tail, 2.2), Vector2(tail + 4.0, 0), Color(0.35, 0.22, 0.12), 1.4)
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_javelin(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	_pen.draw_line(Vector2(-16, 0), Vector2(-8, 0), Color(0.9, 0.92, 0.86, 0.28), 1.4)
+	_pen.draw_line(Vector2(-10, 0), Vector2(8, 0), Color(0.48, 0.32, 0.14), 2.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(13, 0), Vector2(7, -1.8), Vector2(7, 1.8),
+	]), Color(0.75, 0.73, 0.62))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_axe(e: SimEntity, pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	var spin = float(pose["along"]) * TAU * 2.6 + float(e.id) * 0.4
+	_pen.draw_set_transform(at, spin, Vector2.ONE)
+	_pen.draw_line(Vector2(-5, 1), Vector2(3, -1), Color(0.45, 0.28, 0.12), 2.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(2, -4.5), Vector2(7, -1), Vector2(3, 2), Vector2(1, -1),
+	]), Color(0.72, 0.74, 0.76))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(3, -3.2), Vector2(6, -1.2), Vector2(3.2, 0.4),
+	]), Color(0.92, 0.93, 0.9))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_sling_stone(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	_pen.draw_line(at - dir * 10.0, at - dir * 4.0, Color(0.85, 0.82, 0.7, 0.35), 1.5)
+	_pen.draw_circle(at + Vector2(0.6, 0.8), 3.4, Color(0.32, 0.3, 0.26))
+	_pen.draw_circle(at, 2.6, Color(0.62, 0.58, 0.5))
+	_pen.draw_circle(at + Vector2(-0.8, -0.8), 1.1, Color(0.86, 0.82, 0.72))
+
+
+func _draw_boulder(e: SimEntity, pose: Dictionary) -> void:
+	var ground: Vector2 = pose["ground"]
+	if _fx_visible(ground):
+		var lift = float(pose["lift"])
+		var shade = clampf(0.16 + lift / 220.0, 0.16, 0.42)
+		var widen = 1.15 + lift / 90.0
+		_pen.draw_set_transform(_p(ground + Vector2(0, 4)), 0.0, Vector2(widen, 0.48))
+		_pen.draw_circle(Vector2.ZERO, 11.0, Color(0.05, 0.04, 0.03, shade))
+		_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var at: Vector2 = _p(pose["pos"])
+	var spin = float(pose["along"]) * TAU * 2.1 + float(e.id)
+	_pen.draw_set_transform(at, spin, Vector2.ONE)
+	var rock: PackedVector2Array = PackedVector2Array()
+	for i in 7:
+		var ang = float(i) / 7.0 * TAU
+		var wob = 0.78 + _fx_u(e.id * 5 + i * 3) * 0.4
+		rock.append(Vector2(cos(ang), sin(ang)) * 12.0 * wob)
+	_pen.draw_colored_polygon(rock, Color(0.38, 0.36, 0.32))
+	var lit: PackedVector2Array = PackedVector2Array()
+	for i in 4:
+		lit.append(rock[i] * 0.62)
+	_pen.draw_colored_polygon(lit, Color(0.62, 0.58, 0.5))
+	_pen.draw_circle(Vector2(-2.2, -2.4), 2.1, Color(0.78, 0.74, 0.64, 0.9))
+	if e.ability == "flaming_rock":
+		_pen.draw_circle(Vector2(3.0, 1.5), 1.6, Color(1.0, 0.55, 0.15, 0.9))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var back = Vector2.LEFT.rotated(float(pose["rot"]))
+	_pen.draw_circle(at + back * 14.0, 3.2, Color(0.62, 0.52, 0.36, 0.55))
+	_pen.draw_circle(at + back * 22.0, 2.1, Color(0.5, 0.42, 0.28, 0.4))
 
 
 func _draw_hit(at: Vector2) -> void:
@@ -2737,8 +2900,14 @@ func _track_combat(delta: float) -> void:
 		var prev = _watch.get(e.id, {})
 		if not prev.is_empty():
 			_note_combat_change(e, prev)
-		if e.kind == SimEntity.Kind.PROJECTILE and _wizard_shot(e):
-			_trail_fireball(e)
+		if e.kind == SimEntity.Kind.PROJECTILE:
+			var style = _shot_style(e)
+			if style == "fireball":
+				_trail_fireball(e)
+			elif style == "boulder":
+				_trail_boulder(e)
+			elif style == "arrow" or style == "tower" or style == "ballista" or style == "javelin":
+				_trail_wind(e)
 	for id in _watch.keys():
 		if living.has(int(id)):
 			continue
@@ -3160,6 +3329,70 @@ func _trail_fireball(e: SimEntity) -> void:
 			"grow": 0.7,
 			"r": 0.35 + u * 0.4, "g": 0.7 + u * 0.2, "b": 1.0, "a": 0.95,
 		})
+
+
+func _trail_wind(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	if not _trail_due(e.id, pos, 7.0):
+		return
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	_push_pop({
+		"kind": "dust",
+		"x": pos.x - dir.x * 12.0,
+		"y": pos.y - dir.y * 12.0,
+		"vx": -dir.x * 8.0,
+		"vy": -dir.y * 8.0,
+		"grav": 0.0,
+		"age": 0.0,
+		"life": 0.16,
+		"w": 3.0,
+		"h": 2.0,
+		"rot": 0.0,
+		"spin": 0.0,
+		"grow": 1.4,
+		"r": 0.86, "g": 0.88, "b": 0.82, "a": 0.35,
+	})
+
+
+func _trail_boulder(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	if not _trail_due(e.id, pos, 6.0):
+		return
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	for i in 2:
+		var u = _fx_u(e.id * 11 + i * 7 + sim.tick)
+		var side = Vector2(-dir.y, dir.x) * (u - 0.5) * 6.0
+		_push_pop({
+			"kind": "dust" if i == 0 else "chip",
+			"x": pos.x - dir.x * (10.0 + float(i) * 6.0) + side.x,
+			"y": pos.y - dir.y * (10.0 + float(i) * 6.0) + side.y,
+			"vx": -dir.x * 14.0,
+			"vy": -dir.y * 10.0,
+			"grav": 30.0,
+			"age": 0.0,
+			"life": 0.32 + u * 0.08,
+			"w": 5.0 + u * 3.0,
+			"h": 3.0,
+			"rot": u * TAU,
+			"spin": 2.0,
+			"grow": 1.5,
+			"r": 0.55, "g": 0.48, "b": 0.36, "a": 0.55,
+		})
+
+
+func _trail_due(id: int, pos: Vector2, gap: float) -> bool:
+	var row = _trail.get(id, {})
+	var last: Vector2 = row.get("pos", pos)
+	if not row.is_empty() and last.distance_to(pos) < gap:
+		return false
+	_trail[id] = {"pos": pos}
+	return true
 
 
 func _draw_fireball(e: SimEntity) -> void:
