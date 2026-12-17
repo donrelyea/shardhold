@@ -21,6 +21,8 @@ extends Node2D
 ## is placed, each time the construct frame advances, and a little harder when
 ## it finishes. While a worker is on the site, a few khaki motes drift low
 ## and fade. A paused site emits none. Cancelling still plays the short puff.
+## Blood, building chips, cleric pluses, and wizard fireballs are the same
+## kind of picture: they watch the world after the tick and never write back.
 
 var sim: SimWorld
 var session = null
@@ -52,6 +54,11 @@ var _rubble_nodes: Dictionary = {}
 var _fx_seq: int = 1
 var _fx_sim: SimWorld
 var _art_rng := RandomNumberGenerator.new()
+var _pops: Array = []
+var _watch: Dictionary = {}
+var _watch_sim: SimWorld
+var _trail: Dictionary = {}
+var _magic_hits: Dictionary = {}
 var _pen: CanvasItem
 var _org: Vector2 = Vector2.ZERO
 var detail_grass_tiles: int = 0
@@ -108,6 +115,7 @@ func _process(_delta: float) -> void:
 		_rebuild_terrain()
 		seen_rev = sim.terrain_rev
 	_track_fx(_delta)
+	_track_combat(_delta)
 	_sync_rubble_nodes()
 	_step_motes(_delta)
 	_sync_actors()
@@ -1148,6 +1156,7 @@ func _paint_overlay(canvas: CanvasItem) -> void:
 	for fx in _fx:
 		_draw_fx(fx)
 	_draw_paths()
+	_draw_pops()
 
 
 func _paint_ghost(canvas: CanvasItem) -> void:
@@ -1173,6 +1182,9 @@ func _paint_actor(canvas: CanvasItem, entity_id: int) -> void:
 func _paint_glow(canvas: CanvasItem, entity_id: int) -> void:
 	_bind(canvas)
 	var e = sim.entity_by_id(entity_id) if sim != null else null
+	if e != null and e.alive and e.kind == SimEntity.Kind.PROJECTILE and _wizard_shot(e):
+		_draw_fireball_glow(e)
+		return
 	if e == null or not e.alive or e.kind != SimEntity.Kind.BUILDING:
 		return
 	if not e.complete:
@@ -2107,32 +2119,30 @@ func _gathering_in_place(e: SimEntity) -> bool:
 
 
 func _draw_projectile(e: SimEntity) -> void:
-	var fx_id = "arrow"
-	if e.attack_type == "siege":
-		fx_id = "boulder"
-	elif e.attack_type == "magic":
-		fx_id = "orb"
-	elif e.attack_type == "pierce" or e.line_attack:
-		fx_id = "bolt"
 	var pose = _projectile_pose(e)
-	var spec = sprites.fx_spec(fx_id)
-	if spec.is_empty():
-		_pen.draw_circle(_p(pose["pos"]), 3.0 * float(SimConst.VISUAL_SCALE), Color("f2d56a"))
+	if not _fx_visible(pose["pos"]):
 		return
-	var fps = maxi(1, sprites.anim_fps(spec, "idle"))
-	var frame = int(Time.get_ticks_msec() / 1000.0 * float(fps)) % sprites.frame_count(spec, "idle")
-	var tex = sprites.sheet_texture(spec, "idle", Color.WHITE)
-	var s = float(SimConst.VISUAL_SCALE)
-	var size = sprites.frame_size_of(spec) * s
-	var pivot = sprites.pivot_of(spec) * s
-	_pen.draw_set_transform(_p(pose["pos"]), pose["rot"], Vector2.ONE)
-	_pen.draw_texture_rect_region(tex, Rect2(-pivot, size), sprites.frame_region(spec, "idle", 0, frame))
-	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	match _shot_style(e):
+		"fireball":
+			_draw_fireball(e)
+		"boulder":
+			_draw_boulder(e, pose)
+		"tower":
+			_draw_shaft(pose, 16.0, 3.2, true)
+		"ballista":
+			_draw_shaft(pose, 22.0, 2.6, false)
+		"javelin":
+			_draw_javelin(pose)
+		"axe":
+			_draw_axe(e, pose)
+		"stone":
+			_draw_sling_stone(pose)
+		_:
+			_draw_arrow(pose)
 
 
-## Straight sim flight, drawn as an arc that leaves the hand and comes down on
-## the enemy. The peak clears a roof, so a shot past one's own hall does not
-## look like it lands on that hall. t is 0 at the hand and 1 at the target.
+## View arc only. The sim still flies in a straight integer line. Siege stones
+## climb higher; tower bolts stay flatter so a volley and a keep read apart.
 func _projectile_pose(e: SimEntity) -> Dictionary:
 	var t = 0.0
 	if session != null:
@@ -2148,11 +2158,283 @@ func _projectile_pose(e: SimEntity) -> Dictionary:
 	var along = 0.0
 	if total > 1.0:
 		along = clampf(done / total, 0.0, 1.0)
-	var cap = 56.0 * float(SimConst.VISUAL_SCALE)
-	var lift = sin(along * PI) * minf(total / float(SimConst.FP) * SimConst.TILE_PX * 0.35, cap)
-	var pos = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX - lift)
-	var rot = atan2(dy, dx)
-	return {"pos": pos, "rot": rot}
+	var start_px = Vector2(ox / float(SimConst.FP) * SimConst.TILE_PX, oy / float(SimConst.FP) * SimConst.TILE_PX)
+	var dest_px = _aim_px(e)
+	var travel = dest_px - start_px
+	var glen = travel.length()
+	var arc = _arc_scale(e)
+	var cap = 50.0 * float(SimConst.VISUAL_SCALE)
+	if arc > 1.4:
+		cap = 78.0 * float(SimConst.VISUAL_SCALE)
+	var amp = minf(glen * 0.30 * arc, cap)
+	var lift = sin(along * PI) * amp
+	# Sim still flies at the building's center. The picture slides that
+	# endpoint across the sprite, and along stays the sim's own progress.
+	var ground = start_px.lerp(dest_px, along)
+	var pos = ground + Vector2(0, -lift)
+	var flat = travel
+	if flat.length() < 1.0:
+		flat = Vector2(maxf(glen, 1.0), 0)
+	var tangent = flat + Vector2(0, -cos(along * PI) * PI * amp)
+	if tangent.length() < 0.001:
+		tangent = Vector2(1, 0)
+	return {
+		"pos": pos,
+		"rot": atan2(tangent.y, tangent.x),
+		"along": along,
+		"lift": lift,
+		"ground": ground,
+		"amp": amp,
+	}
+
+
+## What the picture is. Read off the shot the sim already stored.
+func _shot_style(e: SimEntity) -> String:
+	if e.attack_type == "magic":
+		return "fireball"
+	if e.attack_type == "siege" or e.ability == "hurl_boulder" or e.ability == "flaming_rock":
+		return "boulder"
+	if e.ability == "hurl_spear" or e.attack_type == "spear":
+		return "javelin"
+	if e.ability == "twin_axes":
+		return "axe"
+	if e.ability == "swarm":
+		return "stone"
+	if e.role == "arrow_tower":
+		return "tower"
+	if e.line_attack or e.role == "siege":
+		return "ballista"
+	return "arrow"
+
+
+func _arc_scale(e: SimEntity) -> float:
+	var style = _shot_style(e)
+	if style == "boulder":
+		return 1.85
+	if style == "tower":
+		return 0.72
+	if style == "fireball":
+		return 1.12
+	if style == "ballista":
+		return 0.85
+	return 1.0
+
+
+## Where the picture should land. Buildings keep the sim's center, and the
+## view picks a spot on the sprite from the shot id so two arrows do not
+## share one hole.
+func _aim_px(e: SimEntity) -> Vector2:
+	var sim_dest = _fp_to_px(e.proj_x, e.proj_y)
+	if sim == null or e.target_id == 0:
+		return sim_dest
+	var b = sim.entity_by_id(e.target_id)
+	if b == null or not b.alive or b.kind != SimEntity.Kind.BUILDING:
+		return sim_dest
+	return _varied_building_point(e.id, b)
+
+
+func _varied_building_point(shot_id: int, b: SimEntity) -> Vector2:
+	var box = _building_hit_bounds(b)
+	var u = _fx_u(shot_id * 17 + b.id * 3 + 5)
+	var v = _fx_u(shot_id * 29 + b.tile_x * 13 + b.tile_y + 9)
+	return Vector2(lerpf(box.position.x, box.end.x, u), lerpf(box.position.y, box.end.y, v))
+
+
+func _building_hit_bounds(b: SimEntity) -> Rect2:
+	var spec = sprites.building_spec(b.type_id) if sprites != null else {}
+	if spec.is_empty():
+		return _footprint_hit_box(b.tile_x, b.tile_y, b.fw, b.fh)
+	var anim = _building_anim(b, spec)
+	var frame = _building_frame(b, spec, anim)
+	var placed = _placed_building(b, spec, anim)
+	var opaque = _frame_opaque_box(spec, anim, frame)
+	var scale = float(placed["scale"])
+	var top: Vector2 = placed["top"]
+	var box = Rect2(top + opaque.position * scale, opaque.size * scale)
+	if box.size.x < 8.0 or box.size.y < 8.0:
+		return _footprint_hit_box(b.tile_x, b.tile_y, b.fw, b.fh)
+	var inset = box.size * 0.12
+	return Rect2(box.position + inset, box.size - inset * 2.0)
+
+
+func _frame_opaque_box(spec: Dictionary, anim: String, frame: int) -> Rect2:
+	var key = "opa|%s|%s|%d" % [str(spec.get("id", "")), anim, frame]
+	if _art_top.has(key):
+		return _art_top[key]
+	var box = Rect2(0, 0, 32, 32)
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE) if sprites != null else null
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, 0, frame)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		var min_x = w
+		var min_y = h
+		var max_x = 0
+		var max_y = 0
+		var any = false
+		for yy in h:
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a <= 0.15:
+					continue
+				any = true
+				min_x = mini(min_x, xx)
+				min_y = mini(min_y, yy)
+				max_x = maxi(max_x, xx)
+				max_y = maxi(max_y, yy)
+		if any:
+			box = Rect2(float(min_x), float(min_y), float(max_x - min_x + 1), float(max_y - min_y + 1))
+	_art_top[key] = box
+	return box
+
+
+func _footprint_hit_box(tx: int, ty: int, fw: int, fh: int) -> Rect2:
+	var tile = float(SimConst.TILE_PX)
+	var w = float(maxi(1, fw)) * tile
+	var h = float(maxi(1, fh)) * tile
+	return Rect2(Vector2(float(tx) * tile + w * 0.15, float(ty) * tile - h * 0.25), Vector2(w * 0.7, h * 0.95))
+
+
+func _shot_impact_point(shot: Dictionary, buildings: Array) -> Vector2:
+	var tid = int(shot.get("target_id", 0))
+	for row in buildings:
+		if int(row.get("id", -1)) == tid:
+			return _varied_building_row(int(shot.get("id", 0)), row)
+	if not buildings.is_empty():
+		return _varied_building_row(int(shot.get("id", 0)), buildings[0])
+	var live = sim.entity_by_id(tid) if tid != 0 and sim != null else null
+	if live != null and live.alive and live.kind == SimEntity.Kind.UNIT:
+		return _hit_pos(live)
+	var body = shot.get("body", null)
+	if body is Vector2:
+		return body
+	return _fp_to_px(int(shot.get("proj_x", 0)), int(shot.get("proj_y", 0)))
+
+
+func _varied_building_row(shot_id: int, row: Dictionary) -> Vector2:
+	var live = sim.entity_by_id(int(row.get("id", 0))) if sim != null else null
+	if live != null and live.alive and live.kind == SimEntity.Kind.BUILDING:
+		return _varied_building_point(shot_id, live)
+	var box = _footprint_hit_box(int(row.get("tile_x", 0)), int(row.get("tile_y", 0)), int(row.get("fw", 1)), int(row.get("fh", 1)))
+	var u = _fx_u(shot_id * 17 + int(row.get("id", 0)) * 3 + 5)
+	var v = _fx_u(shot_id * 29 + int(row.get("tile_x", 0)) * 13 + 9)
+	return Vector2(lerpf(box.position.x, box.end.x, u), lerpf(box.position.y, box.end.y, v))
+
+
+func _draw_arrow(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	_pen.draw_line(Vector2(-20, 0), Vector2(-9, 0), Color(0.93, 0.95, 0.9, 0.35), 1.6)
+	_pen.draw_line(Vector2(-8, 0), Vector2(6, 0), Color(0.42, 0.26, 0.12), 2.2)
+	_pen.draw_line(Vector2(-8, -0.7), Vector2(5, -0.7), Color(0.66, 0.46, 0.22), 1.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(11.5, 0), Vector2(5.2, -2.6), Vector2(5.2, 2.6),
+	]), Color(0.78, 0.8, 0.84))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(10.2, 0), Vector2(6.0, -1.2), Vector2(6.0, 1.2),
+	]), Color(0.96, 0.97, 0.98))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(-7, 0), Vector2(-15.5, -4.8), Vector2(-5.5, -0.5),
+	]), Color(0.93, 0.9, 0.74))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(-7, 0), Vector2(-15.5, 4.8), Vector2(-5.5, 0.5),
+	]), Color(0.58, 0.26, 0.16))
+	_pen.draw_line(Vector2(-12, -1.2), Vector2(-7, 0), Color(0.95, 0.93, 0.82), 1.3)
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Guard-tower bolts are longer and iron. Ballista bolts keep a wooden shaft
+## but a heavier head, so neither one reads as an archer's arrow.
+func _draw_shaft(pose: Dictionary, length: float, thick: float, iron: bool) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	var tail = -length * 0.55
+	var tip = length * 0.42
+	if iron:
+		_pen.draw_line(Vector2(tail - 12.0, 0), Vector2(tail, 0), Color(1.0, 0.78, 0.35, 0.55), 2.4)
+		_pen.draw_line(Vector2(tail - 8.0, 0), Vector2(tail - 2.0, 0), Color(1.0, 0.95, 0.7, 0.4), 1.2)
+		_pen.draw_line(Vector2(tail, 0), Vector2(tip - 2.0, 0), Color(0.28, 0.26, 0.24), thick)
+		_pen.draw_line(Vector2(tail + 1.0, -0.8), Vector2(tip - 4.0, -0.8), Color(0.55, 0.52, 0.48), 1.1)
+	else:
+		_pen.draw_line(Vector2(tail - 10.0, 0), Vector2(tail, 0), Color(0.9, 0.92, 0.88, 0.3), 2.0)
+		_pen.draw_line(Vector2(tail, 0), Vector2(tip - 3.0, 0), Color(0.4, 0.26, 0.12), thick)
+		_pen.draw_line(Vector2(tail + 1.0, -0.7), Vector2(tip - 5.0, -0.7), Color(0.62, 0.42, 0.2), 1.0)
+	var head = Color(0.72, 0.74, 0.78) if iron else Color(0.62, 0.64, 0.68)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(tip + 5.0, 0), Vector2(tip - 2.0, -thick), Vector2(tip - 2.0, thick),
+	]), head)
+	_pen.draw_rect(Rect2(Vector2(tip + 1.0, -1.1), Vector2(2.2, 2.2)), Color(1, 1, 0.92, 0.95))
+	if not iron:
+		_pen.draw_line(Vector2(tail, -2.2), Vector2(tail + 4.0, 0), Color(0.35, 0.22, 0.12), 1.4)
+		_pen.draw_line(Vector2(tail, 2.2), Vector2(tail + 4.0, 0), Color(0.35, 0.22, 0.12), 1.4)
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_javelin(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	_pen.draw_set_transform(at, float(pose["rot"]), Vector2.ONE)
+	_pen.draw_line(Vector2(-16, 0), Vector2(-8, 0), Color(0.9, 0.92, 0.86, 0.28), 1.4)
+	_pen.draw_line(Vector2(-10, 0), Vector2(8, 0), Color(0.48, 0.32, 0.14), 2.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(13, 0), Vector2(7, -1.8), Vector2(7, 1.8),
+	]), Color(0.75, 0.73, 0.62))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_axe(e: SimEntity, pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	var spin = float(pose["along"]) * TAU * 2.6 + float(e.id) * 0.4
+	_pen.draw_set_transform(at, spin, Vector2.ONE)
+	_pen.draw_line(Vector2(-5, 1), Vector2(3, -1), Color(0.45, 0.28, 0.12), 2.0)
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(2, -4.5), Vector2(7, -1), Vector2(3, 2), Vector2(1, -1),
+	]), Color(0.72, 0.74, 0.76))
+	_pen.draw_colored_polygon(PackedVector2Array([
+		Vector2(3, -3.2), Vector2(6, -1.2), Vector2(3.2, 0.4),
+	]), Color(0.92, 0.93, 0.9))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_sling_stone(pose: Dictionary) -> void:
+	var at: Vector2 = _p(pose["pos"])
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	_pen.draw_line(at - dir * 10.0, at - dir * 4.0, Color(0.85, 0.82, 0.7, 0.35), 1.5)
+	_pen.draw_circle(at + Vector2(0.6, 0.8), 3.4, Color(0.32, 0.3, 0.26))
+	_pen.draw_circle(at, 2.6, Color(0.62, 0.58, 0.5))
+	_pen.draw_circle(at + Vector2(-0.8, -0.8), 1.1, Color(0.86, 0.82, 0.72))
+
+
+func _draw_boulder(e: SimEntity, pose: Dictionary) -> void:
+	var ground: Vector2 = pose["ground"]
+	if _fx_visible(ground):
+		var lift = float(pose["lift"])
+		var shade = clampf(0.16 + lift / 220.0, 0.16, 0.42)
+		var widen = 1.15 + lift / 90.0
+		_pen.draw_set_transform(_p(ground + Vector2(0, 4)), 0.0, Vector2(widen, 0.48))
+		_pen.draw_circle(Vector2.ZERO, 11.0, Color(0.05, 0.04, 0.03, shade))
+		_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var at: Vector2 = _p(pose["pos"])
+	var spin = float(pose["along"]) * TAU * 2.1 + float(e.id)
+	_pen.draw_set_transform(at, spin, Vector2.ONE)
+	var rock: PackedVector2Array = PackedVector2Array()
+	for i in 7:
+		var ang = float(i) / 7.0 * TAU
+		var wob = 0.78 + _fx_u(e.id * 5 + i * 3) * 0.4
+		rock.append(Vector2(cos(ang), sin(ang)) * 12.0 * wob)
+	_pen.draw_colored_polygon(rock, Color(0.38, 0.36, 0.32))
+	var lit: PackedVector2Array = PackedVector2Array()
+	for i in 4:
+		lit.append(rock[i] * 0.62)
+	_pen.draw_colored_polygon(lit, Color(0.62, 0.58, 0.5))
+	_pen.draw_circle(Vector2(-2.2, -2.4), 2.1, Color(0.78, 0.74, 0.64, 0.9))
+	if e.ability == "flaming_rock":
+		_pen.draw_circle(Vector2(3.0, 1.5), 1.6, Color(1.0, 0.55, 0.15, 0.9))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var back = Vector2.LEFT.rotated(float(pose["rot"]))
+	_pen.draw_circle(at + back * 14.0, 3.2, Color(0.62, 0.52, 0.36, 0.55))
+	_pen.draw_circle(at + back * 22.0, 2.1, Color(0.5, 0.42, 0.28, 0.4))
 
 
 func _draw_hit(at: Vector2) -> void:
@@ -2202,6 +2484,11 @@ func _track_fx(delta: float) -> void:
 		_emit_acc.clear()
 		_build_stage.clear()
 		_clear_rubble_nodes()
+		_pops.clear()
+		_watch.clear()
+		_trail.clear()
+		_magic_hits.clear()
+		_watch_sim = sim
 	var now = {}
 	for e in sim.entities:
 		if not e.alive:
@@ -2238,15 +2525,6 @@ func _track_fx(delta: float) -> void:
 				"color": _owner_color(int(snap["owner"])),
 				"teamless": _team_channel(dead_spec) == "none",
 				"marker": _marker_color(int(snap["owner"])),
-			})
-		elif int(snap["kind"]) == SimEntity.Kind.PROJECTILE:
-			_fx.append({
-				"kind": "blast",
-				"type_id": "",
-				"pos": snap["pos"],
-				"dir": 0,
-				"age": 0.0,
-				"color": Color.WHITE,
 			})
 		elif int(snap["kind"]) == SimEntity.Kind.BUILDING:
 			if bool(snap.get("complete", false)) and _has_rubble(str(snap.get("type_id", ""))):
@@ -2735,6 +3013,751 @@ func _draw_building_flag(at: Vector2, team: Color, pole_h: float) -> void:
 		_p(hoist_top.lerp(fly, 0.5)),
 		_p(hoist_top.lerp(hoist_bot, 0.45)),
 	]), lit)
+
+
+## Render-only combat picture. Diffs the world once per frame. Nothing here
+## is written back into the simulation, and a pop on a hidden tile is not drawn.
+func _track_combat(delta: float) -> void:
+	if _watch_sim != sim:
+		_watch_sim = sim
+		_watch.clear()
+		_pops.clear()
+		_trail.clear()
+		_magic_hits.clear()
+	_step_pops(delta)
+	if sim == null:
+		return
+	_mark_magic_hits()
+	var living := {}
+	for e in sim.entities:
+		if not e.alive:
+			continue
+		living[e.id] = true
+		var prev = _watch.get(e.id, {})
+		if not prev.is_empty():
+			_note_combat_change(e, prev)
+		if e.kind == SimEntity.Kind.PROJECTILE:
+			var style = _shot_style(e)
+			if style == "fireball":
+				_trail_fireball(e)
+			elif style == "boulder":
+				_trail_boulder(e)
+			elif style == "arrow" or style == "tower" or style == "ballista" or style == "javelin":
+				_trail_wind(e)
+	for id in _watch.keys():
+		if living.has(int(id)):
+			continue
+		_note_combat_gone(_watch[id])
+	var fresh := {}
+	for e in sim.entities:
+		if e.alive:
+			fresh[e.id] = _combat_snap(e)
+	_watch = fresh
+
+
+func _note_combat_change(e: SimEntity, prev: Dictionary) -> void:
+	if e.kind == SimEntity.Kind.UNIT and e.hp < int(prev.get("hp", e.hp)):
+		if not _magic_hits.has(e.id):
+			_emit_blood(_hit_pos(e), e.id)
+	if e.kind == SimEntity.Kind.UNIT and _cleric_just_cast(e, prev):
+		_emit_cleric_pluses(e)
+
+
+func _note_combat_gone(prev: Dictionary) -> void:
+	var kind = int(prev.get("kind", 0))
+	if kind == SimEntity.Kind.UNIT:
+		var id = int(prev.get("id", 0))
+		if not _magic_hits.has(id):
+			_emit_blood(prev.get("hit", Vector2.ZERO), id)
+		return
+	if kind != SimEntity.Kind.PROJECTILE:
+		return
+	var buildings = _struck_buildings(prev)
+	var heavy = str(prev.get("attack_type", "")) == "siege" or str(prev.get("attack_type", "")) == "magic"
+	var magic = str(prev.get("attack_type", "")) == "magic"
+	var struck = _shot_impact_point(prev, buildings)
+	for row in buildings:
+		var at = struck
+		if int(row.get("id", -1)) != int(prev.get("target_id", 0)):
+			at = _varied_building_row(int(prev.get("id", 0)) * 13 + int(row.get("id", 0)), row)
+		_emit_impact(at, heavy, _stone_building(str(row.get("type_id", ""))), int(prev.get("id", 0)))
+	if magic:
+		_emit_arcane(struck, int(prev.get("id", 0)))
+	else:
+		_emit_hit_sparks(struck, int(prev.get("id", 0)))
+
+
+func _cleric_just_cast(e: SimEntity, prev: Dictionary) -> bool:
+	if e.type_id.find("cleric") < 0:
+		return false
+	var was = int(prev.get("attack_cd", 0))
+	return e.attack_cd == e.attack_cooldown and e.attack_cd > 0 and was < e.attack_cd
+
+
+func _emit_cleric_pluses(caster: SimEntity) -> void:
+	var best: SimEntity = null
+	var best_missing = -1
+	var reach = caster.attack_range
+	for o in sim.entities:
+		if not o.alive or o.kind != SimEntity.Kind.UNIT or o.owner != caster.owner:
+			continue
+		var row = _watch.get(o.id, {})
+		if row.is_empty():
+			continue
+		var dx = o.x - caster.x
+		var dy = o.y - caster.y
+		if dx * dx + dy * dy > reach * reach:
+			continue
+		var missing = int(row.get("hp_max", o.hp_max)) - int(row.get("hp", o.hp))
+		if missing <= 0:
+			continue
+		if best == null or missing > best_missing or (missing == best_missing and o.id < best.id):
+			best = o
+			best_missing = missing
+	if best == null:
+		return
+	var head = _head_pos(best)
+	if not _fx_visible(head):
+		return
+	# Spaced so three pluses stay three pluses instead of locking into one grid.
+	var slots = [Vector2(-20, 2), Vector2(0, -12), Vector2(20, -4)]
+	for i in 3:
+		var spot: Vector2 = slots[i]
+		_push_pop({
+			"kind": "plus",
+			"x": head.x + spot.x,
+			"y": head.y + spot.y,
+			"vx": 0.0,
+			"vy": -22.0 - float(i) * 6.0,
+			"grav": 0.0,
+			"age": 0.0,
+			"life": 0.8,
+			"w": 7.0,
+			"h": 3.0,
+			"rot": 0.0,
+			"spin": 0.0,
+			"grow": 1.0,
+			"r": 0.45, "g": 0.95, "b": 0.32, "a": 1.0,
+		})
+
+
+func _mark_magic_hits() -> void:
+	_magic_hits.clear()
+	var living := {}
+	for e in sim.entities:
+		if e.alive:
+			living[e.id] = true
+	for id in _watch.keys():
+		if living.has(int(id)):
+			continue
+		var shot: Dictionary = _watch[id]
+		if int(shot.get("kind", 0)) != SimEntity.Kind.PROJECTILE:
+			continue
+		if str(shot.get("attack_type", "")) != "magic":
+			continue
+		var tid = int(shot.get("target_id", 0))
+		if tid != 0:
+			_magic_hits[tid] = true
+		var splash = int(shot.get("splash", 0))
+		if splash <= 0:
+			continue
+		var sx = int(shot.get("proj_x", 0))
+		var sy = int(shot.get("proj_y", 0))
+		var reach = splash * splash
+		for oid in _watch.keys():
+			var row: Dictionary = _watch[oid]
+			if int(row.get("kind", 0)) != SimEntity.Kind.UNIT:
+				continue
+			var dx = int(row.get("x", 0)) - sx
+			var dy = int(row.get("y", 0)) - sy
+			if dx * dx + dy * dy <= reach:
+				_magic_hits[int(oid)] = true
+
+
+func _struck_buildings(shot: Dictionary) -> Array:
+	var hits: Array = []
+	var seen := {}
+	var tid = int(shot.get("target_id", 0))
+	var direct = _building_row(tid)
+	if not direct.is_empty():
+		hits.append(direct)
+		seen[tid] = true
+	var splash = int(shot.get("splash", 0))
+	var line = bool(shot.get("line_attack", false))
+	if splash <= 0 and not line:
+		return hits
+	for id in _watch.keys():
+		var row: Dictionary = _watch[id]
+		if int(row.get("kind", 0)) != SimEntity.Kind.BUILDING or seen.has(int(id)):
+			continue
+		if not _building_was_hurt(int(id), row):
+			continue
+		if not _shot_reaches_building(shot, row):
+			continue
+		hits.append(row)
+		seen[int(id)] = true
+	return hits
+
+
+func _building_row(id: int) -> Dictionary:
+	if id == 0:
+		return {}
+	var live = sim.entity_by_id(id)
+	if live != null and live.alive and live.kind == SimEntity.Kind.BUILDING:
+		return _combat_snap(live)
+	var row = _watch.get(id, {})
+	if row.is_empty() or int(row.get("kind", 0)) != SimEntity.Kind.BUILDING:
+		return {}
+	return row
+
+
+func _building_was_hurt(id: int, row: Dictionary) -> bool:
+	var live = sim.entity_by_id(id)
+	if live == null or not live.alive:
+		return true
+	return live.kind == SimEntity.Kind.BUILDING and live.hp < int(row.get("hp", live.hp))
+
+
+func _shot_reaches_building(shot: Dictionary, row: Dictionary) -> bool:
+	var splash = int(shot.get("splash", 0))
+	if splash > 0:
+		var dx = int(row.get("x", 0)) - int(shot.get("proj_x", 0))
+		var dy = int(row.get("y", 0)) - int(shot.get("proj_y", 0))
+		if dx * dx + dy * dy <= splash * splash:
+			return true
+	if not bool(shot.get("line_attack", false)):
+		return false
+	var x0 = int(shot.get("x", 0)) / SimConst.FP
+	var y0 = int(shot.get("y", 0)) / SimConst.FP
+	var x1 = int(shot.get("proj_x", 0)) / SimConst.FP
+	var y1 = int(shot.get("proj_y", 0)) / SimConst.FP
+	var tx = int(row.get("tile_x", 0))
+	var ty = int(row.get("tile_y", 0))
+	var fw = maxi(1, int(row.get("fw", 1)))
+	var fh = maxi(1, int(row.get("fh", 1)))
+	var steps = maxi(1, maxi(absi(x1 - x0), absi(y1 - y0)))
+	for i in steps + 1:
+		var u = float(i) / float(steps)
+		var sx = int(round(lerpf(float(x0), float(x1), u)))
+		var sy = int(round(lerpf(float(y0), float(y1), u)))
+		if sx >= tx and sy >= ty and sx < tx + fw and sy < ty + fh:
+			return true
+	return false
+
+
+func _building_strike(row: Dictionary, from: Vector2) -> Vector2:
+	var tile = float(SimConst.TILE_PX)
+	var x0 = float(row.get("tile_x", 0)) * tile
+	var y0 = float(row.get("tile_y", 0)) * tile
+	var x1 = x0 + float(maxi(1, int(row.get("fw", 1)))) * tile
+	var y1 = y0 + float(maxi(1, int(row.get("fh", 1)))) * tile
+	var px = clampf(from.x, x0, x1)
+	var py = clampf(from.y, y0, y1)
+	var center = Vector2((x0 + x1) * 0.5, (y0 + y1) * 0.5)
+	var dir = center - Vector2(px, py)
+	if dir.length() < 1.0:
+		dir = Vector2(0, -1)
+	else:
+		dir = dir.normalized()
+	return Vector2(px, py) + dir * 8.0
+
+
+func _arcane_point(shot: Dictionary, buildings: Array) -> Vector2:
+	var tid = int(shot.get("target_id", 0))
+	for row in buildings:
+		if int(row.get("id", -1)) == tid:
+			return _building_strike(row, shot.get("body", Vector2.ZERO))
+	if not buildings.is_empty():
+		return _building_strike(buildings[0], shot.get("body", Vector2.ZERO))
+	var live = sim.entity_by_id(tid) if tid != 0 else null
+	if live != null and live.alive and live.kind == SimEntity.Kind.UNIT:
+		return _hit_pos(live)
+	var row = _watch.get(tid, {})
+	if not row.is_empty() and int(row.get("kind", 0)) == SimEntity.Kind.UNIT:
+		return row.get("hit", Vector2.ZERO)
+	return _fp_to_px(int(shot.get("proj_x", 0)), int(shot.get("proj_y", 0)))
+
+
+func _stone_building(type_id: String) -> bool:
+	if sim == null or type_id == "":
+		return false
+	var data = sim.lib.building(type_id)
+	return data != null and int(data.stone) > 0
+
+
+func _wizard_shot(e: SimEntity) -> bool:
+	# Battlemages, shamans, and the arcane spires. Their shot is magic.
+	return e.attack_type == "magic"
+
+
+func _emit_blood(at: Vector2, salt: int) -> void:
+	if not _fx_visible(at):
+		return
+	for i in 26:
+		var u = _fx_u(salt * 41 + i * 19 + sim.tick)
+		var u2 = _fx_u(salt * 7 + i * 23 + 3)
+		var ang = u * TAU
+		var splat = i >= 18
+		var spd = (28.0 + u2 * 36.0) if splat else (95.0 + u2 * 120.0)
+		var tone = 0.72 + u2 * 0.28
+		_push_pop({
+			"kind": "blood",
+			"x": at.x,
+			"y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.65 - (16.0 if splat else 40.0),
+			"grav": 140.0 if splat else 220.0,
+			"age": 0.0,
+			"life": 0.42 + u * 0.08,
+			"w": 9.0 + u2 * 4.0 if splat else 5.0 + u2 * 3.0,
+			"h": 7.0 if splat else 4.0 + u * 2.0,
+			"rot": ang * 0.25,
+			"spin": (u2 - 0.5) * 4.0,
+			"grow": 1.0,
+			"r": tone, "g": 0.04 + u2 * 0.06, "b": 0.04, "a": 1.0,
+		})
+
+
+func _emit_hit_sparks(at: Vector2, salt: int) -> void:
+	if not _fx_visible(at):
+		return
+	_push_pop({
+		"kind": "flash",
+		"x": at.x, "y": at.y,
+		"vx": 0.0, "vy": 0.0, "grav": 0.0,
+		"age": 0.0, "life": 0.12,
+		"w": 3.0, "h": 13.0,
+		"rot": 0.0, "spin": 0.0, "grow": 1.0,
+		"r": 1.0, "g": 0.96, "b": 0.82, "a": 1.0,
+	})
+	for i in 10:
+		var u = _fx_u(salt * 19 + i * 7 + 2)
+		var ang = u * TAU
+		var spd = 70.0 + u * 130.0
+		_push_pop({
+			"kind": "spark",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.7 - 20.0,
+			"grav": 60.0,
+			"age": 0.0,
+			"life": 0.16 + u * 0.08,
+			"w": 6.0 + u * 3.0,
+			"h": 2.2,
+			"rot": ang,
+			"spin": 0.0,
+			"grow": 1.0,
+			"r": 1.0, "g": 0.92, "b": 0.55, "a": 1.0,
+		})
+
+
+func _emit_impact(at: Vector2, heavy: bool, stone: bool, salt: int) -> void:
+	if not _fx_visible(at):
+		return
+	var chips = 30 if heavy else 20
+	var dusts = 14 if heavy else 9
+	var sparks = 22 if heavy else 14
+	var kick = 1.45 if heavy else 1.2
+	for i in chips:
+		var u = _fx_u(salt * 43 + i * 11 + 1)
+		var u2 = _fx_u(salt * 9 + i * 27 + 8)
+		var ang = u * TAU
+		var spd = (100.0 + u2 * 120.0) * kick
+		var col = _chip_color(stone, u2)
+		if u > 0.65:
+			col = Color(0.96, 0.9, 0.72) if not stone else Color(0.94, 0.93, 0.88)
+		_push_pop({
+			"kind": "chip",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.55 - 48.0 * kick,
+			"grav": 220.0,
+			"age": 0.0,
+			"life": 0.4 + u * 0.12,
+			"w": 5.0 + u2 * 4.0,
+			"h": 3.0 + u * 2.0,
+			"rot": ang,
+			"spin": (u2 - 0.5) * 14.0,
+			"grow": 1.0,
+			"r": col.r, "g": col.g, "b": col.b, "a": 1.0,
+		})
+	for i in dusts:
+		var u = _fx_u(salt * 17 + i * 13 + 4)
+		var ang = u * TAU
+		var col = Color(0.62, 0.6, 0.56) if stone else Color(0.62, 0.5, 0.32)
+		_push_pop({
+			"kind": "dust",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * (18.0 + u * 22.0),
+			"vy": -16.0 - u * 20.0,
+			"grav": -12.0,
+			"age": 0.0,
+			"life": 0.34 + u * 0.12,
+			"w": 7.0 + u * 5.0,
+			"h": 6.0,
+			"rot": 0.0,
+			"spin": 0.0,
+			"grow": 1.8,
+			"r": col.r, "g": col.g, "b": col.b, "a": 0.55,
+		})
+	for i in sparks:
+		var u = _fx_u(salt * 23 + i * 31 + 6)
+		var ang = u * TAU
+		var spd = (70.0 + u * 110.0) * kick
+		_push_pop({
+			"kind": "spark",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.65 - 40.0,
+			"grav": 90.0,
+			"age": 0.0,
+			"life": 0.32 + u * 0.1,
+			"w": 6.0 + u * 4.0,
+			"h": 2.5,
+			"rot": ang,
+			"spin": 0.0,
+			"grow": 1.0,
+			"r": 1.0, "g": 0.86, "b": 0.45, "a": 1.0,
+		})
+
+
+func _chip_color(stone: bool, u: float) -> Color:
+	if stone:
+		return Color(0.62 + u * 0.28, 0.6 + u * 0.26, 0.55 + u * 0.22)
+	# Pale splinters, so they read on a dark timber wall.
+	return Color(0.72 + u * 0.22, 0.48 + u * 0.22, 0.18 + u * 0.08)
+
+
+func _emit_arcane(at: Vector2, salt: int) -> void:
+	if not _fx_visible(at):
+		return
+	_push_pop({
+		"kind": "flash",
+		"x": at.x, "y": at.y,
+		"vx": 0.0, "vy": 0.0, "grav": 0.0,
+		"age": 0.0, "life": 0.22,
+		"w": 14.0, "h": 30.0,
+		"rot": 0.0, "spin": 0.0, "grow": 1.0,
+		"r": 0.85, "g": 0.95, "b": 1.0, "a": 1.0,
+	})
+	_push_pop({
+		"kind": "ring",
+		"x": at.x, "y": at.y,
+		"vx": 0.0, "vy": 0.0, "grav": 0.0,
+		"age": 0.0, "life": 0.32,
+		"w": 10.0, "h": 46.0,
+		"rot": 0.0, "spin": 0.0, "grow": 1.0,
+		"r": 0.4, "g": 0.78, "b": 1.0, "a": 1.0,
+	})
+	for i in 16:
+		var u = _fx_u(salt * 37 + i * 15 + 2)
+		var ang = float(i) / 16.0 * TAU + u * 0.2
+		var spd = 60.0 + u * 150.0
+		_push_pop({
+			"kind": "spark",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.85 - 10.0,
+			"grav": 40.0,
+			"age": 0.0,
+			"life": 0.28 + u * 0.1,
+			"w": 7.0 + u * 4.0,
+			"h": 2.5,
+			"rot": ang,
+			"spin": 0.0,
+			"grow": 1.0,
+			"r": 0.55 + u * 0.45, "g": 0.82, "b": 1.0, "a": 1.0,
+		})
+
+
+func _trail_fireball(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	var row = _trail.get(e.id, {})
+	var last: Vector2 = row.get("pos", pos)
+	if last.distance_to(pos) < 5.0 and not row.is_empty():
+		return
+	var dir = pos - last
+	if dir.length() < 0.5:
+		dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	else:
+		dir = dir.normalized()
+	_trail[e.id] = {"pos": pos}
+	for i in 4:
+		var u = _fx_u(e.id * 19 + i * 11 + sim.tick)
+		var side = Vector2(-dir.y, dir.x) * (u - 0.5) * 8.0
+		_push_pop({
+			"kind": "flame",
+			"x": pos.x - dir.x * (8.0 + float(i) * 5.0) + side.x,
+			"y": pos.y - dir.y * (8.0 + float(i) * 5.0) + side.y,
+			"vx": -dir.x * (12.0 + u * 14.0),
+			"vy": -dir.y * (12.0 + u * 14.0) - 6.0,
+			"grav": -8.0,
+			"age": 0.0,
+			"life": 0.4 + u * 0.08,
+			"w": 5.0 + u * 3.0,
+			"h": 4.0,
+			"rot": 0.0,
+			"spin": 0.0,
+			"grow": 0.7,
+			"r": 0.35 + u * 0.4, "g": 0.7 + u * 0.2, "b": 1.0, "a": 0.95,
+		})
+
+
+func _trail_wind(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	if not _trail_due(e.id, pos, 7.0):
+		return
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	_push_pop({
+		"kind": "dust",
+		"x": pos.x - dir.x * 12.0,
+		"y": pos.y - dir.y * 12.0,
+		"vx": -dir.x * 8.0,
+		"vy": -dir.y * 8.0,
+		"grav": 0.0,
+		"age": 0.0,
+		"life": 0.16,
+		"w": 3.0,
+		"h": 2.0,
+		"rot": 0.0,
+		"spin": 0.0,
+		"grow": 1.4,
+		"r": 0.86, "g": 0.88, "b": 0.82, "a": 0.35,
+	})
+
+
+func _trail_boulder(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	if not _trail_due(e.id, pos, 6.0):
+		return
+	var dir = Vector2.RIGHT.rotated(float(pose["rot"]))
+	for i in 2:
+		var u = _fx_u(e.id * 11 + i * 7 + sim.tick)
+		var side = Vector2(-dir.y, dir.x) * (u - 0.5) * 6.0
+		_push_pop({
+			"kind": "dust" if i == 0 else "chip",
+			"x": pos.x - dir.x * (10.0 + float(i) * 6.0) + side.x,
+			"y": pos.y - dir.y * (10.0 + float(i) * 6.0) + side.y,
+			"vx": -dir.x * 14.0,
+			"vy": -dir.y * 10.0,
+			"grav": 30.0,
+			"age": 0.0,
+			"life": 0.32 + u * 0.08,
+			"w": 5.0 + u * 3.0,
+			"h": 3.0,
+			"rot": u * TAU,
+			"spin": 2.0,
+			"grow": 1.5,
+			"r": 0.55, "g": 0.48, "b": 0.36, "a": 0.55,
+		})
+
+
+func _trail_due(id: int, pos: Vector2, gap: float) -> bool:
+	var row = _trail.get(id, {})
+	var last: Vector2 = row.get("pos", pos)
+	if not row.is_empty() and last.distance_to(pos) < gap:
+		return false
+	_trail[id] = {"pos": pos}
+	return true
+
+
+func _draw_fireball(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	var at = _p(pos)
+	var src = _fp_to_px(e.proj_sx, e.proj_sy)
+	var back_dir = src - pos
+	if back_dir.length() < 1.0:
+		back_dir = Vector2.LEFT.rotated(float(pose["rot"]))
+	else:
+		back_dir = back_dir.normalized()
+	var flick = 0.9 + 0.1 * sin(float(Time.get_ticks_msec()) * 0.02 + float(e.id))
+	for i in 5:
+		var back = at + back_dir * (8.0 + float(i) * 6.0)
+		var rad = (7.5 - float(i) * 1.1) * flick
+		var alpha = 0.7 - float(i) * 0.1
+		_pen.draw_circle(back, rad, Color(0.15, 0.4, 1.0, alpha))
+		_pen.draw_circle(back, maxf(1.5, rad * 0.4), Color(0.7, 0.9, 1.0, alpha))
+	_pen.draw_circle(at, 7.0 * flick, Color(0.25, 0.62, 1.0, 1.0))
+	_pen.draw_circle(at, 4.0 * flick, Color(0.82, 0.96, 1.0, 1.0))
+	_pen.draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), Color(1, 1, 1, 1))
+
+
+func _draw_fireball_glow(e: SimEntity) -> void:
+	var pose = _projectile_pose(e)
+	var pos: Vector2 = pose["pos"]
+	if not _fx_visible(pos):
+		return
+	var at = _p(pos)
+	var flick = 0.86 + 0.14 * sin(float(Time.get_ticks_msec()) * 0.02 + float(e.id))
+	_pen.draw_circle(at, 18.0 * flick, Color(0.2, 0.45, 1.0, 0.55))
+	_pen.draw_circle(at, 11.0 * flick, Color(0.45, 0.75, 1.0, 0.8))
+
+
+func _step_pops(delta: float) -> void:
+	var dt = clampf(delta, 0.0, 0.05)
+	var kept: Array = []
+	for pop in _pops:
+		var age = float(pop["age"]) + dt
+		if age >= float(pop["life"]):
+			continue
+		pop["age"] = age
+		pop["x"] = float(pop["x"]) + float(pop["vx"]) * dt
+		pop["y"] = float(pop["y"]) + float(pop["vy"]) * dt
+		pop["vy"] = float(pop["vy"]) + float(pop["grav"]) * dt
+		pop["rot"] = float(pop["rot"]) + float(pop["spin"]) * dt
+		kept.append(pop)
+	_pops = kept
+
+
+func _draw_pops() -> void:
+	if _pen == null:
+		return
+	for pop in _pops:
+		var at = Vector2(float(pop["x"]), float(pop["y"]))
+		if not _fx_visible(at):
+			continue
+		var t = clampf(float(pop["age"]) / maxf(0.001, float(pop["life"])), 0.0, 1.0)
+		var alpha = float(pop["a"]) * (1.0 - t)
+		if alpha <= 0.02:
+			continue
+		var kind = str(pop["kind"])
+		var col = Color(float(pop["r"]), float(pop["g"]), float(pop["b"]), alpha)
+		if kind == "plus":
+			_draw_plus(_p(at), float(pop["w"]), alpha)
+		elif kind == "flash":
+			var rad = lerpf(float(pop["w"]), float(pop["h"]), t)
+			_pen.draw_circle(_p(at), rad, Color(float(pop["r"]), float(pop["g"]), float(pop["b"]), alpha * 0.9))
+			_pen.draw_circle(_p(at), rad * 0.45, Color(1.0, 1.0, 1.0, alpha))
+		elif kind == "ring":
+			var rad = lerpf(float(pop["w"]), float(pop["h"]), t)
+			_pen.draw_arc(_p(at), rad, 0.0, TAU, 32, Color(col.r, col.g, col.b, alpha), 3.5)
+		elif kind == "dust":
+			var grow = lerpf(1.0, float(pop["grow"]), t)
+			var w = float(pop["w"]) * grow
+			_pen.draw_rect(Rect2(_p(at) - Vector2(w, w) * 0.5, Vector2(w, w)), col)
+		elif kind == "flame":
+			var rad = float(pop["w"]) * lerpf(1.0, float(pop["grow"]), t)
+			_pen.draw_circle(_p(at), rad, col)
+			_pen.draw_circle(_p(at), maxf(1.0, rad * 0.4), Color(0.9, 0.97, 1.0, alpha))
+		else:
+			var w = float(pop["w"])
+			var h = float(pop["h"])
+			_pen.draw_set_transform(_p(at), float(pop["rot"]), Vector2.ONE)
+			_pen.draw_rect(Rect2(Vector2(-w, -h) * 0.5, Vector2(w, h)), col)
+			if kind == "spark":
+				_pen.draw_rect(Rect2(Vector2(-1, -1), Vector2(2, 2)), Color(1, 1, 0.9, alpha))
+			_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _draw_plus(at: Vector2, arm: float, alpha: float) -> void:
+	var thick = 3.0
+	_pen.draw_rect(Rect2(at.x - arm - 1.0, at.y - thick * 0.5 - 1.0, arm * 2.0 + 2.0, thick + 2.0), Color(0.02, 0.16, 0.04, alpha))
+	_pen.draw_rect(Rect2(at.x - thick * 0.5 - 1.0, at.y - arm - 1.0, thick + 2.0, arm * 2.0 + 2.0), Color(0.02, 0.16, 0.04, alpha))
+	_pen.draw_rect(Rect2(at.x - arm, at.y - thick * 0.5, arm * 2.0, thick), Color(0.4, 0.95, 0.32, alpha))
+	_pen.draw_rect(Rect2(at.x - thick * 0.5, at.y - arm, thick, arm * 2.0), Color(0.4, 0.95, 0.32, alpha))
+	_pen.draw_rect(Rect2(at.x - thick * 0.5, at.y - thick * 0.5, thick, thick), Color(0.9, 1.0, 0.85, alpha))
+
+
+func _push_pop(pop: Dictionary) -> void:
+	if _pops.size() > 480:
+		_pops.pop_front()
+	_pops.append(pop)
+
+
+func combat_count(kind: String) -> int:
+	var n = 0
+	for pop in _pops:
+		if str(pop.get("kind", "")) == kind:
+			n += 1
+	return n
+
+
+func combat_peak_age(kind: String) -> float:
+	var best = -1.0
+	for pop in _pops:
+		if str(pop.get("kind", "")) != kind:
+			continue
+		best = maxf(best, float(pop.get("age", 0.0)))
+	return best
+
+
+func _combat_snap(e: SimEntity) -> Dictionary:
+	var hit = _tracked_pos(e)
+	var body = hit
+	if e.kind == SimEntity.Kind.UNIT:
+		hit = _hit_pos(e)
+		body = hit
+	elif e.kind == SimEntity.Kind.PROJECTILE:
+		body = _projectile_pose(e)["pos"]
+		hit = body
+	elif e.kind == SimEntity.Kind.BUILDING:
+		body = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, (float(e.tile_y) + float(e.fh) * 0.5) * SimConst.TILE_PX)
+		hit = body
+	return {
+		"id": e.id,
+		"kind": e.kind,
+		"type_id": e.type_id,
+		"hp": e.hp,
+		"hp_max": e.hp_max,
+		"attack_cd": e.attack_cd,
+		"attack_type": e.attack_type,
+		"target_id": e.target_id,
+		"splash": e.splash,
+		"line_attack": e.line_attack,
+		"role": e.role,
+		"x": e.x,
+		"y": e.y,
+		"proj_x": e.proj_x,
+		"proj_y": e.proj_y,
+		"tile_x": e.tile_x,
+		"tile_y": e.tile_y,
+		"fw": e.fw,
+		"fh": e.fh,
+		"hit": hit,
+		"body": body,
+	}
+
+
+func _hit_pos(e: SimEntity) -> Vector2:
+	return _unit_px(e) + Vector2(0, -28)
+
+
+func _head_pos(e: SimEntity) -> Vector2:
+	return _unit_px(e) + Vector2(0, -78)
+
+
+func _fp_to_px(x: int, y: int) -> Vector2:
+	return Vector2(float(x) / float(SimConst.FP) * SimConst.TILE_PX, float(y) / float(SimConst.FP) * SimConst.TILE_PX)
+
+
+func _fx_visible(at: Vector2) -> bool:
+	if sim == null or sim.players.is_empty():
+		return true
+	var tx = int(floor(at.x / float(SimConst.TILE_PX)))
+	var ty = int(floor(at.y / float(SimConst.TILE_PX)))
+	return sim.fog_at(_local_slot(), tx, ty) == 2
+
+
+func _fx_u(n: int) -> float:
+	var x = n & 0x7fffffff
+	if x == 0:
+		x = 1
+	x = (x ^ (x << 13)) & 0x7fffffff
+	x = (x ^ (x >> 17)) & 0x7fffffff
+	x = (x ^ (x << 5)) & 0x7fffffff
+	return float(x % 10000) / 9999.0
 
 
 func _owner_color(owner: int) -> Color:

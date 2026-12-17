@@ -44,6 +44,23 @@ func _ready() -> void:
 		var code = MapEditorTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--combat-fx-shots"):
+		var shots = CombatFxShots.new()
+		shots.name = "CombatFx"
+		add_child(shots)
+		return
+	if args.has("--projectile-shots"):
+		var flight = CombatFxShots.new()
+		flight.flight_only = true
+		flight.name = "ProjectileShots"
+		add_child(flight)
+		return
+	if args.has("--impact-shots"):
+		var impacts = CombatFxShots.new()
+		impacts.impact_only = true
+		impacts.name = "ImpactShots"
+		add_child(impacts)
+		return
 	if args.has("--lan-discover-test"):
 		var test = LanDiscoverTest.new()
 		test.name = "LanDiscover"
