@@ -12,6 +12,10 @@ func _ready() -> void:
 		var code = OrganicShots.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--map-fit"):
+		var code = MapFitTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--organic-move"):
 		var code = OrganicMoveTest.new().run()
 		get_tree().quit(code)
@@ -71,6 +75,7 @@ func _ready() -> void:
 	session.build_ui_shots = args.has("--build-ui-shots")
 	session.editor_shots = args.has("--editor-shots")
 	session.art_ui_shots = args.has("--art-ui-shots")
+	session.map_wide_shots = args.has("--map-wide-shot")
 	session.painted_bases = args.has("--painted-bases")
 	var stills_at = args.find("--scale-stills")
 	if stills_at >= 0:

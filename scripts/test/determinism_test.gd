@@ -490,8 +490,8 @@ func _bridge_cross() -> int:
 	sim.setup(MAPS[0])
 	var ids: Array = []
 	var n = 0
-	for y in range(24, 36):
-		for x in range(18, 26):
+	for y in range(40, 52):
+		for x in range(34, 42):
 			if n >= 40:
 				break
 			if not sim.is_walkable(x, y):
@@ -505,7 +505,7 @@ func _bridge_cross() -> int:
 	if ids.size() < 40:
 		failures.append("could not place 40 soldiers west of the bridge")
 		return 0
-	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 40, 30, "", 1)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 56, 46, "", 1)
 	var bad = 0
 	var limit = 2600
 	while sim.tick < limit:
@@ -517,7 +517,7 @@ func _bridge_cross() -> int:
 				continue
 			if not _on_ground(sim, e):
 				bad += 1
-			if e.x / SimConst.FP >= 32:
+			if e.x / SimConst.FP >= 48:
 				east += 1
 		if east == ids.size():
 			break
@@ -527,9 +527,9 @@ func _bridge_cross() -> int:
 		var e = sim.entity_by_id(int(id))
 		if e == null:
 			continue
-		if e.x / SimConst.FP >= 32:
+		if e.x / SimConst.FP >= 48:
 			arrived += 1
-		if e.order == SimEntity.Order.MOVE and e.path.is_empty() and e.repath_tries > 24 and e.x / SimConst.FP < 32:
+		if e.order == SimEntity.Order.MOVE and e.path.is_empty() and e.repath_tries > 24 and e.x / SimConst.FP < 48:
 			oscillating += 1
 	var by_x = {}
 	for id in ids:
@@ -537,7 +537,7 @@ func _bridge_cross() -> int:
 		if e2 == null:
 			continue
 		var xx = e2.x / SimConst.FP
-		if xx >= 34 and xx <= 42:
+		if xx >= 50 and xx <= 58:
 			by_x[xx] = int(by_x.get(xx, 0)) + 1
 	var deepest = 0
 	for key in by_x.keys():
@@ -557,8 +557,8 @@ func _check_forest_cross() -> void:
 	sim.setup(MAPS[0])
 	var ids: Array = []
 	var n = 0
-	for y in range(40, 48):
-		for x in range(8, 16):
+	for y in range(42, 50):
+		for x in range(34, 42):
 			if n >= 30:
 				break
 			if not sim.is_walkable(x, y):
@@ -567,15 +567,15 @@ func _check_forest_cross() -> void:
 			if u != null:
 				ids.append(u.id)
 				n += 1
-	var buried = sim.debug_spawn(0, "human_shieldman", 19, 37)
-	if buried == null or sim.is_walkable(19, 37):
+	var buried = sim.debug_spawn(0, "human_shieldman", 28, 56)
+	if buried == null or sim.is_walkable(28, 56):
 		failures.append("forest tile did not accept the buried soldier")
 		return
 	ids.append(buried.id)
-	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 48, 28, "", 1)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 60, 46, "", 1)
 	var bad = 0
 	var crossed = -1
-	while sim.tick < 2800:
+	while sim.tick < 4200:
 		sim.step()
 		var east = 0
 		for id in ids:
@@ -584,7 +584,7 @@ func _check_forest_cross() -> void:
 				continue
 			if not _on_ground(sim, e):
 				bad += 1
-			if e.x / SimConst.FP >= 32:
+			if e.x / SimConst.FP >= 48:
 				east += 1
 		if east == ids.size():
 			crossed = sim.tick
@@ -593,7 +593,7 @@ func _check_forest_cross() -> void:
 	_check(bad == 0, "forest group left walkable ground")
 	_check(crossed > 0, "forest group did not clear the river by tick %d" % sim.tick)
 	var buried_now = sim.entity_by_id(buried.id)
-	_check(buried_now != null and buried_now.x / SimConst.FP >= 32, "soldier who started in the trees did not cross")
+	_check(buried_now != null and buried_now.x / SimConst.FP >= 48, "soldier who started in the trees did not cross")
 
 
 func _check_edge_clamp() -> void:
@@ -640,19 +640,19 @@ func _check_split_banks() -> void:
 	sim.ai_enabled = false
 	sim.setup(MAPS[0])
 	var west: Array = []
-	for y in [22, 23, 24]:
-		var u = sim.debug_spawn(0, "human_shieldman", 26, y)
+	for y in [44, 45, 46]:
+		var u = sim.debug_spawn(0, "human_shieldman", 42, y)
 		if u != null:
 			west.append(u.id)
 	var east: Array = []
 	for i in 12:
-		var u2 = sim.debug_spawn(0, "human_shieldman", 36 + (i % 3), 28 + i / 3)
+		var u2 = sim.debug_spawn(0, "human_shieldman", 50 + (i % 3), 44 + i / 3)
 		if u2 != null:
 			east.append(u2.id)
 	var ids = west.duplicate()
 	ids.append_array(east)
 	_check(west.size() == 3 and east.size() == 12, "split group placed")
-	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 44, 30, "", 1)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 62, 46, "", 1)
 	var bad = 0
 	var through = {}
 	var idle_early = 0
@@ -668,7 +668,7 @@ func _check_split_banks() -> void:
 				bad += 1
 			var tx = e.x / SimConst.FP
 			var ty = e.y / SimConst.FP
-			if west.has(id) and tx >= 30 and tx <= 31 and ty >= 29 and ty <= 32:
+			if west.has(id) and tx >= 45 and tx <= 47 and ty >= 43 and ty <= 48:
 				through[id] = true
 			if sim.tick >= 2 and e.order == SimEntity.Order.IDLE and maxi(absi(tx - e.dest_tx), absi(ty - e.dest_ty)) > e.arrive_r:
 				idle_early += 1
