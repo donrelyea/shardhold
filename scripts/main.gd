@@ -40,6 +40,10 @@ func _ready() -> void:
 		var code = ArtSheetsTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--map-editor-test"):
+		var code = MapEditorTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--lan-discover-test"):
 		var test = LanDiscoverTest.new()
 		test.name = "LanDiscover"
@@ -69,6 +73,7 @@ func _ready() -> void:
 	session.gather_shots = args.has("--gather-shots")
 	session.ochre_stills = args.has("--ochre-stills")
 	session.build_ui_shots = args.has("--build-ui-shots")
+	session.editor_shots = args.has("--editor-shots")
 	session.art_ui_shots = args.has("--art-ui-shots")
 	session.tutorial_shots = args.has("--tutorial-shots")
 	session.painted_bases = args.has("--painted-bases")

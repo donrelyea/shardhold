@@ -110,6 +110,11 @@ var tutorial_saved: bool = false
 var tutorial_shots: bool = false
 var scale_stills: String = ""
 var hide_chrome: bool = false
+var editor_shots: bool = false
+var menu_slots: int = 0
+var map_editor: MapEditor
+var menu_warn: Label
+var host_warn: Label
 var _join_sig: String = "\t"
 var _fullscreen_at: int = -1000
 
@@ -151,6 +156,8 @@ func _ready() -> void:
 		_capture_painted_bases()
 	elif tutorial_shots:
 		_capture_tutorial_shots()
+	elif editor_shots:
+		_capture_editor_shots()
 	elif scale_stills != "":
 		_capture_scale_stills()
 	elif shots_mode:
@@ -236,6 +243,9 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 	sim.ai_enabled = with_ai
 	sim.ai_profile = ai_profile
 	sim.sandbox = sandbox_mode
+	if menu_slots > 0:
+		sim.open_starts = menu_slots
+	menu_slots = 0
 	if p1_faction != "":
 		sim.faction_override[0] = p1_faction
 	if p2_faction != "":
@@ -359,6 +369,7 @@ func _capture_tutorial_shots() -> void:
 	shot_busy = true
 	await _shoot_lesson(0, "tutorial-march", "army")
 	await _shoot_lesson(2, "tutorial-foundations", "worker")
+	await _shoot_lesson(3, "tutorial-muster", "barracks")
 	await _shoot_lesson(5, "tutorial-battle", "army")
 	get_tree().quit(0)
 
@@ -375,6 +386,10 @@ func _shoot_lesson(index: int, stem: String, pick: String) -> void:
 			break
 		forced_tip = "human_mage_tower"
 		force_tree = true
+	elif pick == "barracks":
+		for id in sim.buildings_with_role(0, "barracks"):
+			selected = [id]
+			break
 	else:
 		for e in sim.entities:
 			if e.alive and e.owner == 0 and e.kind == SimEntity.Kind.UNIT and e.role != "worker":
@@ -1426,7 +1441,7 @@ func _open_menu() -> void:
 	menu_layer.layer = 20
 	menu_layer.name = "Front"
 	add_child(menu_layer)
-	var panel = _menu_panel(240)
+	var panel = _menu_panel(280)
 	var box = _menu_box(panel)
 	var title = Label.new()
 	title.text = "Shardhold"
@@ -1437,7 +1452,82 @@ func _open_menu() -> void:
 	_menu_button(box, "Skirmish", _open_skirmish)
 	_menu_button(box, "Host LAN game", _open_lan_host)
 	_menu_button(box, "Join LAN game", _open_lan_join)
+	_menu_button(box, "Map editor", _open_editor)
 	_menu_button(box, "Options", _open_options)
+
+
+func _open_editor() -> void:
+	_close_menu()
+	_dismiss_editor()
+	map_editor = MapEditor.new()
+	map_editor.name = "MapEditor"
+	map_editor.closed.connect(_close_editor)
+	add_child(map_editor)
+	if router != null:
+		router.set_process_unhandled_input(false)
+	if world != null:
+		world.visible = false
+	if hud != null:
+		hud.visible = false
+
+
+func _close_editor() -> void:
+	_dismiss_editor()
+	_open_menu()
+
+
+func _dismiss_editor() -> void:
+	if map_editor != null:
+		if map_editor.closed.is_connected(_close_editor):
+			map_editor.closed.disconnect(_close_editor)
+		map_editor.queue_free()
+		map_editor = null
+	if router != null:
+		router.set_process_unhandled_input(true)
+	if world != null:
+		world.visible = true
+	if hud != null:
+		hud.visible = true
+
+
+func _capture_editor_shots() -> void:
+	shots_mode = false
+	_open_editor()
+	map_editor.show_showcase()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	map_editor.focus_shot_wide()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-overview")
+	map_editor.focus_shot_bridge()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-bridge")
+	var path = map_editor.save_current()
+	_dismiss_editor()
+	if path == "":
+		print("EDITOR SHOT save failed")
+		get_tree().quit(1)
+		return
+	p1_faction = "human"
+	p2_faction = "orc"
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	match_map = path
+	_start_match(12345, false)
+	if sim != null and sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	for _i in 8:
+		sim.step()
+	camera.zoom = _zoom_px(22)
+	center_camera(Vector2(24 * SimConst.TILE_PX, 26 * SimConst.TILE_PX))
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("map-editor-ingame")
+	get_tree().quit(0)
 
 
 func _open_skirmish() -> void:
@@ -1483,10 +1573,12 @@ func _open_skirmish() -> void:
 	box.add_child(menu_enemy)
 	box.add_child(_menu_label("Map"))
 	menu_map = OptionButton.new()
-	menu_map.add_item("River skirmish", 0)
-	menu_map.add_item("Crossroads (4 starts, 1v1)", 1)
+	MapCatalog.fill(menu_map, false)
 	menu_map.focus_mode = Control.FOCUS_NONE
 	box.add_child(menu_map)
+	menu_warn = _menu_label("")
+	menu_warn.visible = false
+	box.add_child(menu_warn)
 	box.add_child(_menu_label("AI difficulty"))
 	menu_diff = OptionButton.new()
 	menu_diff.add_item("Very Easy", 0)
@@ -1654,16 +1746,19 @@ func _open_lan_host() -> void:
 	box.add_child(lan_name)
 	box.add_child(_menu_label("Map"))
 	lan_map = OptionButton.new()
-	lan_map.add_item("River skirmish", 0)
-	lan_map.add_item("Crossroads", 1)
+	MapCatalog.fill(lan_map, true)
 	lan_map.focus_mode = Control.FOCUS_NONE
 	box.add_child(lan_map)
 	box.add_child(_menu_label("Players"))
 	lan_slots = OptionButton.new()
 	lan_slots.add_item("2 players", 2)
-	lan_slots.add_item("4 players (Crossroads)", 4)
+	lan_slots.add_item("3 players", 3)
+	lan_slots.add_item("4 players", 4)
 	lan_slots.focus_mode = Control.FOCUS_NONE
 	box.add_child(lan_slots)
+	host_warn = _menu_label("")
+	host_warn.visible = false
+	box.add_child(host_warn)
 	box.add_child(_menu_label("Your faction"))
 	menu_race = _faction_button()
 	box.add_child(menu_race)
@@ -1678,21 +1773,25 @@ func _open_lan_host() -> void:
 
 func _confirm_host() -> void:
 	var players = 2
-	if lan_slots != null and lan_slots.selected == 1:
-		players = 4
-	var path = MAP
-	var label = "River skirmish"
-	if lan_map != null and lan_map.selected == 1:
-		path = "res://data/map_crossroads.json"
-		label = "Crossroads"
-	if players > 2 and lan_map.selected == 0:
-		_say("Four players need the Crossroads map.")
+	if lan_slots != null:
+		players = lan_slots.get_selected_id()
+	var picked = MapCatalog.choice(lan_map)
+	var path = str(picked["path"])
+	var label = str(picked["label"])
+	var warning = MapCatalog.slot_warning(path, players)
+	if warning != "":
+		if host_warn != null:
+			host_warn.text = warning
+			host_warn.visible = true
+		_say(warning)
 		return
+	if host_warn != null:
+		host_warn.visible = false
 	var parsed = int(lan_seed.text) if lan_seed != null else 12345
 	if parsed == 0 and (lan_seed == null or lan_seed.text != "0"):
 		parsed = 12345
 	var who = lan_name.text if lan_name != null else "Host"
-	if not lan.host_lobby(who, label, path, parsed, players):
+	if not lan.host_lobby(who, label, path, parsed, players, MapCatalog.body_for(path)):
 		_say(lan.status)
 		return
 	lan.pick_faction = _faction_choice(menu_race.get_selected_id() if menu_race != null else 0)
@@ -2110,7 +2209,17 @@ func _faction_choice(which: int) -> String:
 func _begin_from_menu() -> void:
 	p1_faction = _faction_choice(menu_race.get_selected_id())
 	p2_faction = _faction_choice(menu_enemy.get_selected_id())
-	match_map = "res://data/map_crossroads.json" if menu_map.selected == 1 else "res://data/map_skirmish.json"
+	var picked = MapCatalog.choice(menu_map)
+	var warning = MapCatalog.slot_warning(str(picked["path"]), 2)
+	if warning != "":
+		if menu_warn != null:
+			menu_warn.text = warning
+			menu_warn.visible = true
+		return
+	if menu_warn != null:
+		menu_warn.visible = false
+	match_map = str(picked["path"])
+	menu_slots = 2
 	ai_profile = "easy" if menu_diff.selected == 1 else "very_easy"
 	sandbox_mode = menu_sandbox.button_pressed
 	var parsed = int(menu_seed.text)

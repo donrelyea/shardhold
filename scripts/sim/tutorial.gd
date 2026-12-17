@@ -179,25 +179,27 @@ func objective_text(sim: SimWorld) -> String:
 		return "Lesson complete."
 	match kind:
 		"march":
-			return "Select the four Shieldmen and march them onto the gold banner.  %d/4 there." % _inside(sim, 0)
+			return "Select the four Shieldmen and right-click the gold banner.  %d/4 there." % _inside(sim, 0)
 		"stockpile":
 			var p = sim.players[0]
-			return "Deliver 40 gold and 20 timber to the Town Hall.  %d gold, %d timber so far." % [p.gold_deposited, p.timber_deposited]
+			return "Select the Peasants. Right-click the mine and the trees, and deliver 40 gold and 20 timber to the Town Hall.  %d gold, %d timber so far." % [p.gold_deposited, p.timber_deposited]
 		"foundations":
 			if not _complete_role(sim, 0, "barracks") or not _complete_role(sim, 0, "storehouse") or not _complete_role(sim, 0, "blacksmith"):
-				return "Finish a Barracks, a Storehouse, and a Blacksmith."
+				return "Select a Peasant and build a Barracks, a Storehouse, and a Blacksmith."
 			if not _complete_role(sim, 0, "keep"):
-				return "Upgrade the Town Hall to a Keep."
-			return "Place a Mage Tower and let the Peasants finish it."
+				return "Select the Town Hall and press Upgrade Keep."
+			return "Select a Peasant and place the Mage Tower on open grass."
 		"muster":
-			var rallied = "Rally set." if _rally_ready(sim) else "Set a rally point."
-			return "Train three Shieldmen (%d/3).  %s" % [mini(3, sim.count_role(0, "infantry")), rallied]
+			var trained = mini(3, sim.count_role(0, "infantry"))
+			if _rally_ready(sim):
+				return "Train three Shieldmen (%d/3). The Barracks rally point is set." % trained
+			return "Train three Shieldmen (%d/3). Select the Barracks, then right-click open grass to set its rally point." % trained
 		"line":
-			return "Deploy the company on the banner, infantry in front and archers behind.  %d/6 there." % _inside(sim, 0)
+			return "Select all six and right-click the gold banner, infantry in front and archers behind.  %d/6 there." % _inside(sim, 0)
 		"battle":
 			if _army(sim, 0).is_empty() and sim.tick > 30:
-				return "Your company fell. Return to the menu and try the lesson again."
-			return "Destroy the orc warband.  %d Ravagers left." % sim.count_role(1, "infantry")
+				return "Your company fell. Open the tutorial menu and try the lesson again."
+			return "Select your soldiers, press A, then left-click the gold banner on the orc camp.  %d Ravagers left." % sim.count_role(1, "infantry")
 		_:
 			return ""
 
@@ -207,21 +209,21 @@ func hint_text(sim: SimWorld) -> String:
 		return "This lesson stays unlocked on this computer."
 	match kind:
 		"march":
-			return "Arrow keys, the screen edge, or W Q E D move the camera. Left-click or drag a box to select. Right-click the banner to move. A and S pan only when nothing is selected."
+			return "Arrow keys, the screen edge, or W Q E D move the camera. Left-click one soldier, or drag a box around all four. Right-click inside the gold rectangle. A and S pan the camera only when nothing is selected."
 		"stockpile":
-			return "Select the Peasants. Right-click the gold mine, and right-click the trees. They fill their arms, then haul each load back to the hall."
+			return "Right-click the gold mine for gold, and right-click the trees for timber. Each Peasant carries one load back to the Town Hall."
 		"foundations":
 			if not _complete_role(sim, 0, "barracks") or not _complete_role(sim, 0, "storehouse") or not _complete_role(sim, 0, "blacksmith"):
-				return "Select a Peasant and hover Mage Tower. The gold line under the portrait names the Keep and the Blacksmith, and the Keep names the Barracks and the Storehouse. Right-click the button for the whole tree."
+				return "Hover Mage Tower. The gold line under the portrait names the Keep and the Blacksmith, and the Keep names the Barracks and the Storehouse. Right-click Mage Tower for the whole tree, then left-click open grass to place each building."
 			if not _complete_role(sim, 0, "keep"):
-				return "Select the Town Hall and press Upgrade Keep. The button stays dim, and the gold line says why, until a Barracks and a Storehouse have been placed."
-			return "Mage Tower stays dim until the Keep is finished and a Blacksmith is up. The gold line is the same check the build order uses. Then place the tower on open grass."
+				return "Upgrade Keep stays dim until a Barracks and a Storehouse have been placed. The gold line names whichever one is still missing."
+			return "Mage Tower stays dim until the Keep is finished and a Blacksmith is up. When the button is bright, click it and left-click open grass."
 		"muster":
-			return "Select the Barracks. Press T, or Train Shieldman. The queue holds five. Right-click open ground to set the rally; new soldiers walk there."
+			return "Click the Barracks so only that building is selected, not the soldiers. Press T, or Train Shieldman. Then, still with only the Barracks selected, right-click open grass. New soldiers walk to that flag."
 		"line":
-			return "Drag a box around all six. Ctrl or Cmd plus 1 stores the group; press 1 to recall it, and press 1 again to center the camera. Right-click the banner. Gold tiles are the infantry front. Blue tiles are the archers. Comma and period turn that facing."
+			return "Drag a box around the Shieldmen and the Longbowmen. Ctrl or Cmd plus 1 stores the group; press 1 to select them again, and press 1 again to center the camera. Right-click the gold banner. Gold tiles are the infantry in front. Blue tiles are the archers behind. Comma turns that facing left, period turns it right."
 		"battle":
-			return "Select your soldiers. Press A, then left-click the gold banner on the orc camp. Attack-move means they fight anyone they meet. The Ravagers hold until your line closes, then they come on together."
+			return "A then a left-click is attack-move: they fight anyone they meet on the way to that click. The Ravagers stay put until your line gets close, then they come on together."
 		_:
 			return ""
 

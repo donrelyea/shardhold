@@ -282,8 +282,9 @@ func _build_lesson() -> void:
 	lesson_panel.anchor_bottom = 0.0
 	lesson_panel.offset_left = -340
 	lesson_panel.offset_right = 340
-	lesson_panel.offset_top = 100
-	lesson_panel.offset_bottom = 248
+	# Flush with the bottom of the 46 px resource bar. No gap, no overlap.
+	lesson_panel.offset_top = 46
+	lesson_panel.offset_bottom = 230
 	lesson_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var frame = StyleBoxFlat.new()
 	frame.bg_color = Color("16130f")
@@ -364,7 +365,8 @@ func _sync_lesson(session) -> void:
 		lesson_next.text = "Skirmish"
 	else:
 		lesson_next.text = "Next lesson"
-	lesson_panel.offset_bottom = 292.0 if finished else 248.0
+	lesson_panel.offset_top = 46.0
+	lesson_panel.offset_bottom = 230.0
 
 
 func _enemies_defeated(sim, slot: int) -> bool:
