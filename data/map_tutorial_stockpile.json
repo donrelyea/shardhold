@@ -1,0 +1,28 @@
+{
+  "id": "tutorial_stockpile",
+  "width": 32,
+  "height": 24,
+  "border_water": 1,
+  "forests": [
+    [4, 2, 10, 6]
+  ],
+  "gold_mines": [
+    {"x": 16, "y": 13, "w": 2, "h": 2, "amount": 8000}
+  ],
+  "timber_per_tree": 80,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 6,
+      "hall_y": 12,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 0,
+      "timber": 0,
+      "stone": 0,
+      "workers": 4,
+      "enabled": true
+    }
+  ]
+}

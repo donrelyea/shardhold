@@ -70,7 +70,7 @@ JSON numbers come back as floats from the parser. The loader casts every stat to
 
 The map painter in `MapBuilder` turns each forest and rock rectangle into a deterministic blob with a ragged edge, then lays a visual road between the starts, mines, quarries, and bridge. It does not use the match RNG. The road mask is not part of the state hash, so the same file is the same grid on every machine.
 
-A custom map sets `"format"` to `"painted"` and stores the exact grid. `tiles` is one string per row, using `.` grass, `~` water, `#` rock, `T` tree, `G` gold, and `S` stone. `roads` uses `.` and `+`. Gold and stone tiles are rewritten from `gold_mines` and `stone_mines`, which are the footprints the simulation spawns. A bridge is not its own tile: it is grass across a water gap of at most four tiles, the shape the view already draws as a deck. Shipped maps omit `format`, so this path does not run for them and their grids do not change. The editor writes these files under `user://maps/`.
+A custom map sets `"format"` to `"painted"` and stores the exact grid. `tiles` is one string per row, using `.` grass, `~` water, `#` rock, `T` tree, `G` gold, and `S` stone. `roads` uses `.` and `+`. Gold and stone tiles are rewritten from `gold_mines` and `stone_mines`, which are the footprints the simulation spawns. A bridge is not its own tile: it is grass across a water gap of at most four tiles, the shape the view already draws as a deck. Procedural shipped maps omit `format`, so this path does not run for them and their grids do not change. `data/map_what_lurks_beyond_the_dark_forest.json` is a shipped painted map. The editor writes custom maps under `user://maps/`.
 
 ## Replay
 
@@ -119,6 +119,16 @@ Art, audio, and the network session sit outside the tick. `SpriteLib` loads `dat
 `AudioDirector` owns the Master, Music, SFX, Voice, and UI buses. It watches the world after the tick and never writes back.
 
 `LanSession` is an ENet peer plus a UDP beacon. Local `issue` still enqueues the command, then the session broadcasts that record. A remote command is enqueued as-is, with the sender's tick and sequence. A peer steps only when every other peer has acknowledged far enough that no further command can still arrive for the next tick. The delay starts at 4 and rises with ping. Hashes ride along with those acknowledgements.
+
+## Tutorial
+
+The tutorial is a list of short matches, not a second simulation. `TutorialLesson` picks a small map in `data/map_tutorial_*.json`, then `prepare()` spawns the extra soldiers and sets `SimWorld.work_pace`. Those maps use the same fields as River skirmish and Crossroads. Nothing was added to the map schema. Soldiers, the pre-built barracks, and the orc warband are created after `setup()`, the way debug spawn already works.
+
+`work_pace` multiplies construction, training, hall upgrades, and gathering. It defaults to 1. Skirmish, LAN, and replays never change it, and it is not mixed into the state hash, so the locked match hashes stay on the same path. The tutorial sets it to 10 so a Keep does not take a full minute.
+
+Objectives are read off the simulation: units standing on a banner, resources deposited, finished buildings, a rally flag, a spread formation, or a dead warband. The live match does not script the player's orders. The battle lesson's `coach()` sends one attack-move for the orcs once the player's line is close, through `issue()`, and otherwise they hold. The headless drill uses the same `issue()` door as `ScenarioDriver`.
+
+Progress is `user://tutorial.json`, a list of cleared lesson ids. The first lesson is always open. Clearing one unlocks the next. The picture, the objective panel, and the menu are view state and are not hashed.
 
 ## Still outside the tick
 

@@ -31,6 +31,15 @@ jobs:
           echo "GODOT=${ROOT}/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
           "$ROOT/Godot.app/Contents/MacOS/Godot" --version
 
+      - name: Tutorial levels
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          # The first launch has no class cache, and a headless run of main.gd
+          # then sits open instead of exiting. Import once, then run the test.
+          "$GODOT" --headless --path . --import --quit
+          "$GODOT" --headless --path . -- --tutorial-test
+
       - name: Export universal macOS app
         run: |
           set -euo pipefail

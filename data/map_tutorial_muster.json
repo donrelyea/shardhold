@@ -1,0 +1,22 @@
+{
+  "id": "tutorial_muster",
+  "width": 36,
+  "height": 28,
+  "border_water": 1,
+  "timber_per_tree": 80,
+  "starts": [
+    {
+      "player": 0,
+      "faction": "human",
+      "hall_x": 5,
+      "hall_y": 12,
+      "hall_w": 4,
+      "hall_h": 4,
+      "gold": 800,
+      "timber": 400,
+      "stone": 100,
+      "workers": 2,
+      "enabled": true
+    }
+  ]
+}

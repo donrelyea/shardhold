@@ -7,6 +7,8 @@ extends RefCounted
 
 const RIVER := "res://data/map_skirmish.json"
 const CROSSROADS := "res://data/map_crossroads.json"
+const DARK_FOREST := "res://data/map_what_lurks_beyond_the_dark_forest.json"
+const DARK_FOREST_LABEL := "What Lurks Beyond the Dark Forest"
 
 
 static func fill(button: OptionButton, for_lan: bool) -> void:
@@ -32,6 +34,7 @@ static func list_maps(for_lan: bool) -> Array:
 	var maps: Array = [
 		{"label": river_label, "path": RIVER},
 		{"label": cross_label, "path": CROSSROADS},
+		{"label": DARK_FOREST_LABEL, "path": DARK_FOREST},
 	]
 	var custom = _custom()
 	custom.sort_custom(func(a, b):

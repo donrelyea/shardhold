@@ -14,6 +14,12 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 
 ![The build card at 1280×720, with Siege Workshop on the second row](docs/screenshots/build-menu.png)
 
+![Tutorial: march four Shieldmen to the banner](docs/screenshots/tutorial-march.png)
+
+![Tutorial: the Mage Tower build tree](docs/screenshots/tutorial-foundations.png)
+
+![Tutorial: the orc camp before the attack](docs/screenshots/tutorial-battle.png)
+
 ![Forty soldiers opening into lanes after the river bridge](docs/screenshots/formation-choke.png)
 
 ![A human base with the painted terrain and buildings](docs/screenshots/phase4-base.png)
@@ -54,13 +60,15 @@ macOS may ask you to allow Godot the first time you open it (System Settings →
 
 This build is a five-faction skirmish, with painted sprites, sound, and LAN play on top of the same lockstep. Stats, costs, and the damage matrix live in `data/`. The simulation is still a 20-tick integer lockstep: orders are commands, replays hash-match, and the picture on screen is only interpolation. A group move shares one path and spreads across as many lanes as the corridor allows, then closes up only on the narrow tiles. The command card wraps its buttons to the window, and a building you cannot build yet stays on the card, disabled, with a tooltip that names what it needs.
 
-The game opens on a skirmish menu: your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
+The front menu lists Tutorial, then Skirmish. The tutorial is six short lessons played in order. Each one has an objective and a hint on screen. Finish a lesson and the next one unlocks. That progress is saved on this computer. The lessons are camera and orders, gathering, the build tree (a Mage Tower waits on a Keep), training, formations, and one small battle. Construction and training run quicker in a lesson than they do in a skirmish, so the lesson stays short. The skirmish itself is unchanged.
+
+The skirmish menu is your race (Humans, Orcs, or Elves), the opponent's race, the map, difficulty, an optional Sandbox toggle, and a seed. Very Easy is the default. You start with a hall, seven workers, and a stockpile of gold, timber, and stone. Destroy every enemy building to win. A destroyed town hall can be rebuilt by a worker if anything else of yours is still standing.
 
 Very Easy gathers with one worker on gold and one on timber, pauses gathering on and off, waits eight minutes before the first attack, and then sends waves of three tier-1 units. It does not build siege, does not replace destroyed buildings, and does not chase workers. Easy is the Phase 1 opponent: it builds toward siege and attacks in a line. Sandbox keeps the AI on the economy and tells it never to attack.
 
 F4 is a dev key. It grants 5000 gold, timber, and stone and reveals the map for your side. In Sandbox, F6 orders the AI army to attack your base, F7 then a click aims that attack, and F5 tells it to retreat and hold. F10 and F11 place a soldier for you or for the AI. All of these go through the command queue, so a replay that contains them plays them back. They are not match rules.
 
-Two maps ship: River skirmish, and Crossroads, which has four start corners and is played 1v1 on the south-west and north-east. Custom maps from the editor show up in the same map list.
+Three maps ship: River skirmish, Crossroads, which has four start corners and is played 1v1 on the south-west and north-east, and What Lurks Beyond the Dark Forest. Custom maps from the editor show up in the same map list.
 
 ## LAN
 
@@ -84,7 +92,7 @@ Gold and stone are 2x2 mines. The amount boxes set how much is in the ground. A 
 
 A start is a 4x4 hall. Players 1 and 2 are the skirmish. Players 3 and 4 stay closed there and open when a LAN host picks 3 or 4 players. "Open in skirmish" is the same flag the shipped Crossroads map uses for its extra corners. Map check walks from each hall and reports a start that cannot reach gold, timber, or a stone mine.
 
-Save writes `user://maps/<name>.json`. On a Mac build that folder is under Application Support for Shardhold. Skirmish and Host LAN list those files under River and Crossroads. Load can also open a painted copy of a built-in map. The copy is a new file. River and Crossroads themselves are not modified.
+Save writes `user://maps/<name>.json`. On a Mac build that folder is under Application Support for Shardhold. Skirmish and Host LAN list those files under River skirmish, Crossroads, and What Lurks Beyond the Dark Forest. Load can open a painted copy of River or Crossroads, or the built-in painted map. Saving writes a new file. The built-in map files are not modified.
 
 The file format is the usual map JSON plus `"format": "painted"`. `tiles` and `roads` are one string per row. Tile characters are `.` grass, `~` water, `#` rock, `T` tree, `G` gold, `S` stone. Roads are `.` and `+`. The mine lists, not the letters G and S, decide where the gold and stone actually are. A headless check of save/load and of a match on a painted map is `godot --headless --path . -- --map-editor-test`.
 
