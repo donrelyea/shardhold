@@ -2158,20 +2158,23 @@ func _projectile_pose(e: SimEntity) -> Dictionary:
 	var along = 0.0
 	if total > 1.0:
 		along = clampf(done / total, 0.0, 1.0)
-	var glen = total / float(SimConst.FP) * SimConst.TILE_PX
+	var start_px = Vector2(ox / float(SimConst.FP) * SimConst.TILE_PX, oy / float(SimConst.FP) * SimConst.TILE_PX)
+	var dest_px = _aim_px(e)
+	var travel = dest_px - start_px
+	var glen = travel.length()
 	var arc = _arc_scale(e)
 	var cap = 50.0 * float(SimConst.VISUAL_SCALE)
 	if arc > 1.4:
 		cap = 78.0 * float(SimConst.VISUAL_SCALE)
 	var amp = minf(glen * 0.30 * arc, cap)
 	var lift = sin(along * PI) * amp
-	var ground = Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX)
+	# Sim still flies at the building's center. The picture slides that
+	# endpoint across the sprite, and along stays the sim's own progress.
+	var ground = start_px.lerp(dest_px, along)
 	var pos = ground + Vector2(0, -lift)
-	var flat = Vector2(dx, dy)
+	var flat = travel
 	if flat.length() < 1.0:
-		flat = Vector2(glen, 0)
-	else:
-		flat = flat.normalized() * maxf(glen, 1.0)
+		flat = Vector2(maxf(glen, 1.0), 0)
 	var tangent = flat + Vector2(0, -cos(along * PI) * PI * amp)
 	if tangent.length() < 0.001:
 		tangent = Vector2(1, 0)
@@ -2215,6 +2218,109 @@ func _arc_scale(e: SimEntity) -> float:
 	if style == "ballista":
 		return 0.85
 	return 1.0
+
+
+## Where the picture should land. Buildings keep the sim's center, and the
+## view picks a spot on the sprite from the shot id so two arrows do not
+## share one hole.
+func _aim_px(e: SimEntity) -> Vector2:
+	var sim_dest = _fp_to_px(e.proj_x, e.proj_y)
+	if sim == null or e.target_id == 0:
+		return sim_dest
+	var b = sim.entity_by_id(e.target_id)
+	if b == null or not b.alive or b.kind != SimEntity.Kind.BUILDING:
+		return sim_dest
+	return _varied_building_point(e.id, b)
+
+
+func _varied_building_point(shot_id: int, b: SimEntity) -> Vector2:
+	var box = _building_hit_bounds(b)
+	var u = _fx_u(shot_id * 17 + b.id * 3 + 5)
+	var v = _fx_u(shot_id * 29 + b.tile_x * 13 + b.tile_y + 9)
+	return Vector2(lerpf(box.position.x, box.end.x, u), lerpf(box.position.y, box.end.y, v))
+
+
+func _building_hit_bounds(b: SimEntity) -> Rect2:
+	var spec = sprites.building_spec(b.type_id) if sprites != null else {}
+	if spec.is_empty():
+		return _footprint_hit_box(b.tile_x, b.tile_y, b.fw, b.fh)
+	var anim = _building_anim(b, spec)
+	var frame = _building_frame(b, spec, anim)
+	var placed = _placed_building(b, spec, anim)
+	var opaque = _frame_opaque_box(spec, anim, frame)
+	var scale = float(placed["scale"])
+	var top: Vector2 = placed["top"]
+	var box = Rect2(top + opaque.position * scale, opaque.size * scale)
+	if box.size.x < 8.0 or box.size.y < 8.0:
+		return _footprint_hit_box(b.tile_x, b.tile_y, b.fw, b.fh)
+	var inset = box.size * 0.12
+	return Rect2(box.position + inset, box.size - inset * 2.0)
+
+
+func _frame_opaque_box(spec: Dictionary, anim: String, frame: int) -> Rect2:
+	var key = "opa|%s|%s|%d" % [str(spec.get("id", "")), anim, frame]
+	if _art_top.has(key):
+		return _art_top[key]
+	var box = Rect2(0, 0, 32, 32)
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE) if sprites != null else null
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, 0, frame)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		var min_x = w
+		var min_y = h
+		var max_x = 0
+		var max_y = 0
+		var any = false
+		for yy in h:
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a <= 0.15:
+					continue
+				any = true
+				min_x = mini(min_x, xx)
+				min_y = mini(min_y, yy)
+				max_x = maxi(max_x, xx)
+				max_y = maxi(max_y, yy)
+		if any:
+			box = Rect2(float(min_x), float(min_y), float(max_x - min_x + 1), float(max_y - min_y + 1))
+	_art_top[key] = box
+	return box
+
+
+func _footprint_hit_box(tx: int, ty: int, fw: int, fh: int) -> Rect2:
+	var tile = float(SimConst.TILE_PX)
+	var w = float(maxi(1, fw)) * tile
+	var h = float(maxi(1, fh)) * tile
+	return Rect2(Vector2(float(tx) * tile + w * 0.15, float(ty) * tile - h * 0.25), Vector2(w * 0.7, h * 0.95))
+
+
+func _shot_impact_point(shot: Dictionary, buildings: Array) -> Vector2:
+	var tid = int(shot.get("target_id", 0))
+	for row in buildings:
+		if int(row.get("id", -1)) == tid:
+			return _varied_building_row(int(shot.get("id", 0)), row)
+	if not buildings.is_empty():
+		return _varied_building_row(int(shot.get("id", 0)), buildings[0])
+	var live = sim.entity_by_id(tid) if tid != 0 and sim != null else null
+	if live != null and live.alive and live.kind == SimEntity.Kind.UNIT:
+		return _hit_pos(live)
+	var body = shot.get("body", null)
+	if body is Vector2:
+		return body
+	return _fp_to_px(int(shot.get("proj_x", 0)), int(shot.get("proj_y", 0)))
+
+
+func _varied_building_row(shot_id: int, row: Dictionary) -> Vector2:
+	var live = sim.entity_by_id(int(row.get("id", 0))) if sim != null else null
+	if live != null and live.alive and live.kind == SimEntity.Kind.BUILDING:
+		return _varied_building_point(shot_id, live)
+	var box = _footprint_hit_box(int(row.get("tile_x", 0)), int(row.get("tile_y", 0)), int(row.get("fw", 1)), int(row.get("fh", 1)))
+	var u = _fx_u(shot_id * 17 + int(row.get("id", 0)) * 3 + 5)
+	var v = _fx_u(shot_id * 29 + int(row.get("tile_x", 0)) * 13 + 9)
+	return Vector2(lerpf(box.position.x, box.end.x, u), lerpf(box.position.y, box.end.y, v))
 
 
 func _draw_arrow(pose: Dictionary) -> void:
@@ -2419,15 +2525,6 @@ func _track_fx(delta: float) -> void:
 				"color": _owner_color(int(snap["owner"])),
 				"teamless": _team_channel(dead_spec) == "none",
 				"marker": _marker_color(int(snap["owner"])),
-			})
-		elif int(snap["kind"]) == SimEntity.Kind.PROJECTILE:
-			_fx.append({
-				"kind": "blast",
-				"type_id": "",
-				"pos": snap["pos"],
-				"dir": 0,
-				"age": 0.0,
-				"color": Color.WHITE,
 			})
 		elif int(snap["kind"]) == SimEntity.Kind.BUILDING:
 			if bool(snap.get("complete", false)) and _has_rubble(str(snap.get("type_id", ""))):
@@ -2977,11 +3074,17 @@ func _note_combat_gone(prev: Dictionary) -> void:
 		return
 	var buildings = _struck_buildings(prev)
 	var heavy = str(prev.get("attack_type", "")) == "siege" or str(prev.get("attack_type", "")) == "magic"
+	var magic = str(prev.get("attack_type", "")) == "magic"
+	var struck = _shot_impact_point(prev, buildings)
 	for row in buildings:
-		var at = _building_strike(row, prev.get("body", Vector2.ZERO))
+		var at = struck
+		if int(row.get("id", -1)) != int(prev.get("target_id", 0)):
+			at = _varied_building_row(int(prev.get("id", 0)) * 13 + int(row.get("id", 0)), row)
 		_emit_impact(at, heavy, _stone_building(str(row.get("type_id", ""))), int(prev.get("id", 0)))
-	if str(prev.get("attack_type", "")) == "magic":
-		_emit_arcane(_arcane_point(prev, buildings), int(prev.get("id", 0)))
+	if magic:
+		_emit_arcane(struck, int(prev.get("id", 0)))
+	else:
+		_emit_hit_sparks(struck, int(prev.get("id", 0)))
 
 
 func _cleric_just_cast(e: SimEntity, prev: Dictionary) -> bool:
@@ -3190,12 +3293,12 @@ func _wizard_shot(e: SimEntity) -> bool:
 func _emit_blood(at: Vector2, salt: int) -> void:
 	if not _fx_visible(at):
 		return
-	for i in 14:
+	for i in 26:
 		var u = _fx_u(salt * 41 + i * 19 + sim.tick)
 		var u2 = _fx_u(salt * 7 + i * 23 + 3)
 		var ang = u * TAU
-		var splat = i >= 11
-		var spd = (22.0 + u2 * 26.0) if splat else (70.0 + u2 * 90.0)
+		var splat = i >= 18
+		var spd = (28.0 + u2 * 36.0) if splat else (95.0 + u2 * 120.0)
 		var tone = 0.72 + u2 * 0.28
 		_push_pop({
 			"kind": "blood",
@@ -3206,8 +3309,8 @@ func _emit_blood(at: Vector2, salt: int) -> void:
 			"grav": 140.0 if splat else 220.0,
 			"age": 0.0,
 			"life": 0.42 + u * 0.08,
-			"w": 7.0 + u2 * 3.0 if splat else 4.0 + u2 * 3.0,
-			"h": 6.0 if splat else 3.5 + u * 2.0,
+			"w": 9.0 + u2 * 4.0 if splat else 5.0 + u2 * 3.0,
+			"h": 7.0 if splat else 4.0 + u * 2.0,
 			"rot": ang * 0.25,
 			"spin": (u2 - 0.5) * 4.0,
 			"grow": 1.0,
@@ -3215,13 +3318,46 @@ func _emit_blood(at: Vector2, salt: int) -> void:
 		})
 
 
+func _emit_hit_sparks(at: Vector2, salt: int) -> void:
+	if not _fx_visible(at):
+		return
+	_push_pop({
+		"kind": "flash",
+		"x": at.x, "y": at.y,
+		"vx": 0.0, "vy": 0.0, "grav": 0.0,
+		"age": 0.0, "life": 0.12,
+		"w": 3.0, "h": 13.0,
+		"rot": 0.0, "spin": 0.0, "grow": 1.0,
+		"r": 1.0, "g": 0.96, "b": 0.82, "a": 1.0,
+	})
+	for i in 10:
+		var u = _fx_u(salt * 19 + i * 7 + 2)
+		var ang = u * TAU
+		var spd = 70.0 + u * 130.0
+		_push_pop({
+			"kind": "spark",
+			"x": at.x, "y": at.y,
+			"vx": cos(ang) * spd,
+			"vy": sin(ang) * spd * 0.7 - 20.0,
+			"grav": 60.0,
+			"age": 0.0,
+			"life": 0.16 + u * 0.08,
+			"w": 6.0 + u * 3.0,
+			"h": 2.2,
+			"rot": ang,
+			"spin": 0.0,
+			"grow": 1.0,
+			"r": 1.0, "g": 0.92, "b": 0.55, "a": 1.0,
+		})
+
+
 func _emit_impact(at: Vector2, heavy: bool, stone: bool, salt: int) -> void:
 	if not _fx_visible(at):
 		return
-	var chips = 16 if heavy else 11
-	var dusts = 6 if heavy else 4
-	var sparks = 12 if heavy else 6
-	var kick = 1.35 if heavy else 1.0
+	var chips = 30 if heavy else 20
+	var dusts = 14 if heavy else 9
+	var sparks = 22 if heavy else 14
+	var kick = 1.45 if heavy else 1.2
 	for i in chips:
 		var u = _fx_u(salt * 43 + i * 11 + 1)
 		var u2 = _fx_u(salt * 9 + i * 27 + 8)

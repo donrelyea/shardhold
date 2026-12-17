@@ -55,6 +55,12 @@ func _ready() -> void:
 		flight.name = "ProjectileShots"
 		add_child(flight)
 		return
+	if args.has("--impact-shots"):
+		var impacts = CombatFxShots.new()
+		impacts.impact_only = true
+		impacts.name = "ImpactShots"
+		add_child(impacts)
+		return
 	if args.has("--lan-discover-test"):
 		var test = LanDiscoverTest.new()
 		test.name = "LanDiscover"

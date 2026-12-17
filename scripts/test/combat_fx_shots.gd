@@ -27,12 +27,18 @@ var barracks_hp: int = 0
 var took := {}
 var stepped: int = 0
 var flight_only: bool = false
+var impact_only: bool = false
+var impact_marks: int = 0
+var known_farm_shots: Dictionary = {}
+var counted_hits: Dictionary = {}
 var flight_phase: String = "seed"
 
 
 func _ready() -> void:
 	if flight_only:
 		_boot_flight()
+	elif impact_only:
+		_boot_impacts()
 	else:
 		_boot()
 
@@ -103,6 +109,9 @@ func _boot() -> void:
 
 
 func _process(delta: float) -> void:
+	if impact_only:
+		_process_impacts(delta)
+		return
 	if flight_only:
 		_process_flight(delta)
 		return
@@ -299,6 +308,159 @@ func _tile_of(e: SimEntity) -> String:
 	return "%d,%d" % [e.tile_x, e.tile_y]
 
 
+func _boot_impacts() -> void:
+	var lib = DataLibrary.load_default()
+	sim = SimWorld.new(lib, 11)
+	sim.ai_enabled = false
+	sim.setup("res://data/map_skirmish.json")
+	sim.players[0].omniscient = true
+	origin = _find_clear(16, 12)
+	if origin.x < 0:
+		print("FX IMPACT FAIL ground")
+		get_tree().quit(1)
+		return
+	var ox = origin.x
+	var oy = origin.y
+	var farm = sim.debug_spawn_building(1, "orc_farm", ox + 6, oy + 2)
+	var archers = [
+		_unit(0, "human_longbowman", ox + 1, oy + 6),
+		_unit(0, "human_longbowman", ox + 2, oy + 8),
+		_unit(0, "human_longbowman", ox + 1, oy + 10),
+	]
+	var bruiser = _unit(0, "human_shieldman", ox + 10, oy + 8)
+	var foe = _unit(1, "orc_ravager", ox + 11, oy + 8)
+	if farm == null or bruiser == null or foe == null:
+		print("FX IMPACT FAIL spawn")
+		get_tree().quit(1)
+		return
+	var delay = 0
+	for a in archers:
+		if a == null:
+			print("FX IMPACT FAIL archer")
+			get_tree().quit(1)
+			return
+		_fight(a, farm)
+		a.attack_cd = delay
+		delay += 16
+	_fight(bruiser, foe)
+	_fight(foe, bruiser)
+	world = WorldView.new()
+	world.sim = sim
+	world.name = "World"
+	add_child(world)
+	camera = Camera2D.new()
+	camera.enabled = true
+	world.add_child(camera)
+	camera.make_current()
+	_look(_strike_cam(farm, archers[0]), 2.1)
+	print("FX IMPACT stage ", origin)
+
+
+func _process_impacts(delta: float) -> void:
+	if busy or sim == null:
+		return
+	if flight_phase == "seed":
+		flight_phase = "open"
+		return
+	if flight_phase == "open":
+		_step_once()
+		flight_phase = "watch"
+		return
+	if flight_phase.begins_with("hold"):
+		hold += delta
+		if hold >= 0.07:
+			var stem = flight_phase.trim_prefix("hold-")
+			_capture_flight(stem)
+		return
+	if not took.has("blood-heavy") and world.combat_count("blood") > 0:
+		var pair = _melee_pair()
+		if pair != null:
+			_look(_world_of(pair), 2.4)
+		flight_phase = "hold-blood-heavy"
+		hold = 0.0
+		return
+	if not took.has("aim") and _farm_arrow_along() >= 0.42 and _farm_arrow_along() <= 0.7:
+		var farm = _farm()
+		var arrow = _farm_arrow()
+		if farm != null and arrow != null:
+			var pose = world._projectile_pose(arrow)
+			_look(pose["pos"], 2.15)
+		flight_phase = "hold-aim"
+		hold = 0.0
+		return
+	if _note_farm_hit() and impact_marks <= 3 and not took.has("hit-%d" % impact_marks):
+		var farm = _farm()
+		if farm != null:
+			_look(Vector2((float(farm.tile_x) + float(farm.fw) * 0.5) * SimConst.TILE_PX, (float(farm.tile_y) + 0.35) * SimConst.TILE_PX), 2.35)
+		flight_phase = "hold-hit-%d" % impact_marks
+		hold = 0.0
+		return
+	if took.has("hit-3"):
+		print("FX IMPACT done")
+		get_tree().quit(0)
+		return
+	if stepped > 120:
+		print("FX IMPACT FAIL took=", took, " tick=", sim.tick)
+		get_tree().quit(1)
+		return
+	_step_once()
+
+
+func _note_farm_hit() -> bool:
+	var farm = _farm()
+	if farm == null:
+		return false
+	var live := {}
+	for e in sim.entities:
+		if e.alive and e.kind == SimEntity.Kind.PROJECTILE and e.target_id == farm.id:
+			live[e.id] = true
+			known_farm_shots[e.id] = true
+	for id in known_farm_shots.keys():
+		if live.has(id) or counted_hits.has(id):
+			continue
+		counted_hits[id] = true
+		impact_marks = counted_hits.size()
+		return true
+	return false
+
+
+func _farm():
+	for e in sim.entities:
+		if e.alive and e.kind == SimEntity.Kind.BUILDING and e.type_id == "orc_farm":
+			return e
+	return null
+
+
+func _farm_arrow():
+	var farm = _farm()
+	if farm == null:
+		return null
+	var best = null
+	var best_along = -1.0
+	for e in sim.entities:
+		if not e.alive or e.kind != SimEntity.Kind.PROJECTILE or e.target_id != farm.id:
+			continue
+		var along = _along(e)
+		if along > best_along:
+			best = e
+			best_along = along
+	return best
+
+
+func _farm_arrow_along() -> float:
+	var arrow = _farm_arrow()
+	if arrow == null:
+		return -1.0
+	return _along(arrow)
+
+
+func _melee_pair():
+	for e in sim.entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.type_id == "human_shieldman":
+			return e
+	return null
+
+
 func _boot_flight() -> void:
 	var lib = DataLibrary.load_default()
 	sim = SimWorld.new(lib, 7)
@@ -449,11 +611,15 @@ func _capture_flight(stem: String) -> void:
 	await RenderingServer.frame_post_draw
 	var img = get_viewport().get_texture().get_image()
 	DirAccess.make_dir_recursive_absolute("/opt/cursor/artifacts")
-	var path = "/opt/cursor/artifacts/projectile-%s.png" % stem
+	var folder = "impact" if impact_only else "projectile"
+	var path = "/opt/cursor/artifacts/%s-%s.png" % [folder, stem]
 	var err = img.save_png(path)
 	print("FX FLIGHT ", path, " err=", err, " tick=", sim.tick)
 	busy = false
 	hold = 0.0
-	if took.size() >= 4:
+	if flight_only and took.size() >= 4:
 		print("FX FLIGHT done")
+		get_tree().quit(0)
+	if impact_only and took.has("hit-3"):
+		print("FX IMPACT done")
 		get_tree().quit(0)
