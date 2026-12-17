@@ -70,7 +70,7 @@ JSON numbers come back as floats from the parser. The loader casts every stat to
 
 The map painter in `MapBuilder` turns each forest and rock rectangle into a deterministic blob with a ragged edge, then lays a visual road between the starts, mines, quarries, and bridge. It does not use the match RNG. The road mask is not part of the state hash, so the same file is the same grid on every machine.
 
-A custom map sets `"format"` to `"painted"` and stores the exact grid. `tiles` is one string per row, using `.` grass, `~` water, `#` rock, `T` tree, `G` gold, and `S` stone. `roads` uses `.` and `+`. Gold and stone tiles are rewritten from `gold_mines` and `stone_mines`, which are the footprints the simulation spawns. A bridge is not its own tile: it is grass across a water gap of at most four tiles, the shape the view already draws as a deck. Shipped maps omit `format`, so this path does not run for them and their grids do not change. The editor writes these files under `user://maps/`.
+A custom map sets `"format"` to `"painted"` and stores the exact grid. `tiles` is one string per row, using `.` grass, `~` water, `#` rock, `T` tree, `G` gold, and `S` stone. `roads` uses `.` and `+`. Gold and stone tiles are rewritten from `gold_mines` and `stone_mines`, which are the footprints the simulation spawns. A bridge is not its own tile: it is grass across a water gap of at most four tiles, the shape the view already draws as a deck. Procedural shipped maps omit `format`, so this path does not run for them and their grids do not change. `data/map_what_lurks_beyond_the_dark_forest.json` is a shipped painted map. The editor writes custom maps under `user://maps/`.
 
 ## Replay
 

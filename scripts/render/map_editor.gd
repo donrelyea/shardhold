@@ -644,6 +644,7 @@ func _show_loader() -> void:
 	box.add_child(title)
 	box.add_child(_loader_button("Copy of River skirmish", func() -> void: _open_path(MapCatalog.RIVER)))
 	box.add_child(_loader_button("Copy of Crossroads", func() -> void: _open_path(MapCatalog.CROSSROADS)))
+	box.add_child(_loader_button(MapCatalog.DARK_FOREST_LABEL, func() -> void: _open_path(MapCatalog.DARK_FOREST)))
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 180)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

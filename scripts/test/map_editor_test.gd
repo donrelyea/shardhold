@@ -23,9 +23,11 @@ func run() -> int:
 	_check_bridge()
 	_check_catalog_and_lan_body()
 	var hash = _check_sim()
+	var forest = _check_dark_forest()
 	if failures.is_empty():
 		print("MAP EDITOR PASS")
 		print("painted_hash=%s" % hash)
+		print("dark_forest_hash=%s" % forest)
 		return 0
 	for item in failures:
 		print("FAIL ", item)
@@ -209,6 +211,73 @@ func _check_catalog_and_lan_body() -> void:
 	lan.map_body = body
 	lan._attach_body(packet)
 	_check(str(packet.get("body", "")) == body, "a custom map rides along in the packet")
+
+
+func _check_dark_forest() -> String:
+	var path = MapCatalog.DARK_FOREST
+	var text = FileAccess.get_file_as_string(path)
+	_check(text != "", "dark forest file loads")
+	var def = JSON.parse_string(text)
+	_check(typeof(def) == TYPE_DICTIONARY and MapPaint.is_painted(def), "dark forest is a painted map")
+	if typeof(def) != TYPE_DICTIONARY:
+		return ""
+	_check(str(def.get("id", "")) == "what_lurks_beyond_the_dark_forest", "dark forest id")
+	var loaded = MapDocument.from_text(text)
+	_check(bool(loaded["ok"]), "dark forest document: " + str(loaded["error"]))
+	_check(not bool(loaded["baked"]), "dark forest is not rewritten as a generated copy")
+	if not bool(loaded["ok"]):
+		return ""
+	var doc: MapDocument = loaded["doc"]
+	var problems = doc.validate()
+	if problems.is_empty():
+		print("DARK FOREST map check: no problems")
+	else:
+		print("DARK FOREST map check:")
+		for line in problems:
+			print("  " + line)
+	var listed_skirmish = false
+	var listed_lan = false
+	for entry in MapCatalog.list_maps(false):
+		if str(entry["path"]) == path:
+			listed_skirmish = true
+			_check(str(entry["label"]) == MapCatalog.DARK_FOREST_LABEL, "skirmish label")
+			_check(str(entry["path"]).begins_with("res://"), "skirmish path is built-in")
+	for entry in MapCatalog.list_maps(true):
+		if str(entry["path"]) == path:
+			listed_lan = true
+			_check(str(entry["label"]) == MapCatalog.DARK_FOREST_LABEL, "lan label")
+	_check(listed_skirmish, "skirmish lists the dark forest")
+	_check(listed_lan, "lan lists the dark forest")
+	var maps = MapCatalog.list_maps(false)
+	_check(maps.size() >= 3 and str(maps[2]["path"]) == path, "dark forest is a built-in, after the procedural maps")
+	_check(MapCatalog.body_for(path) == "", "built-in dark forest has no lan body")
+	_check(MapCatalog.slot_warning(path, 2) == "", "dark forest seats two players")
+	_check(MapCatalog.slot_warning(path, 4) != "", "dark forest does not seat four")
+	var lan := LanSession.new()
+	var packet := {"k": "start", "map": path}
+	lan.map_body = MapCatalog.body_for(path)
+	lan._attach_body(packet)
+	_check(str(packet.get("map", "")) == path and not packet.has("body"), "lan sends only the res:// path")
+	var a = _play(path, true)
+	var b = _play(path, true)
+	_check(a.hash == b.hash and a.hash != 0, "dark forest runs diverged %s vs %s" % [StateHash.hex(a.hash), StateHash.hex(b.hash)])
+	_check(a.players >= 2 and a.halls >= 2, "dark forest spawned both halls")
+	var replay = _replay(a, path)
+	_check(not replay.desync, "dark forest replay desync " + str(replay.reason))
+	_check(replay.hash == a.hash, "dark forest replay %s != %s" % [StateHash.hex(replay.hash), StateHash.hex(a.hash)])
+	_check(FileAccess.get_file_as_string(path) == text, "the built-in file was not rewritten")
+	var sim := _make(path, false)
+	var left = sim.town_hall(0)
+	var right = sim.town_hall(1)
+	if left != null and right != null:
+		var start = sim._nearest_walkable(left.tile_x + left.fw + 1, left.tile_y + 1)
+		var goal = sim._nearest_walkable(right.tile_x - 1, right.tile_y + 1)
+		var across = sim.debug_path(start, goal)
+		if across.is_empty():
+			print("DARK FOREST path between halls: none")
+		else:
+			print("DARK FOREST path between halls: %d tiles" % across.size())
+	return StateHash.hex(a.hash)
 
 
 func _check_sim() -> String:

@@ -9,8 +9,8 @@ const _CORE := 0.34
 
 
 static func build(def: Dictionary) -> Dictionary:
-	# Editor maps set format to "painted" and store the exact grid.
-	# Shipped maps omit it and stay on the procedural painter below.
+	# Painted maps set format to "painted" and store the exact grid.
+	# Procedural maps omit it and stay on the painter below.
 	if str(def.get("format", "")) == "painted":
 		return _build_painted(def)
 	var w = int(def["width"])

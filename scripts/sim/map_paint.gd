@@ -3,8 +3,8 @@ extends RefCounted
 
 ## Exact tile grids for the map editor.
 ##
-## Shipped maps omit "format" and stay on MapBuilder's procedural painter.
-## A custom map sets "format" to "painted" and stores one character per tile.
+## Procedural maps omit "format" and stay on MapBuilder's painter.
+## A painted map sets "format" to "painted" and stores one character per tile.
 ## Gold and stone in the grid are rewritten from gold_mines and stone_mines.
 ## Those lists are the resource footprints the simulation spawns.
 ##
