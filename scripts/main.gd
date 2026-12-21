@@ -44,6 +44,10 @@ func _ready() -> void:
 		var code = MapEditorTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--formation-test"):
+		var code = FormationTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--combat-fx-shots"):
 		var shots = CombatFxShots.new()
 		shots.name = "CombatFx"

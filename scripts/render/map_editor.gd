@@ -940,7 +940,8 @@ class MapCanvas extends Control:
 
 
 	func _ensure_tex(map: MapDocument) -> void:
-		if tex != null and tex_rev == map.rev:
+		var sized = tex != null and tex.get_width() == map.width and tex.get_height() == map.height
+		if sized and tex_rev == map.rev:
 			return
 		var image := Image.create(map.width, map.height, false, Image.FORMAT_RGBA8)
 		for y in map.height:
@@ -950,7 +951,10 @@ class MapCanvas extends Control:
 				if tile == SimConst.TILE_GRASS and map.roads[y * map.width + x] != 0:
 					color = ROAD_COLOR
 				image.set_pixel(x, y, color)
-		if tex == null:
+		# ImageTexture.update refuses a different size. Apply 48→96 used to
+		# leave the old grass stamp stretched over the new map, so paint,
+		# mines, trees, and bridges vanished while start markers still drew.
+		if not sized:
 			tex = ImageTexture.create_from_image(image)
 		else:
 			tex.update(image)

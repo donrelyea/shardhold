@@ -922,7 +922,7 @@ func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int, facing_overr
 	if units.is_empty():
 		return []
 	units.sort_custom(func(a, b):
-		return a.id < b.id
+		return _formation_before(a, b)
 	)
 	var origin = _nearest_walkable(click.x, click.y)
 	var facing = facing_override
@@ -965,23 +965,43 @@ func rotate_facing(facing: Vector2i, steps: int) -> Vector2i:
 
 
 func is_back_rank(e: SimEntity) -> bool:
+	return formation_rank(e) > 0
+
+
+## Front to back: melee, archers, casters and ranged siege, healers, workers.
+## Melee siege stays with the front line. Ties break on unit id.
+func formation_rank(e: SimEntity) -> int:
 	var r = e.role
-	return r == "ranged" or r == "siege" or r == "caster" or r == "healer"
+	if r == "worker":
+		return 4
+	if r == "healer" or r == "support":
+		return 3
+	if r == "caster":
+		return 2
+	if r == "siege":
+		return 2 if e.attack_range > 1500 else 0
+	if r == "ranged":
+		return 1
+	if r == "elite" and e.attack_range > 1500:
+		return 1
+	return 0
+
+
+func _formation_before(a: SimEntity, b: SimEntity) -> bool:
+	var ra = formation_rank(a)
+	var rb = formation_rank(b)
+	if ra != rb:
+		return ra < rb
+	return a.id < b.id
 
 
 func _assign_front(units: Array, tiles: Array, facing: Vector2i) -> Array:
-	var melee: Array = []
-	var back: Array = []
 	var sx = 0
 	var sy = 0
 	for e in units:
 		var t = tile_of_pos(e.x, e.y)
 		sx += t.x
 		sy += t.y
-		if is_back_rank(e):
-			back.append(e)
-		else:
-			melee.append(e)
 	var centroid = Vector2i(sx / units.size(), sy / units.size())
 	var ordered = tiles.duplicate()
 	ordered.sort_custom(func(a, b):
@@ -993,22 +1013,25 @@ func _assign_front(units: Array, tiles: Array, facing: Vector2i) -> Array:
 			return a.y < b.y
 		return a.x < b.x
 	)
-	var front_n = ordered.size()
-	if melee.is_empty():
-		front_n = 0
-	elif not back.is_empty():
-		var reserve = mini(back.size(), ordered.size())
-		front_n = mini(melee.size(), ordered.size() - reserve)
-	var front_tiles: Array = []
-	var back_tiles: Array = []
-	for i in ordered.size():
-		if i < front_n:
-			front_tiles.append(ordered[i])
-		else:
-			back_tiles.append(ordered[i])
+	var groups: Array = [[], [], [], [], []]
+	for e in units:
+		var rank = clampi(formation_rank(e), 0, 4)
+		groups[rank].append(e)
 	var out: Array = []
-	out.append_array(_assign_nearest(melee, front_tiles))
-	out.append_array(_assign_nearest(back, back_tiles))
+	var cursor = 0
+	for rank in 5:
+		var group: Array = groups[rank]
+		if group.is_empty():
+			continue
+		group.sort_custom(func(a, b):
+			return a.id < b.id
+		)
+		var slice: Array = []
+		var take = mini(group.size(), ordered.size() - cursor)
+		for i in take:
+			slice.append(ordered[cursor])
+			cursor += 1
+		out.append_array(_assign_nearest(group, slice))
 	if out.size() < units.size():
 		var taken = {}
 		for row in out:

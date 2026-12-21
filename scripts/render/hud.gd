@@ -1202,6 +1202,9 @@ class Minimap extends Control:
 	var session = null
 	var _bg: ImageTexture
 	var _bg_rev: int = -999
+	var _fog: ImageTexture
+	var _fog_tick: int = -1
+	var _fog_slot: int = -1
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_STOP
@@ -1252,6 +1255,29 @@ class Minimap extends Control:
 			_bg.update(img)
 		_bg_rev = sim.terrain_rev
 
+	func _ensure_fog() -> void:
+		if sim == null or session == null:
+			return
+		var slot = int(session.local_slot)
+		if _fog != null and _fog_tick == sim.tick and _fog_slot == slot and _fog.get_width() == sim.map_w and _fog.get_height() == sim.map_h:
+			return
+		var img = Image.create(sim.map_w, sim.map_h, false, Image.FORMAT_RGBA8)
+		for y in sim.map_h:
+			for x in sim.map_w:
+				var seen = sim.fog_at(slot, x, y)
+				if seen == 2:
+					img.set_pixel(x, y, Color(0, 0, 0, 0))
+				elif seen == 0:
+					img.set_pixel(x, y, Color(0.02, 0.02, 0.03, 0.92))
+				else:
+					img.set_pixel(x, y, Color(0, 0, 0, 0.45))
+		if _fog == null or _fog.get_width() != sim.map_w or _fog.get_height() != sim.map_h:
+			_fog = ImageTexture.create_from_image(img)
+		else:
+			_fog.update(img)
+		_fog_tick = sim.tick
+		_fog_slot = slot
+
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("10140f"))
 		if sim == null or session == null:
@@ -1259,17 +1285,9 @@ class Minimap extends Control:
 		_ensure_bg()
 		if _bg != null:
 			draw_texture_rect(_bg, Rect2(Vector2.ZERO, size), false)
-		var sx = size.x / float(sim.map_w)
-		var sy = size.y / float(sim.map_h)
-		for y in sim.map_h:
-			for x in sim.map_w:
-				var seen = sim.fog_at(int(session.local_slot), x, y)
-				if seen == 2:
-					continue
-				var shade = Color(0, 0, 0, 0.45)
-				if seen == 0:
-					shade = Color(0.02, 0.02, 0.03, 0.92)
-				draw_rect(Rect2(x * sx, y * sy, sx + 0.5, sy + 0.5), shade)
+		_ensure_fog()
+		if _fog != null:
+			draw_texture_rect(_fog, Rect2(Vector2.ZERO, size), false)
 		for e in sim.entities:
 			if not e.alive or e.kind == SimEntity.Kind.RESOURCE or e.kind == SimEntity.Kind.PROJECTILE:
 				continue

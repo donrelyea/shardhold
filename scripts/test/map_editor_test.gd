@@ -19,6 +19,7 @@ func run() -> int:
 	_check_painted_is_exact()
 	_check_baked_copy_matches()
 	_check_undo_fill_resize()
+	_check_canvas_resize_rebuilds_texture()
 	_check_validation()
 	_check_bridge()
 	_check_catalog_and_lan_body()
@@ -137,6 +138,34 @@ func _check_undo_fill_resize() -> void:
 		if int(start["player"]) == 0:
 			kept = true
 	_check(not kept, "a start that no longer fits is dropped")
+
+
+func _check_canvas_resize_rebuilds_texture() -> void:
+	var editor := MapEditor.new()
+	editor.doc.blank(48, 48, "resize_tex")
+	var canvas := MapEditor.MapCanvas.new()
+	canvas.editor = editor
+	canvas._ensure_tex(editor.doc)
+	_check(canvas.tex != null, "editor canvas builds a texture")
+	_check(canvas.tex.get_width() == 48 and canvas.tex.get_height() == 48, "editor texture starts at 48")
+	editor.doc.begin_stroke()
+	editor.doc.resize_to(96, 96)
+	editor.doc.end_stroke()
+	editor.doc.paint_rect(10, 10, 4, 3, SimConst.TILE_WATER)
+	editor.doc.paint_rect(20, 20, 3, 3, SimConst.TILE_TREE)
+	editor.doc.place_mine(false, 30, 30, 8000)
+	editor.doc.place_start(0, 4, 4, true)
+	canvas._ensure_tex(editor.doc)
+	_check(canvas.tex != null, "editor canvas rebuilds after a resize")
+	_check(canvas.tex.get_width() == 96 and canvas.tex.get_height() == 96, "editor texture follows a 96x96 map")
+	var img: Image = canvas.tex.get_image()
+	_check(img != null, "resized editor texture can be read")
+	if img != null:
+		_check(img.get_pixel(10, 10).b > img.get_pixel(10, 10).g, "painted water is visible after resize")
+		_check(img.get_pixel(20, 20).g < 0.35, "painted trees are visible after resize")
+		_check(img.get_pixel(30, 30).r > 0.7, "placed gold is visible after resize")
+	canvas.free()
+	editor.free()
 
 
 func _check_validation() -> void:
