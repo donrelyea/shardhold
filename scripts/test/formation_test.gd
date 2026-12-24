@@ -17,6 +17,10 @@ func run() -> int:
 	_check_orc_line()
 	_check_id_tie_break()
 	_check_repeatable()
+	_check_infantry_first_deploy()
+	_check_ranged_only_deploys_now()
+	_check_reorder_cancels_wait()
+	_check_dead_infantry_does_not_deadlock()
 	if failures.is_empty():
 		print("FORMATION PASS")
 		return 0
@@ -152,6 +156,178 @@ func _check_front_to_back(sim: SimWorld, ids: Array, click: Vector2i, tag: Strin
 			continue
 		_check(float(avg[rank]) >= float(avg[rank + 1]), "%s rank %d is not in front of rank %d (%s vs %s)" % [tag, rank, rank + 1, str(avg[rank]), str(avg[rank + 1])])
 	print("LINE ", tag, " avg=", avg)
+
+
+func _check_infantry_first_deploy() -> void:
+	var sim = _fresh()
+	var infantry: Array = []
+	var ranged: Array = []
+	var n = 0
+	for y in range(16, 22):
+		for x in range(16, 20):
+			if n < 12:
+				infantry.append(sim.debug_spawn(0, "human_shieldman", x, y).id)
+			else:
+				ranged.append(sim.debug_spawn(0, "human_longbowman", x, y).id)
+			n += 1
+	_check(infantry.size() == 12 and ranged.size() == 12, "spawned a large mixed group")
+	var ids: Array = infantry.duplicate()
+	ids.append_array(ranged)
+	var goals = sim.plan_group_goals(ids, Vector2i(28, 20), 0)
+	_check(goals.size() == ids.size(), "mixed group received formation tiles")
+	var sx = 0
+	var sy = 0
+	for id in ids:
+		var at = sim.entity_by_id(int(id))
+		sx += at.x / SimConst.FP
+		sy += at.y / SimConst.FP
+	var cx = sx / ids.size()
+	var cy = sy / ids.size()
+	var facing = sim._travel_facing(_entities(sim, ids), Vector2i(28, 20))
+	var worst_front = 1000000
+	var best_back = -1000000
+	for row in goals:
+		var e = sim.entity_by_id(int(row[0]))
+		var score = (int(row[1]) - cx) * facing.x + (int(row[2]) - cy) * facing.y
+		if sim.formation_rank(e) == 0:
+			if score < worst_front:
+				worst_front = score
+		elif score > best_back:
+			best_back = score
+	_check(worst_front >= best_back, "infantry tiles are not in front of the ranged tiles")
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 28, 20, "", 1)
+	sim.step()
+	var last_inf = 0
+	var first_ranged = 1 << 20
+	for id in infantry:
+		var dep = sim.entity_by_id(int(id)).depart_tick
+		if dep > last_inf:
+			last_inf = dep
+		_check(sim.entity_by_id(int(id)).path.size() > 0 or sim.entity_by_id(int(id)).dest_tx == sim.entity_by_id(int(id)).x / SimConst.FP, "infantry received a path")
+	for id in ranged:
+		var dep = sim.entity_by_id(int(id)).depart_tick
+		if dep < first_ranged:
+			first_ranged = dep
+	_check(last_inf < first_ranged, "an infantry depart tick is not before every ranged depart tick")
+	_check(first_ranged >= last_inf + SimConst.INFANTRY_LEAD, "ranged units did not wait out the infantry lead")
+	var start_ranged = {}
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		start_ranged[int(id)] = Vector2i(e.x, e.y)
+	while sim.tick + 1 < first_ranged:
+		sim.step()
+		for id in ranged:
+			var e = sim.entity_by_id(int(id))
+			var was: Vector2i = start_ranged[int(id)]
+			_check(e.x == was.x and e.y == was.y, "a ranged unit marched before the infantry screen")
+			_check(sim.tick < e.depart_tick, "a ranged unit was released before its depart tick")
+		if sim.tick >= last_inf:
+			for id in infantry:
+				var inf = sim.entity_by_id(int(id))
+				_check(not inf.alive or sim.tick >= inf.depart_tick, "an infantry unit had not started before ranged deploy")
+	var started = 0
+	for id in infantry:
+		var inf = sim.entity_by_id(int(id))
+		if inf.alive and sim.tick >= inf.depart_tick:
+			started += 1
+	_check(started == infantry.size(), "not every infantry unit was marching before the first ranged deploy")
+	print("DEPLOY last_inf=%d first_ranged=%d lead=%d" % [last_inf, first_ranged, SimConst.INFANTRY_LEAD])
+
+
+func _check_ranged_only_deploys_now() -> void:
+	var sim = _fresh()
+	var ids: Array = []
+	for y in range(18, 22):
+		for x in range(16, 18):
+			ids.append(sim.debug_spawn(0, "human_longbowman", x, y).id)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 26, 20, "", 1)
+	sim.step()
+	var first = 1 << 20
+	for id in ids:
+		var dep = sim.entity_by_id(int(id)).depart_tick
+		if dep < first:
+			first = dep
+	_check(first == sim.tick, "a ranged-only group waited even though no infantry were selected")
+	var moved = false
+	for _i in 8:
+		sim.step()
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e.x / SimConst.FP != 16 and e.x / SimConst.FP != 17:
+				moved = true
+	_check(moved, "ranged-only units never started marching")
+	print("RANGED ONLY first_depart=%d" % first)
+
+
+func _check_reorder_cancels_wait() -> void:
+	var sim = _fresh()
+	var infantry: Array = []
+	var ranged: Array = []
+	for y in range(18, 22):
+		infantry.append(sim.debug_spawn(0, "human_shieldman", 16, y).id)
+		ranged.append(sim.debug_spawn(0, "human_longbowman", 18, y).id)
+	var ids: Array = infantry.duplicate()
+	ids.append_array(ranged)
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 28, 20, "", 1)
+	sim.step()
+	var old_dest = {}
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		old_dest[int(id)] = Vector2i(e.dest_tx, e.dest_ty)
+		_check(sim.tick < e.depart_tick, "ranged unit was not waiting after the mixed order")
+	sim.issue(0, SimCommand.Type.MOVE, ids, 0, 12, 20, "", 1)
+	sim.step()
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		var prev: Vector2i = old_dest[int(id)]
+		_check(e.dest_tx != prev.x or e.dest_ty != prev.y, "a waiting ranged unit kept the cancelled destination")
+		_check(e.order == SimEntity.Order.MOVE, "reordered ranged unit lost the new move")
+	sim.issue(0, SimCommand.Type.STOP, ids, 0, 0, 0, "", 1)
+	sim.step()
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		_check(e.order == SimEntity.Order.IDLE, "stop did not cancel a waiting deploy")
+		_check(e.depart_tick == 0, "stop left a stale depart tick")
+	var held = {}
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		held[int(id)] = Vector2i(e.x, e.y)
+	for _i in 20:
+		sim.step()
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		var was: Vector2i = held[int(id)]
+		_check(e.x == was.x and e.y == was.y, "a stopped ranged unit still deployed on the old order")
+	print("REORDER cancelled")
+
+
+func _check_dead_infantry_does_not_deadlock() -> void:
+	var sim = _fresh()
+	var infantry: Array = []
+	var ranged: Array = []
+	for y in range(18, 22):
+		infantry.append(sim.debug_spawn(0, "human_shieldman", 16, y).id)
+		ranged.append(sim.debug_spawn(0, "human_longbowman", 18, y).id)
+	var ids: Array = infantry.duplicate()
+	ids.append_array(ranged)
+	sim.issue(0, SimCommand.Type.ATTACK_MOVE, ids, 0, 28, 20, "", 1)
+	sim.step()
+	var last_ranged = 0
+	for id in ranged:
+		var dep = sim.entity_by_id(int(id)).depart_tick
+		if dep > last_ranged:
+			last_ranged = dep
+	sim.debug_remove(int(infantry[0]))
+	sim.debug_remove(int(infantry[1]))
+	while sim.tick < last_ranged:
+		sim.step()
+	var released = 0
+	for id in ranged:
+		var e = sim.entity_by_id(int(id))
+		if e.alive and sim.tick >= e.depart_tick and (e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK):
+			released += 1
+	_check(released == ranged.size(), "ranged units stayed frozen after infantry died in the stagger window")
+	print("DEADLOCK released=%d at tick %d" % [released, sim.tick])
 
 
 func _entities(sim: SimWorld, ids: Array) -> Array:
