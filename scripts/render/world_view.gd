@@ -27,6 +27,11 @@ extends Node2D
 var sim: SimWorld
 var session = null
 var terrain_tex: ImageTexture
+var fog_tex: ImageTexture
+var fog_tick: int = -1
+var fog_slot: int = -1
+var fog_map_w: int = 0
+var fog_map_h: int = 0
 var seen_rev: int = -1
 var sprites: SpriteLib
 var _facing: Dictionary = {}
@@ -85,6 +90,7 @@ func _ready() -> void:
 	_fog_layer.view = self
 	_fog_layer.name = "Fog"
 	_fog_layer.z_index = 1
+	_fog_layer.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(_fog_layer)
 	_actor_root = Node2D.new()
 	_actor_root.name = "Actors"
@@ -902,13 +908,34 @@ func _draw_water_shimmer() -> void:
 	var shift = int(Time.get_ticks_msec() / 160) % 32
 	var tick = int(Time.get_ticks_msec() / 160)
 	var col = Color(0.78, 0.92, 0.96, 0.38)
-	for y in sim.map_h:
-		for x in sim.map_w:
+	var bounds = _visible_tile_bounds()
+	for y in range(bounds.position.y, bounds.position.y + bounds.size.y):
+		for x in range(bounds.position.x, bounds.position.x + bounds.size.x):
 			var streak = shimmer_rect(x, y, shift, tick)
 			if streak.size.x < 1.0:
 				continue
 			var s = float(SimConst.VISUAL_SCALE)
 			_pen.draw_rect(Rect2(streak.position * s, streak.size * s), col)
+
+
+func _visible_tile_bounds() -> Rect2i:
+	if sim == null:
+		return Rect2i()
+	var cam: Camera2D = null
+	if session != null and session.get("camera") != null:
+		cam = session.camera
+	if cam == null:
+		return Rect2i(0, 0, sim.map_w, sim.map_h)
+	var vp = get_viewport_rect().size
+	var zoom = maxf(cam.zoom.x, 0.001)
+	var half = vp / (2.0 * zoom)
+	var left = cam.position.x - half.x
+	var top = cam.position.y - half.y
+	var x0 = clampi(int(floor(left / float(SimConst.TILE_PX))) - 1, 0, sim.map_w)
+	var y0 = clampi(int(floor(top / float(SimConst.TILE_PX))) - 1, 0, sim.map_h)
+	var x1 = clampi(int(ceil((left + half.x * 2.0) / float(SimConst.TILE_PX))) + 1, 0, sim.map_w)
+	var y1 = clampi(int(ceil((top + half.y * 2.0) / float(SimConst.TILE_PX))) + 1, 0, sim.map_h)
+	return Rect2i(x0, y0, maxi(0, x1 - x0), maxi(0, y1 - y0))
 
 
 ## One shimmer streak for this water tile, or an empty rect. Interior water
@@ -1232,6 +1259,10 @@ func _sync_actors() -> void:
 	var live := {}
 	for e in sim.entities:
 		if not e.alive:
+			continue
+		# Timber nodes are simulation records only. The trees are baked into
+		# the ground image, and _draw_resource returns immediately for them.
+		if e.kind == SimEntity.Kind.RESOURCE and e.resource_type == SimConst.RES_TIMBER:
 			continue
 		live[e.id] = true
 		var node: ActorNode = _actors.get(e.id)
@@ -2733,6 +2764,9 @@ func _draw_tutorial_marker() -> void:
 func clear_match() -> void:
 	sim = null
 	seen_rev = -1
+	fog_tex = null
+	fog_tick = -1
+	fog_slot = -1
 	for id in _actors.keys():
 		var old: Node = _actors[id]
 		if is_instance_valid(old):
@@ -2848,17 +2882,35 @@ func _local_slot() -> int:
 func _draw_fog() -> void:
 	if sim == null or sim.players.is_empty():
 		return
+	_ensure_fog_tex()
+	if fog_tex == null:
+		return
+	var dest = Rect2(Vector2.ZERO, Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX))
+	_pen.draw_texture_rect(fog_tex, dest, false)
+
+
+func _ensure_fog_tex() -> void:
 	var slot = _local_slot()
+	if fog_tex != null and fog_tick == sim.tick and fog_slot == slot and fog_map_w == sim.map_w and fog_map_h == sim.map_h:
+		return
+	var img = Image.create(sim.map_w, sim.map_h, false, Image.FORMAT_RGBA8)
 	for y in sim.map_h:
 		for x in sim.map_w:
 			var seen = sim.fog_at(slot, x, y)
 			if seen == 2:
-				continue
-			var shade = Color(0.05, 0.06, 0.07, 0.45)
-			if seen == 0:
-				shade = Color(0.02, 0.025, 0.03, 0.94)
-			var tile_rect = Rect2(x * SimConst.TILE_PX, y * SimConst.TILE_PX, SimConst.TILE_PX, SimConst.TILE_PX)
-			_pen.draw_rect(Rect2(_p(tile_rect.position), tile_rect.size), shade)
+				img.set_pixel(x, y, Color(0, 0, 0, 0))
+			elif seen == 0:
+				img.set_pixel(x, y, Color(0.02, 0.025, 0.03, 0.94))
+			else:
+				img.set_pixel(x, y, Color(0.05, 0.06, 0.07, 0.45))
+	if fog_tex == null or fog_tex.get_width() != sim.map_w or fog_tex.get_height() != sim.map_h:
+		fog_tex = ImageTexture.create_from_image(img)
+	else:
+		fog_tex.update(img)
+	fog_tick = sim.tick
+	fog_slot = slot
+	fog_map_w = sim.map_w
+	fog_map_h = sim.map_h
 
 
 func _visible_to_local(e: SimEntity) -> bool:

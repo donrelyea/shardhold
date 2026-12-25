@@ -20,6 +20,9 @@ const TILE_PX := ART_PX * VISUAL_SCALE
 const INPUT_DELAY := 4
 ## Ticks between each soldier starting a group move. 5 ticks is a quarter second.
 const MOVE_STAGGER := 5
+## After the last infantry unit starts marching, ranged units wait this many
+## ticks so the front line is visibly ahead before anyone behind deploys.
+const INFANTRY_LEAD := 5
 const CHECKSUM_EVERY := 100
 const REPLAY_VERSION := 2
 

@@ -871,38 +871,65 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 		if not is_walkable_for(want.x, want.y, cmd.player):
 			want = _nearest_walkable(want.x, want.y)
 		dest_of[int(id)] = want
-	var movers: Array = []
+	var front: Array = []
+	var back: Array = []
 	for e in units:
 		var dest: Vector2i = dest_of[e.id]
 		var here = tile_of_pos(e.x, e.y)
-		movers.append({"e": e, "dest": dest, "dist": MathU.octile(here.x, here.y, dest.x, dest.y)})
-	movers.sort_custom(func(a, b):
+		var row = {"e": e, "dest": dest, "dist": MathU.octile(here.x, here.y, dest.x, dest.y)}
+		if formation_rank(e) == 0:
+			front.append(row)
+		else:
+			back.append(row)
+	front.sort_custom(func(a, b):
 		if int(a["dist"]) != int(b["dist"]):
 			return int(a["dist"]) < int(b["dist"])
 		return a["e"].id < b["e"].id
 	)
+	back.sort_custom(func(a, b):
+		var ra = formation_rank(a["e"])
+		var rb = formation_rank(b["e"])
+		if ra != rb:
+			return ra < rb
+		if int(a["dist"]) != int(b["dist"]):
+			return int(a["dist"]) < int(b["dist"])
+		return a["e"].id < b["e"].id
+	)
+	# Infantry take their paths and start marching before any ranged unit
+	# is allowed to leave. A later order overwrites depart_tick, so a waiting
+	# archer never keeps a stale deploy.
 	var stamp = 0
-	for row in movers:
-		var e: SimEntity = row["e"]
-		var dest: Vector2i = row["dest"]
-		var here = tile_of_pos(e.x, e.y)
-		e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
-		e.dest_tx = dest.x
-		e.dest_ty = dest.y
-		e.target_id = 0
-		e.resume_attack_move = false
-		e.form_index = -1
-		e.form_lanes = 0
-		e.path = _path(here, dest, e.owner)
-		e.path_i = 0
-		e.repath_cd = 0
-		e.arrive_r = 0
-		e.repath_tries = 0
-		e.block_wait = 0
-		e.stuck_for = 0
-		e.best_dist = 1 << 20
-		e.depart_tick = cmd.tick + stamp * SimConst.MOVE_STAGGER
+	for row in front:
+		_issue_group_step(row["e"], row["dest"], attack_move, cmd.tick + stamp * SimConst.MOVE_STAGGER)
 		stamp += 1
+	var back_start = cmd.tick
+	if not front.is_empty() and not back.is_empty():
+		var last_front = cmd.tick + (front.size() - 1) * SimConst.MOVE_STAGGER
+		back_start = last_front + SimConst.INFANTRY_LEAD
+	stamp = 0
+	for row in back:
+		_issue_group_step(row["e"], row["dest"], attack_move, back_start + stamp * SimConst.MOVE_STAGGER)
+		stamp += 1
+
+
+func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: int) -> void:
+	var here = tile_of_pos(e.x, e.y)
+	e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
+	e.dest_tx = dest.x
+	e.dest_ty = dest.y
+	e.target_id = 0
+	e.resume_attack_move = false
+	e.form_index = -1
+	e.form_lanes = 0
+	e.path = _path(here, dest, e.owner)
+	e.path_i = 0
+	e.repath_cd = 0
+	e.arrive_r = 0
+	e.repath_tries = 0
+	e.block_wait = 0
+	e.stuck_for = 0
+	e.best_dist = 1 << 20
+	e.depart_tick = depart
 
 
 func _ids_of(units: Array) -> Array:
@@ -922,7 +949,7 @@ func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int, facing_overr
 	if units.is_empty():
 		return []
 	units.sort_custom(func(a, b):
-		return a.id < b.id
+		return _formation_before(a, b)
 	)
 	var origin = _nearest_walkable(click.x, click.y)
 	var facing = facing_override
@@ -965,23 +992,43 @@ func rotate_facing(facing: Vector2i, steps: int) -> Vector2i:
 
 
 func is_back_rank(e: SimEntity) -> bool:
+	return formation_rank(e) > 0
+
+
+## Front to back: melee, archers, casters and ranged siege, healers, workers.
+## Melee siege stays with the front line. Ties break on unit id.
+func formation_rank(e: SimEntity) -> int:
 	var r = e.role
-	return r == "ranged" or r == "siege" or r == "caster" or r == "healer"
+	if r == "worker":
+		return 4
+	if r == "healer" or r == "support":
+		return 3
+	if r == "caster":
+		return 2
+	if r == "siege":
+		return 2 if e.attack_range > 1500 else 0
+	if r == "ranged":
+		return 1
+	if r == "elite" and e.attack_range > 1500:
+		return 1
+	return 0
+
+
+func _formation_before(a: SimEntity, b: SimEntity) -> bool:
+	var ra = formation_rank(a)
+	var rb = formation_rank(b)
+	if ra != rb:
+		return ra < rb
+	return a.id < b.id
 
 
 func _assign_front(units: Array, tiles: Array, facing: Vector2i) -> Array:
-	var melee: Array = []
-	var back: Array = []
 	var sx = 0
 	var sy = 0
 	for e in units:
 		var t = tile_of_pos(e.x, e.y)
 		sx += t.x
 		sy += t.y
-		if is_back_rank(e):
-			back.append(e)
-		else:
-			melee.append(e)
 	var centroid = Vector2i(sx / units.size(), sy / units.size())
 	var ordered = tiles.duplicate()
 	ordered.sort_custom(func(a, b):
@@ -993,22 +1040,25 @@ func _assign_front(units: Array, tiles: Array, facing: Vector2i) -> Array:
 			return a.y < b.y
 		return a.x < b.x
 	)
-	var front_n = ordered.size()
-	if melee.is_empty():
-		front_n = 0
-	elif not back.is_empty():
-		var reserve = mini(back.size(), ordered.size())
-		front_n = mini(melee.size(), ordered.size() - reserve)
-	var front_tiles: Array = []
-	var back_tiles: Array = []
-	for i in ordered.size():
-		if i < front_n:
-			front_tiles.append(ordered[i])
-		else:
-			back_tiles.append(ordered[i])
+	var groups: Array = [[], [], [], [], []]
+	for e in units:
+		var rank = clampi(formation_rank(e), 0, 4)
+		groups[rank].append(e)
 	var out: Array = []
-	out.append_array(_assign_nearest(melee, front_tiles))
-	out.append_array(_assign_nearest(back, back_tiles))
+	var cursor = 0
+	for rank in 5:
+		var group: Array = groups[rank]
+		if group.is_empty():
+			continue
+		group.sort_custom(func(a, b):
+			return a.id < b.id
+		)
+		var slice: Array = []
+		var take = mini(group.size(), ordered.size() - cursor)
+		for i in take:
+			slice.append(ordered[cursor])
+			cursor += 1
+		out.append_array(_assign_nearest(group, slice))
 	if out.size() < units.size():
 		var taken = {}
 		for row in out:
@@ -1079,6 +1129,7 @@ func _cmd_stop(cmd: SimCommand) -> void:
 		e.resume_attack_move = false
 		e.path = []
 		e.path_i = 0
+		e.depart_tick = 0
 
 
 func _cmd_train(cmd: SimCommand) -> void:
@@ -1242,6 +1293,10 @@ func _update_idle(e: SimEntity) -> void:
 
 
 func _update_move_order(e: SimEntity) -> void:
+	# Waiting units hold still. Ranged units in a mixed group keep a later
+	# depart_tick until every infantry unit has started and the lead-out ends.
+	if tick < e.depart_tick:
+		return
 	if e.order == SimEntity.Order.ATTACK_MOVE:
 		var foe = _nearest_enemy(e, e.acquire_range)
 		if foe != null:
@@ -1254,8 +1309,6 @@ func _update_move_order(e: SimEntity) -> void:
 			e.depart_tick = 0
 			_update_attack(e)
 			return
-	if tick < e.depart_tick:
-		return
 	if e.form_lanes > 0:
 		_update_formation(e)
 		return
