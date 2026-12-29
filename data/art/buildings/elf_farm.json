@@ -5,16 +5,16 @@
   "role": "farm",
   "faction": "elf",
   "footprint": [
-    2,
-    2
+    3,
+    3
   ],
   "frame_size": [
-    80,
-    92
+    112,
+    124
   ],
   "pivot": [
-    40,
-    86
+    56,
+    118
   ],
   "directions": [
     "s"

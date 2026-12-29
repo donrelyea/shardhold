@@ -1905,8 +1905,8 @@
     "role": "farm",
     "tier": 1,
     "footprint": [
-      2,
-      2
+      3,
+      3
     ],
     "hp": 320,
     "armor": 1,
@@ -2791,8 +2791,8 @@
     "role": "farm",
     "tier": 1,
     "footprint": [
-      2,
-      2
+      3,
+      3
     ],
     "hp": 500,
     "armor": 1,
@@ -3677,8 +3677,8 @@
     "role": "farm",
     "tier": 1,
     "footprint": [
-      2,
-      2
+      3,
+      3
     ],
     "hp": 300,
     "armor": 1,
