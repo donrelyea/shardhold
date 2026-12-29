@@ -138,6 +138,18 @@ func render_scale_of(spec: Dictionary, anim: String = "") -> float:
 	return s
 
 
+## Optional overlay scale. When a unit sets chrome_scale, the selection ring,
+## health bar, team flag, and click pick follow that number instead of the
+## idle cell width. Units that omit it keep the old cell-based chrome.
+func chrome_scale_of(spec: Dictionary) -> float:
+	if spec.is_empty() or not spec.has("chrome_scale"):
+		return 0.0
+	var s = float(spec["chrome_scale"])
+	if s <= 0.0:
+		return 0.0
+	return s
+
+
 func fx_frame(layer: Dictionary, time_sec: float) -> int:
 	var fps = maxi(1, int(layer.get("fps", 10)))
 	var step = int(time_sec * float(fps))

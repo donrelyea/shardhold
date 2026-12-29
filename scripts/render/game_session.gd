@@ -109,6 +109,7 @@ var tutorial: TutorialLesson = null
 var tutorial_saved: bool = false
 var tutorial_shots: bool = false
 var scale_stills: String = ""
+var orc_size_shots: bool = false
 var hide_chrome: bool = false
 var editor_shots: bool = false
 var menu_slots: int = 0
@@ -160,6 +161,8 @@ func _ready() -> void:
 		_capture_editor_shots()
 	elif scale_stills != "":
 		_capture_scale_stills()
+	elif orc_size_shots:
+		_capture_orc_size_shots()
 	elif shots_mode:
 		_open_menu()
 		_capture_menu_then_match()
@@ -1348,14 +1351,34 @@ func _mouse() -> Vector2:
 func _pick(world: Vector2) -> int:
 	var best = 0
 	var reach = 18.0 * float(SimConst.VISUAL_SCALE)
-	var best_d = reach * reach
+	var reach_sq = reach * reach
+	var best_d = reach_sq
+	var lib = SpriteLib.get_shared()
 	for e in sim.entities:
 		if not e.alive or e.kind != SimEntity.Kind.UNIT:
 			continue
 		var px = float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
 		var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
-		var d = world.distance_squared_to(Vector2(px, py))
-		if d < best_d:
+		var sim_pos = Vector2(px, py)
+		var spec = lib.unit_spec(e.type_id)
+		var chrome = lib.chrome_scale_of(spec)
+		if chrome > 0.0:
+			# Tall painted bodies sit above the sim point. A capsule from that
+			# point up through the idle cell, with the radius scaled by
+			# chrome_scale, lets a click on the torso or head select the unit.
+			var unit_reach = reach * chrome
+			var foot = sim_pos + Vector2(0.0, 10.0 * float(SimConst.VISUAL_SCALE))
+			var idle_up = lib.pivot_of(spec, "idle").y * lib.render_scale_of(spec, "idle")
+			var head = Vector2(foot.x, foot.y - idle_up)
+			if _dist_to_segment_sq(world, sim_pos, head) >= unit_reach * unit_reach:
+				continue
+			var rank = world.distance_squared_to(sim_pos)
+			if best == 0 or rank < best_d:
+				best_d = rank
+				best = e.id
+			continue
+		var d = world.distance_squared_to(sim_pos)
+		if d < reach_sq and (best == 0 or d < best_d):
 			best_d = d
 			best = e.id
 	if best != 0:
@@ -1373,6 +1396,15 @@ func _pick(world: Vector2) -> int:
 		if tx >= e.tile_x and ty >= e.tile_y and tx < e.tile_x + e.fw and ty < e.tile_y + e.fh:
 			return e.id
 	return 0
+
+
+func _dist_to_segment_sq(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab = b - a
+	var len_sq = ab.length_squared()
+	if len_sq <= 0.0001:
+		return p.distance_squared_to(a)
+	var t = clampf((p - a).dot(ab) / len_sq, 0.0, 1.0)
+	return p.distance_squared_to(a + ab * t)
 
 
 func _selected_unit_ids() -> Array:
@@ -2919,6 +2951,122 @@ func _capture_scale_stills() -> void:
 		_save_named("%s-close-orc-hall" % tag)
 	if tag == "after":
 		await _pan_bases(human_at, orc_at, _zoom_px(64.0))
+	get_tree().quit(0)
+
+
+## In-game 1:1 stills of the enlarged Orc foot units beside Humans, with
+## selection rings, health bars, and the HUD portrait.
+func _capture_orc_size_shots() -> void:
+	shots_mode = false
+	p1_faction = "orc"
+	p2_faction = "human"
+	match_map = MAP
+	ai_profile = "very_easy"
+	sandbox_mode = true
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+	sim.step()
+	paused = true
+	hide_chrome = false
+	if hud != null:
+		hud.visible = true
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.UNIT:
+			e.hp = 0
+			e.alive = false
+	sim._remove_dead()
+	var humans: Array = []
+	var orcs: Array = []
+	var human_ids = ["human_peasant", "human_shieldman", "human_longbowman", "human_cleric"]
+	var orc_ids = ["orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower", "orc_bone_shaman", "orc_war_drummer", "orc_ogre_brute"]
+	for i in human_ids.size():
+		var h = sim.debug_spawn(1, str(human_ids[i]), 16 + i * 2, 47)
+		if h != null:
+			humans.append(h.id)
+			h.hp = maxi(1, int(h.hp_max * 0.55))
+	for i in orc_ids.size():
+		var o = sim.debug_spawn(0, str(orc_ids[i]), 14 + i * 2, 50)
+		if o != null:
+			orcs.append(o.id)
+			if i % 2 == 0:
+				o.hp = maxi(1, int(o.hp_max * 0.42))
+	selected = orcs.duplicate()
+	selected.append_array(humans)
+	camera.zoom = Vector2.ONE
+	var focus = Vector2(20.0 * SimConst.TILE_PX, 51.4 * SimConst.TILE_PX)
+	center_camera(focus)
+	await get_tree().process_frame
+	center_camera(focus)
+	if hud != null:
+		hud.sync(self)
+	await RenderingServer.frame_post_draw
+	_save_named("orc-size-lineup")
+	# Battle: two lines meeting, some wounded, a mixed selection.
+	for e in sim.entities:
+		if e.kind == SimEntity.Kind.UNIT:
+			e.hp = 0
+			e.alive = false
+	sim._remove_dead()
+	var fight_h: Array = []
+	var fight_o: Array = []
+	for i in 4:
+		var hs = sim.debug_spawn(1, "human_shieldman", 16 + i * 2, 47)
+		var hb = sim.debug_spawn(1, "human_longbowman", 17 + i * 2, 46)
+		if hs != null:
+			fight_h.append(hs.id)
+		if hb != null:
+			fight_h.append(hb.id)
+	for i in 3:
+		var rav = sim.debug_spawn(0, "orc_ravager", 16 + i * 2, 50)
+		var spear = sim.debug_spawn(0, "orc_spearbiter", 17 + i * 2, 51)
+		if rav != null:
+			fight_o.append(rav.id)
+		if spear != null:
+			fight_o.append(spear.id)
+	var ogre = sim.debug_spawn(0, "orc_ogre_brute", 23, 50)
+	var shaman = sim.debug_spawn(0, "orc_bone_shaman", 14, 51)
+	var drum = sim.debug_spawn(0, "orc_war_drummer", 25, 51)
+	if ogre != null:
+		fight_o.append(ogre.id)
+	if shaman != null:
+		fight_o.append(shaman.id)
+	if drum != null:
+		fight_o.append(drum.id)
+	if not fight_h.is_empty() and not fight_o.is_empty():
+		sim.issue(1, SimCommand.Type.ATTACK, fight_h, fight_o[0], 0, 0, "", 1)
+		sim.issue(0, SimCommand.Type.ATTACK, fight_o, fight_h[0], 0, 0, "", 1)
+	paused = false
+	for _n in 18:
+		sim.step()
+	paused = true
+	selected = []
+	if fight_o.size() > 1:
+		selected.append(fight_o[0])
+		selected.append(fight_o[1])
+	if ogre != null and ogre.alive:
+		selected.append(ogre.id)
+	if not fight_h.is_empty():
+		selected.append(fight_h[0])
+		if fight_h.size() > 1:
+			selected.append(fight_h[1])
+	camera.zoom = Vector2.ONE
+	var battle_at = Vector2(20.0 * SimConst.TILE_PX, 51.4 * SimConst.TILE_PX)
+	center_camera(battle_at)
+	await get_tree().process_frame
+	center_camera(battle_at)
+	if hud != null:
+		hud.sync(self)
+	await RenderingServer.frame_post_draw
+	_save_named("orc-size-battle")
+	if ogre != null and ogre.alive:
+		selected = [ogre.id]
+		if hud != null:
+			hud.sync(self)
+		center_camera(battle_at)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		_save_named("orc-size-portrait")
 	get_tree().quit(0)
 
 
