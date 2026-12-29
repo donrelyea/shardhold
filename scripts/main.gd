@@ -98,6 +98,7 @@ func _ready() -> void:
 	session.art_ui_shots = args.has("--art-ui-shots")
 	session.tutorial_shots = args.has("--tutorial-shots")
 	session.painted_bases = args.has("--painted-bases")
+	session.orc_size_shots = args.has("--orc-size-shots")
 	var stills_at = args.find("--scale-stills")
 	if stills_at >= 0:
 		session.scale_stills = "stills"

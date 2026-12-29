@@ -5,14 +5,15 @@
   "role": "ranged",
   "faction": "orc",
   "frame_size": [
-    96,
-    96
+    120,
+    128
   ],
   "pivot": [
-    48,
-    88
+    57,
+    89
   ],
   "render_scale": 1.0,
+  "chrome_scale": 1.475,
   "directions": [
     "s",
     "sw",
@@ -42,12 +43,12 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        96,
-        120
+        136,
+        136
       ],
       "pivot": [
-        48,
-        91
+        68,
+        96
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_axe_thrower_attack.png"
@@ -56,12 +57,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        192,
-        120
+        288,
+        168
       ],
       "pivot": [
-        96,
-        90
+        142,
+        124
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_axe_thrower_death.png"

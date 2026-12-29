@@ -400,8 +400,47 @@ func _sync_portrait(session, slot: int) -> void:
 	var atlas = AtlasTexture.new()
 	atlas.atlas = tex
 	var south = lib.direction_index(spec, "s")
-	atlas.region = lib.frame_region(spec, "idle", south, 0)
+	var region = lib.frame_region(spec, "idle", south, 0)
+	if lib.chrome_scale_of(spec) > 0.0:
+		region = _portrait_crop(tex, region)
+	atlas.region = region
 	portrait.texture = atlas
+
+
+## The 36×36 portrait fits the whole idle cell. A chrome_scale unit's cell
+## is often taller or wider than the body, so crop to the painted pixels.
+func _portrait_crop(tex: Texture2D, region: Rect2) -> Rect2:
+	if tex == null:
+		return region
+	var img = tex.get_image()
+	if img == null:
+		return region
+	var x0 = int(region.position.x)
+	var y0 = int(region.position.y)
+	var w = int(region.size.x)
+	var h = int(region.size.y)
+	var min_x = w
+	var min_y = h
+	var max_x = 0
+	var max_y = 0
+	var any = false
+	for yy in h:
+		for xx in w:
+			if img.get_pixel(x0 + xx, y0 + yy).a <= 0.08:
+				continue
+			any = true
+			min_x = mini(min_x, xx)
+			min_y = mini(min_y, yy)
+			max_x = maxi(max_x, xx)
+			max_y = maxi(max_y, yy)
+	if not any:
+		return region
+	var pad = 2
+	min_x = maxi(0, min_x - pad)
+	min_y = maxi(0, min_y - pad)
+	max_x = mini(w - 1, max_x + pad)
+	max_y = mini(h - 1, max_y + pad)
+	return Rect2(float(x0 + min_x), float(y0 + min_y), float(max_x - min_x + 1), float(max_y - min_y + 1))
 
 
 func _team_color(sim, owner: int) -> Color:

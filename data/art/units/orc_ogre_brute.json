@@ -5,14 +5,15 @@
   "role": "elite",
   "faction": "orc",
   "frame_size": [
-    128,
-    128
+    136,
+    176
   ],
   "pivot": [
-    64,
-    100
+    66,
+    128
   ],
   "render_scale": 1.0,
+  "chrome_scale": 1.967,
   "directions": [
     "s",
     "sw",
@@ -42,12 +43,12 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        224,
-        200
+        328,
+        296
       ],
       "pivot": [
-        112,
-        125
+        163,
+        183
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_ogre_brute_attack.png"
@@ -56,12 +57,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        288,
-        152
+        424,
+        232
       ],
       "pivot": [
-        144,
-        117
+        211,
+        175
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_ogre_brute_death.png"

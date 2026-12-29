@@ -5,14 +5,15 @@
   "role": "caster",
   "faction": "orc",
   "frame_size": [
-    96,
-    96
+    104,
+    144
   ],
   "pivot": [
-    48,
-    88
+    50,
+    113
   ],
   "render_scale": 1.0,
+  "chrome_scale": 1.475,
   "directions": [
     "s",
     "sw",
@@ -42,12 +43,12 @@
       "frames": 4,
       "fps": 12,
       "frame_size": [
-        152,
-        152
+        224,
+        224
       ],
       "pivot": [
-        76,
-        121
+        110,
+        177
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_bone_shaman_attack.png"
@@ -56,12 +57,12 @@
       "frames": 5,
       "fps": 8,
       "frame_size": [
-        200,
-        128
+        296,
+        192
       ],
       "pivot": [
-        100,
-        88
+        148,
+        129
       ],
       "render_scale": 1.0,
       "file": "res://art/sheets/units/orc_bone_shaman_death.png"

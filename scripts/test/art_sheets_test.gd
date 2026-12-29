@@ -77,6 +77,18 @@ const SIEGE_CELLS := {
 	},
 }
 
+## Enlarged Orc foot cells: idle/walk width, height, pivot x, pivot y, chrome_scale.
+## Attack and death keep their own cells; those are checked against the sheet size.
+const ORC_FOOT := {
+	"orc_drudge": [80, 104, 40, 77, 1.475],
+	"orc_ravager": [184, 168, 89, 112, 1.475],
+	"orc_spearbiter": [136, 176, 68, 134, 1.475],
+	"orc_axe_thrower": [120, 128, 57, 89, 1.475],
+	"orc_bone_shaman": [104, 144, 50, 113, 1.475],
+	"orc_war_drummer": [112, 128, 55, 93, 1.475],
+	"orc_ogre_brute": [136, 176, 66, 128, 1.967],
+}
+
 const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
 
 
@@ -249,6 +261,35 @@ func run() -> int:
 		failed = true
 	if absf(lib.render_scale_of(foot, "death") - 1.0) > 0.001:
 		print("ART FAIL footman death scale")
+		failed = true
+	if lib.chrome_scale_of(foot) != 0.0:
+		print("ART FAIL human chrome should stay default")
+		failed = true
+	for id in ORC_FOOT.keys():
+		var orc = lib.unit_spec(str(id))
+		if orc.is_empty():
+			print("ART FAIL orc foot spec ", id)
+			failed = true
+			continue
+		var want: Array = ORC_FOOT[id]
+		var cell = lib.frame_size_of(orc, "idle")
+		var walk = lib.frame_size_of(orc, "walk")
+		var piv = lib.pivot_of(orc, "idle")
+		if int(cell.x) != int(want[0]) or int(cell.y) != int(want[1]) or int(piv.x) != int(want[2]) or int(piv.y) != int(want[3]):
+			print("ART FAIL orc foot cell ", id, " ", cell, " ", piv)
+			failed = true
+		if int(walk.x) != int(want[0]) or int(walk.y) != int(want[1]):
+			print("ART FAIL orc walk cell ", id, " ", walk)
+			failed = true
+		if absf(lib.chrome_scale_of(orc) - float(want[4])) > 0.001:
+			print("ART FAIL orc chrome ", id, " ", lib.chrome_scale_of(orc))
+			failed = true
+		if absf(lib.render_scale_of(orc, "idle") - 1.0) > 0.001:
+			print("ART FAIL orc foot scale ", id)
+			failed = true
+	var rider = lib.unit_spec("orc_boar_rider")
+	if rider.is_empty() or lib.chrome_scale_of(rider) != 0.0:
+		print("ART FAIL boar rider chrome should stay default")
 		failed = true
 	for id in SIEGE_CELLS.keys():
 		var siege = lib.unit_spec(str(id))

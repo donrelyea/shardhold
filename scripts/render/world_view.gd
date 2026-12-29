@@ -2075,7 +2075,7 @@ func _draw_unit(e: SimEntity) -> void:
 	var region = sprites.frame_region(spec, str(pose["anim"]), sprites.direction_index(spec, str(pose["dir"])), int(pose["frame"]))
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
 	if _team_channel(spec) == "none":
-		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), _marker_color(e.owner))
+		_draw_team_flag(_unit_flag_at(pose), _marker_color(e.owner))
 	if e.was_hit:
 		_draw_hit(_unit_px(e))
 
@@ -2092,12 +2092,42 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 	# attack frame is wider because the weapon reaches, and sizing the ring
 	# from that cell makes it jump. The bar's top still tracks this frame
 	# so it clears a raised weapon. Mounts and siege are wider than 96 px.
-	var body = sprites.frame_size_of(spec, "idle") * sprites.render_scale_of(spec, "idle")
-	var bulk = maxf(1.0, body.x / (48.0 * s))
+	# A unit that sets chrome_scale opts out of the idle-cell measure, so a
+	# larger painted body with a padded cell still gets a matching ring.
+	var bulk = _unit_chrome_bulk(spec)
 	if selected:
 		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s * bulk, 0.0, TAU, 28, Color("f0d56a"), 2.0 * s)
 	var bar_w = 24.0 * s * bulk
-	_draw_bar(foot.x - bar_w * 0.5, top.y - 4.0 * s, bar_w, e.hp, e.hp_max)
+	var bar_y = top.y - 4.0 * s
+	if sprites.chrome_scale_of(spec) > 0.0:
+		# New cells keep transparent padding above the paint. Sit the bar on
+		# the first opaque row of this frame, the same way buildings do.
+		var dir_i = sprites.direction_index(spec, str(pose["dir"]))
+		bar_y = top.y + _unit_frame_art_top(spec, str(pose["anim"]), dir_i, int(pose["frame"])) * float(pose["scale"]) - 4.0 * s
+	_draw_bar(foot.x - bar_w * 0.5, bar_y, bar_w, e.hp, e.hp_max)
+
+
+func _unit_chrome_bulk(spec: Dictionary) -> float:
+	var chrome = sprites.chrome_scale_of(spec)
+	if chrome > 0.0:
+		return chrome
+	var s = float(SimConst.VISUAL_SCALE)
+	var body = sprites.frame_size_of(spec, "idle") * sprites.render_scale_of(spec, "idle")
+	return maxf(1.0, body.x / (48.0 * s))
+
+
+## Default flag sits on the current cell's top-right. A chrome_scale unit
+## plants it on the painted body so a wide or padded cell does not push it off.
+func _unit_flag_at(pose: Dictionary) -> Vector2:
+	var spec: Dictionary = pose["spec"]
+	var top: Vector2 = pose["top"]
+	var size: Vector2 = pose["size"]
+	if sprites.chrome_scale_of(spec) <= 0.0:
+		return Vector2(top.x + size.x - 8.0, top.y + 1.0)
+	var dir_i = sprites.direction_index(spec, str(pose["dir"]))
+	var box = _unit_opaque_box(spec, str(pose["anim"]), dir_i, int(pose["frame"]))
+	var scale = float(pose["scale"])
+	return Vector2(top.x + (box.position.x + box.size.x) * scale + 1.0, top.y + box.position.y * scale + 1.0)
 
 
 ## The shot leaves the hand on this frame of the attack sheet. The cooldown
@@ -2286,6 +2316,68 @@ func _building_hit_bounds(b: SimEntity) -> Rect2:
 		return _footprint_hit_box(b.tile_x, b.tile_y, b.fw, b.fh)
 	var inset = box.size * 0.12
 	return Rect2(box.position + inset, box.size - inset * 2.0)
+
+
+## First opaque row of a unit frame, in source pixels. Cached per unit, anim,
+## direction, and frame so a padded cell does not float the health bar.
+func _unit_frame_art_top(spec: Dictionary, anim: String, dir_index: int, frame: int) -> float:
+	var key = "u|%s|%s|%d|%d" % [str(spec.get("id", "")), anim, dir_index, frame]
+	if _art_top.has(key):
+		return float(_art_top[key])
+	var found = 0.0
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, dir_index, frame)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		for yy in h:
+			var opaque = false
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a > 0.08:
+					opaque = true
+					break
+			if opaque:
+				found = float(yy)
+				break
+	_art_top[key] = found
+	return found
+
+
+func _unit_opaque_box(spec: Dictionary, anim: String, dir_index: int, frame: int) -> Rect2:
+	var key = "uopa|%s|%s|%d|%d" % [str(spec.get("id", "")), anim, dir_index, frame]
+	if _art_top.has(key):
+		return _art_top[key]
+	var size = sprites.frame_size_of(spec, anim)
+	var box = Rect2(0, 0, size.x, size.y)
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE) if sprites != null else null
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, dir_index, frame)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		var min_x = w
+		var min_y = h
+		var max_x = 0
+		var max_y = 0
+		var any = false
+		for yy in h:
+			for xx in w:
+				if img.get_pixel(x0 + xx, y0 + yy).a <= 0.15:
+					continue
+				any = true
+				min_x = mini(min_x, xx)
+				min_y = mini(min_y, yy)
+				max_x = maxi(max_x, xx)
+				max_y = maxi(max_y, yy)
+		if any:
+			box = Rect2(float(min_x), float(min_y), float(max_x - min_x + 1), float(max_y - min_y + 1))
+	_art_top[key] = box
+	return box
 
 
 func _frame_opaque_box(spec: Dictionary, anim: String, frame: int) -> Rect2:
@@ -2503,7 +2595,11 @@ func _draw_fx(fx: Dictionary) -> void:
 		alpha = clampf(1.0 - (age - 0.8) / 0.9, 0.0, 1.0)
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), sprites.frame_region(spec, anim, int(fx.get("dir", 0)), frame), Color(1, 1, 1, alpha))
 	if bool(fx.get("teamless", false)):
-		_draw_team_flag(Vector2(top.x + size.x - 8.0, top.y + 1.0), fx.get("marker", Color.WHITE))
+		var flag_at = Vector2(top.x + size.x - 8.0, top.y + 1.0)
+		if sprites.chrome_scale_of(spec) > 0.0:
+			var box = _unit_opaque_box(spec, anim, int(fx.get("dir", 0)), frame)
+			flag_at = Vector2(top.x + (box.position.x + box.size.x) * scale + 1.0, top.y + box.position.y * scale + 1.0)
+		_draw_team_flag(flag_at, fx.get("marker", Color.WHITE))
 
 
 func _track_fx(delta: float) -> void:
