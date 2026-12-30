@@ -1,0 +1,69 @@
+{
+  "id": "goblin_stable",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      167,
+      189,
+      "M"
+    ],
+    [
+      97,
+      191,
+      "S"
+    ],
+    [
+      138,
+      213,
+      "S"
+    ],
+    [
+      72,
+      219,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      167,
+      183
+    ],
+    [
+      97,
+      185
+    ],
+    [
+      138,
+      207
+    ],
+    [
+      72,
+      213
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point); vents = [x, y]; use the first N of each list for a state; size_step -1 draws one size smaller (S stays S)."
+}

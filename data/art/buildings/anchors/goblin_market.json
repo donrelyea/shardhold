@@ -1,0 +1,69 @@
+{
+  "id": "goblin_market",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      108,
+      164,
+      "M"
+    ],
+    [
+      81,
+      191,
+      "S"
+    ],
+    [
+      132,
+      209,
+      "S"
+    ],
+    [
+      203,
+      216,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      108,
+      158
+    ],
+    [
+      81,
+      185
+    ],
+    [
+      132,
+      203
+    ],
+    [
+      203,
+      210
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point); vents = [x, y]; use the first N of each list for a state; size_step -1 draws one size smaller (S stays S)."
+}

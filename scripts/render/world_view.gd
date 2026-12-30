@@ -4,11 +4,12 @@ extends Node2D
 ## Draws the map and entities from SpriteLib. Positions are interpolated.
 ## Nothing here is simulated, and no pixel path is special-cased by faction.
 ##
-## Entities are child canvas items sorted by simulation y. Painted buildings,
-## the terrain, and the Human and Orc idle/walk sheets are 2x art drawn at
-## render_scale 1.0, so a source pixel is one world pixel. The ground image
-## is baked at TILE_PX. Sheets that omit render_scale (other factions, and
-## unpainted buildings) are nearest-upscaled by SimConst.VISUAL_SCALE. A
+## Entities are child canvas items sorted by simulation y. Painted Human, Orc,
+## and Goblin buildings, the terrain, and the Human and Orc idle/walk sheets
+## are 2x art drawn at render_scale 1.0, so a source pixel is one world pixel.
+## The ground image is baked at TILE_PX. Sheets that omit render_scale (Elf
+## and Dwarf buildings, Goblin units, and other unpainted sheets) are
+## nearest-upscaled by SimConst.VISUAL_SCALE. A
 ## unit animation may set its own frame size, pivot, and render_scale.
 ## Human and Orc actions are 2x cells at 1.0, often larger than idle, and
 ## the pivot is the same ground point so a swing or a fall does not jump.
@@ -1491,6 +1492,12 @@ const FLAME_SIZES := ["S", "M", "L"]
 
 
 func _show_building_flag(spec: Dictionary, anim: String, frame: int) -> bool:
+	# Human and Orc walls still use the team mask, so they never plant a flag.
+	# Painted wall and fence tiles set the channel to none; skip the flag so a
+	# long Scrap Fence or Junk Wall does not sprout one pennant per tile.
+	var role = str(spec.get("role", ""))
+	if role == "palisade" or role == "stone_wall":
+		return false
 	if anim != "construct":
 		return true
 	var info: Dictionary = spec.get("animations", {}).get("construct", {})

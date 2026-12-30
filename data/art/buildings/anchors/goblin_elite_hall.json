@@ -1,0 +1,69 @@
+{
+  "id": "goblin_elite_hall",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      180,
+      123,
+      "M"
+    ],
+    [
+      134,
+      155,
+      "S"
+    ],
+    [
+      90,
+      179,
+      "S"
+    ],
+    [
+      132,
+      187,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      180,
+      117
+    ],
+    [
+      134,
+      149
+    ],
+    [
+      90,
+      173
+    ],
+    [
+      132,
+      181
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point); vents = [x, y]; use the first N of each list for a state; size_step -1 draws one size smaller (S stays S)."
+}
