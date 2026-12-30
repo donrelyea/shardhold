@@ -8,6 +8,7 @@ const UPGRADED := [
 	"orc_ravager", "orc_drudge", "orc_axe_thrower",
 	"human_town_hall", "human_barracks", "human_farm", "human_archery",
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
+	"goblin_town_hall", "goblin_barracks", "goblin_farm", "goblin_market",
 ]
 
 ## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
@@ -144,7 +145,7 @@ func run() -> int:
 		if float(painted.get("render_scale", 0.0)) != 1.0:
 			continue
 		var fac = str(painted.get("faction", ""))
-		if fac != "human" and fac != "orc":
+		if fac != "human" and fac != "orc" and fac != "goblin":
 			continue
 		if str(painted.get("team_color", {}).get("channel", "")) != "none":
 			print("ART FAIL painted channel ", id)
@@ -389,8 +390,26 @@ func _check_building_states(lib: SpriteLib) -> bool:
 			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
 				print("ART FAIL state size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
 				failed = true
-	if counted != 38:
-		print("ART FAIL building state count ", counted)
+	# Painted Human, Orc, and Goblin main buildings ship rubble and fx anchors.
+	# Walls, fences, and gates omit rubble, so they are not in this count.
+	var expect_states = 0
+	for id in lib.buildings.keys():
+		var spec: Dictionary = lib.building_spec(str(id))
+		var fac = str(spec.get("faction", ""))
+		var role = str(spec.get("role", ""))
+		if fac != "human" and fac != "orc" and fac != "goblin":
+			continue
+		if role == "palisade" or role == "stone_wall" or role == "gate":
+			continue
+		expect_states += 1
+		if not spec.get("animations", {}).has("rubble"):
+			print("ART FAIL missing rubble ", id)
+			failed = true
+		if float(spec.get("render_scale", 0.0)) != 1.0:
+			print("ART FAIL painted scale ", id)
+			failed = true
+	if counted != expect_states:
+		print("ART FAIL building state count ", counted, " expected ", expect_states)
 		failed = true
 	var fire = JSON.parse_string(FileAccess.get_file_as_string("res://data/art/fx/building_fire.json"))
 	if typeof(fire) != TYPE_DICTIONARY:

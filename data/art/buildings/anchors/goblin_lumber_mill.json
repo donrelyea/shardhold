@@ -1,0 +1,69 @@
+{
+  "id": "goblin_lumber_mill",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      153,
+      174,
+      "M"
+    ],
+    [
+      103,
+      174,
+      "S"
+    ],
+    [
+      89,
+      208,
+      "S"
+    ],
+    [
+      147,
+      209,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      153,
+      168
+    ],
+    [
+      103,
+      168
+    ],
+    [
+      89,
+      202
+    ],
+    [
+      147,
+      203
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point); vents = [x, y]; use the first N of each list for a state; size_step -1 draws one size smaller (S stays S)."
+}

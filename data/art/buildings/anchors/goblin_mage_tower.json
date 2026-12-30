@@ -1,0 +1,60 @@
+{
+  "id": "goblin_mage_tower",
+  "frame_size": [
+    160,
+    272
+  ],
+  "pivot": [
+    80,
+    260
+  ],
+  "fires": [
+    [
+      82,
+      162,
+      "S"
+    ],
+    [
+      116,
+      179,
+      "S"
+    ],
+    [
+      72,
+      186,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      82,
+      156
+    ],
+    [
+      116,
+      173
+    ],
+    [
+      72,
+      180
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 1,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 3,
+      "vents": 3,
+      "size_step": 0
+    }
+  },
+  "note": "fires = [x, y, S|M|L] in frame pixels (flame base point); vents = [x, y]; use the first N of each list for a state; size_step -1 draws one size smaller (S stays S)."
+}
