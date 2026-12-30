@@ -1458,8 +1458,15 @@ func _draw_building(e: SimEntity) -> void:
 	if _team_channel(spec) == "none" and _show_building_flag(spec, anim, frame):
 		var pole = _building_flag_pole(e)
 		var planted = _building_flag_spot(e, spec, anim, placed, frame)
-		# Cloth sits just above the roof. The pole foot stays on the paint.
-		_draw_team_flag(planted - Vector2(0, pole * 0.42), _marker_color(e.owner), pole)
+		if spec.has("flag_mount"):
+			# Mounts are authored in source pixels. Scale the pole with the
+			# sheet, and keep it at least 26 px with the ink outline.
+			pole = maxf(26.0, pole * float(placed["scale"]))
+			# Pole base sits on the spire tip.
+			_draw_team_flag(planted - Vector2(0, pole), _marker_color(e.owner), pole)
+		else:
+			# Cloth sits just above the roof. The pole foot stays on the paint.
+			_draw_team_flag(planted - Vector2(0, pole * 0.42), _marker_color(e.owner), pole)
 
 
 func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
@@ -3070,7 +3077,12 @@ func _marker_color(owner: int) -> Color:
 
 ## Where the pole is planted. A thin spire is not the roof: the first row
 ## with a real run of paint is. The empty sky above that row shows the grass.
+## An optional flag_mount is the spire tip in this frame's source pixels.
+## The pole base sits on that point. Construct frames whose spire is still
+## short drop the mount onto the paint that is actually there.
 func _building_flag_spot(e: SimEntity, spec: Dictionary, anim: String, placed: Dictionary, frame: int = 0) -> Vector2:
+	if spec.has("flag_mount"):
+		return _building_flag_mount_spot(spec, anim, placed, frame)
 	var top: Vector2 = placed["top"]
 	var foot: Vector2 = placed["foot"]
 	var roof = top.y + _frame_roof(spec, anim, frame) * float(placed["scale"])
@@ -3078,6 +3090,67 @@ func _building_flag_spot(e: SimEntity, spec: Dictionary, anim: String, placed: D
 	var span = float(maxi(e.fw, 1)) * float(SimConst.TILE_PX)
 	var x = clampf(foot.x + span * 0.16, left + 10.0, left + span - 12.0)
 	return Vector2(x, roof + 4.0)
+
+
+func _building_flag_mount_spot(spec: Dictionary, anim: String, placed: Dictionary, frame: int) -> Vector2:
+	var mount: Array = spec.get("flag_mount", [0, 0])
+	var mx = float(mount[0]) if mount.size() > 0 else 0.0
+	var my = float(mount[1]) if mount.size() > 1 else 0.0
+	if anim == "construct" and not _frame_paint_near(spec, anim, frame, mx, my, 4):
+		var tip_y = _frame_tip_near(spec, anim, frame, mx, 8)
+		if tip_y >= 0.0:
+			my = tip_y
+	var scale = float(placed["scale"])
+	var top: Vector2 = placed["top"]
+	return top + Vector2(mx, my) * scale
+
+
+func _frame_paint_near(spec: Dictionary, anim: String, frame: int, mx: float, my: float, radius: int) -> bool:
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
+	if tex == null:
+		return false
+	var img = tex.get_image()
+	var region = sprites.frame_region(spec, anim, 0, frame)
+	var x0 = int(region.position.x)
+	var y0 = int(region.position.y)
+	var w = int(region.size.x)
+	var h = int(region.size.y)
+	var cx = int(round(mx))
+	var cy = int(round(my))
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			var xx = cx + dx
+			var yy = cy + dy
+			if xx < 0 or yy < 0 or xx >= w or yy >= h:
+				continue
+			if img.get_pixel(x0 + xx, y0 + yy).a > 0.08:
+				return true
+	return false
+
+
+func _frame_tip_near(spec: Dictionary, anim: String, frame: int, mx: float, band: int) -> float:
+	var key = "%s|%s|%d|tip|%d" % [str(spec.get("id", "")), anim, frame, int(round(mx))]
+	if _art_top.has(key):
+		return float(_art_top[key])
+	var found = -1.0
+	var tex = sprites.sheet_texture(spec, anim, Color.WHITE)
+	if tex != null:
+		var img = tex.get_image()
+		var region = sprites.frame_region(spec, anim, 0, frame)
+		var x0 = int(region.position.x)
+		var y0 = int(region.position.y)
+		var w = int(region.size.x)
+		var h = int(region.size.y)
+		var cx = int(round(mx))
+		for yy in h:
+			for xx in range(maxi(0, cx - band), mini(w, cx + band + 1)):
+				if img.get_pixel(x0 + xx, y0 + yy).a > 0.08:
+					found = float(yy)
+					break
+			if found >= 0.0:
+				break
+	_art_top[key] = found
+	return found
 
 
 func _frame_roof(spec: Dictionary, anim: String, frame: int = 0) -> float:

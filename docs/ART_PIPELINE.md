@@ -61,6 +61,8 @@ Paint the mask on tabards, shields, banners, pennants, and trim that should foll
 
 A finished painted or 3D sheet sets `team_color.channel` to `none`. The renderer leaves those pixels alone and draws a small team flag beside the sprite, so a human-versus-human or orc-versus-orc match still reads. The flag uses the LAN color when one was picked, otherwise a color per player slot. The minimap uses that same color. Procedural stand-ins keep `"channel": "r"`.
 
+A building manifest may set `flag_mount` to `[x, y]` in that building's idle frame pixels, measured from the top-left of the frame like `fx_anchors`. The pole base sits on that point, usually the main spire tip, and the offset follows `render_scale`. When the field is absent, the view keeps the default roof placement. Construct frames whose spire is still short drop the mount onto the paint in that frame. Damaged frames use the same mount as idle. Wall and fence tiles still skip the flag.
+
 ## Buildings
 
 One manifest per building: `data/art/buildings/<id>.json`.

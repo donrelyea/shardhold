@@ -16,6 +16,10 @@
     48,
     108
   ],
+  "flag_mount": [
+    57,
+    20
+  ],
   "render_scale": 1.0,
   "directions": [
     "s"
