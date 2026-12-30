@@ -9,26 +9,34 @@
     4
   ],
   "frame_size": [
-    144,
-    156
+    352,
+    480
   ],
   "pivot": [
-    72,
-    150
+    176,
+    468
   ],
+  "render_scale": 1.0,
   "directions": [
     "s"
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "construct": {
-      "frames": 3,
+      "frames": 4,
       "fps": 0,
       "file": "res://art/sheets/buildings/elf_citadel_construct.png",
-      "mask": "res://art/sheets/buildings/elf_citadel_construct_mask.png"
+      "mask": "res://art/sheets/buildings/elf_citadel_construct_mask.png",
+      "stages": [
+        "foundation",
+        "scaffold_frame",
+        "walls_roof",
+        "nearly_done"
+      ],
+      "flag_from_frame": 2
     },
     "idle": {
       "frames": 1,
@@ -37,10 +45,106 @@
       "mask": "res://art/sheets/buildings/elf_citadel_idle_mask.png"
     },
     "damaged": {
-      "frames": 2,
-      "fps": 6,
+      "frames": 3,
+      "fps": 0,
       "file": "res://art/sheets/buildings/elf_citadel_damaged.png",
-      "mask": "res://art/sheets/buildings/elf_citadel_damaged_mask.png"
+      "mask": "res://art/sheets/buildings/elf_citadel_damaged_mask.png",
+      "states": [
+        "light",
+        "medium",
+        "heavy"
+      ],
+      "hp_below_pct": [
+        75,
+        50,
+        25
+      ]
+    },
+    "rubble": {
+      "frames": 1,
+      "fps": 0,
+      "file": "res://art/sheets/buildings/elf_citadel_rubble.png",
+      "mask": "res://art/sheets/buildings/elf_citadel_rubble_mask.png",
+      "linger_s": 6.0,
+      "fade_s": 1.5
+    }
+  },
+  "fx_library": "res://data/art/fx/building_fire.json",
+  "fx_anchors": {
+    "fires": [
+      [
+        155,
+        239,
+        "L"
+      ],
+      [
+        234,
+        263,
+        "M"
+      ],
+      [
+        150,
+        286,
+        "M"
+      ],
+      [
+        260,
+        309,
+        "M"
+      ],
+      [
+        90,
+        320,
+        "M"
+      ],
+      [
+        173,
+        329,
+        "M"
+      ]
+    ],
+    "smoke_vents": [
+      [
+        155,
+        233
+      ],
+      [
+        234,
+        257
+      ],
+      [
+        150,
+        280
+      ],
+      [
+        260,
+        303
+      ],
+      [
+        90,
+        314
+      ],
+      [
+        173,
+        323
+      ]
+    ],
+    "active": {
+      "light": {
+        "fires": 0,
+        "vents": 1,
+        "size_step": 0
+      },
+      "medium": {
+        "fires": 3,
+        "vents": 2,
+        "size_step": -1
+      },
+      "heavy": {
+        "fires": 6,
+        "vents": 6,
+        "size_step": 0
+      }
     }
   }
 }

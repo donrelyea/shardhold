@@ -9,6 +9,7 @@ const UPGRADED := [
 	"human_town_hall", "human_barracks", "human_farm", "human_archery",
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 	"goblin_town_hall", "goblin_barracks", "goblin_farm", "goblin_market",
+	"elf_town_hall", "elf_barracks", "elf_farm", "elf_market",
 ]
 
 ## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
@@ -145,7 +146,7 @@ func run() -> int:
 		if float(painted.get("render_scale", 0.0)) != 1.0:
 			continue
 		var fac = str(painted.get("faction", ""))
-		if fac != "human" and fac != "orc" and fac != "goblin":
+		if fac != "human" and fac != "orc" and fac != "goblin" and fac != "elf":
 			continue
 		if str(painted.get("team_color", {}).get("channel", "")) != "none":
 			print("ART FAIL painted channel ", id)
@@ -390,14 +391,14 @@ func _check_building_states(lib: SpriteLib) -> bool:
 			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
 				print("ART FAIL state size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
 				failed = true
-	# Painted Human, Orc, and Goblin main buildings ship rubble and fx anchors.
+	# Painted Human, Orc, Goblin, and Elf main buildings ship rubble and fx anchors.
 	# Walls, fences, and gates omit rubble, so they are not in this count.
 	var expect_states = 0
 	for id in lib.buildings.keys():
 		var spec: Dictionary = lib.building_spec(str(id))
 		var fac = str(spec.get("faction", ""))
 		var role = str(spec.get("role", ""))
-		if fac != "human" and fac != "orc" and fac != "goblin":
+		if fac != "human" and fac != "orc" and fac != "goblin" and fac != "elf":
 			continue
 		if role == "palisade" or role == "stone_wall" or role == "gate":
 			continue
