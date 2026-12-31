@@ -9,6 +9,7 @@ const UPGRADED := [
 	"human_town_hall", "human_barracks", "human_farm", "human_archery",
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 	"goblin_town_hall", "goblin_barracks", "goblin_farm", "goblin_market",
+	"elf_town_hall", "elf_barracks", "elf_farm", "elf_market",
 ]
 
 ## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
@@ -145,7 +146,7 @@ func run() -> int:
 		if float(painted.get("render_scale", 0.0)) != 1.0:
 			continue
 		var fac = str(painted.get("faction", ""))
-		if fac != "human" and fac != "orc" and fac != "goblin":
+		if fac != "human" and fac != "orc" and fac != "goblin" and fac != "elf":
 			continue
 		if str(painted.get("team_color", {}).get("channel", "")) != "none":
 			print("ART FAIL painted channel ", id)
@@ -162,6 +163,8 @@ func run() -> int:
 		if not disk is Texture2D or not _same(idle.get_image(), (disk as Texture2D).get_image()):
 			print("ART FAIL painted pixels ", id)
 			failed = true
+	if _check_flag_mounts(lib):
+		failed = true
 	for id in ROSTER:
 		var spec = lib.unit_spec(id)
 		if spec.is_empty():
@@ -334,6 +337,53 @@ func run() -> int:
 	return 0
 
 
+func _check_flag_mounts(lib: SpriteLib) -> bool:
+	var failed = false
+	for id in lib.buildings.keys():
+		var spec: Dictionary = lib.building_spec(str(id))
+		var fac = str(spec.get("faction", ""))
+		var role = str(spec.get("role", ""))
+		if fac == "elf" and role != "palisade" and role != "stone_wall" and not spec.has("flag_mount"):
+			print("ART FAIL missing flag_mount ", id)
+			failed = true
+		if not spec.has("flag_mount"):
+			continue
+		var mount = spec.get("flag_mount", [])
+		if typeof(mount) != TYPE_ARRAY or mount.size() < 2:
+			print("ART FAIL flag_mount shape ", id)
+			failed = true
+			continue
+		var size = lib.frame_size_of(spec, "idle")
+		var mx = int(mount[0])
+		var my = int(mount[1])
+		if mx < 0 or my < 0 or mx >= int(size.x) or my >= int(size.y):
+			print("ART FAIL flag_mount frame ", id, " ", mx, ",", my)
+			failed = true
+			continue
+		var tex = lib.sheet_texture(spec, "idle", Color.WHITE)
+		if tex == null:
+			print("ART FAIL flag_mount sheet ", id)
+			failed = true
+			continue
+		var img = tex.get_image()
+		var near = false
+		for dy in range(-4, 5):
+			for dx in range(-4, 5):
+				var xx = mx + dx
+				var yy = my + dy
+				if xx < 0 or yy < 0 or xx >= img.get_width() or yy >= img.get_height():
+					continue
+				if img.get_pixel(xx, yy).a > 0.08:
+					near = true
+					break
+			if near:
+				break
+		if not near:
+			print("ART FAIL flag_mount paint ", id, " ", mx, ",", my)
+			failed = true
+	return failed
+
+
 func _check_building_states(lib: SpriteLib) -> bool:
 	var failed = false
 	var counted = 0
@@ -390,14 +440,14 @@ func _check_building_states(lib: SpriteLib) -> bool:
 			if sheet.get_width() != expect_w or sheet.get_height() != expect_h:
 				print("ART FAIL state size ", id, " ", anim_name, " ", sheet.get_width(), "x", sheet.get_height())
 				failed = true
-	# Painted Human, Orc, and Goblin main buildings ship rubble and fx anchors.
+	# Painted Human, Orc, Goblin, and Elf main buildings ship rubble and fx anchors.
 	# Walls, fences, and gates omit rubble, so they are not in this count.
 	var expect_states = 0
 	for id in lib.buildings.keys():
 		var spec: Dictionary = lib.building_spec(str(id))
 		var fac = str(spec.get("faction", ""))
 		var role = str(spec.get("role", ""))
-		if fac != "human" and fac != "orc" and fac != "goblin":
+		if fac != "human" and fac != "orc" and fac != "goblin" and fac != "elf":
 			continue
 		if role == "palisade" or role == "stone_wall" or role == "gate":
 			continue

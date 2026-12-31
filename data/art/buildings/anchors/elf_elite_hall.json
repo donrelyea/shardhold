@@ -1,0 +1,69 @@
+{
+  "id": "elf_elite_hall",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      97,
+      149,
+      "M"
+    ],
+    [
+      158,
+      149,
+      "S"
+    ],
+    [
+      82,
+      195,
+      "S"
+    ],
+    [
+      126,
+      211,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      97,
+      143
+    ],
+    [
+      158,
+      143
+    ],
+    [
+      82,
+      189
+    ],
+    [
+      126,
+      205
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "source": "elf_moonstone_ingame_v1"
+}

@@ -61,11 +61,13 @@ Paint the mask on tabards, shields, banners, pennants, and trim that should foll
 
 A finished painted or 3D sheet sets `team_color.channel` to `none`. The renderer leaves those pixels alone and draws a small team flag beside the sprite, so a human-versus-human or orc-versus-orc match still reads. The flag uses the LAN color when one was picked, otherwise a color per player slot. The minimap uses that same color. Procedural stand-ins keep `"channel": "r"`.
 
+A building manifest may set `flag_mount` to `[x, y]` in that building's idle frame pixels, measured from the top-left of the frame like `fx_anchors`. The pole base sits on that point, usually the main spire tip, and the offset follows `render_scale`. When the field is absent, the view keeps the default roof placement. Construct frames whose spire is still short drop the mount onto the paint in that frame. Damaged frames use the same mount as idle. Wall and fence tiles still skip the flag.
+
 ## Buildings
 
 One manifest per building: `data/art/buildings/<id>.json`.
 
-Buildings have a single direction, `s`, the same 3/4 camera. Painted Human, Orc, and Goblin sheets are authored at 64 pixels per tile and set `render_scale` to 1.0. Procedural stand-ins omit `render_scale` and are nearest-upscaled from the 32 pixel grid. Frame size covers the footprint plus the roof overhang. For 1x stand-ins:
+Buildings have a single direction, `s`, the same 3/4 camera. Painted Human, Orc, Goblin, and Elf sheets are authored at 64 pixels per tile and set `render_scale` to 1.0. Procedural stand-ins omit `render_scale` and are nearest-upscaled from the 32 pixel grid. Frame size covers the footprint plus the roof overhang. For 1x stand-ins:
 
 - width = footprint width × 32 + 16
 - height = footprint height × 32 + 28
@@ -79,13 +81,13 @@ For painted 2x sheets, use 64 in place of 32 (and double the overhang). Pivot is
 | damaged | 3 | light below 75% HP, medium below 50%, heavy below 25%. The frame is chosen by those integer compares. It does not loop. |
 | rubble | 1 | after the sim removes a finished building, the view holds this frame for 6 s, then fades it over 1.5 s. Render-only. A building cancelled before it was finished plays a short dust puff instead. |
 
-Palisade, stone wall, and gate sheets keep the wall contract: 3 construction frames and 2 looping damaged frames, with no rubble and no fire anchors. Human and Orc walls are still the 1x stand-ins. Painted Goblin Scrap Fence, Junk Wall, and Flap Gate sheets are 2x at `render_scale` 1.0. Wall and fence tiles do not plant a team flag, matching the Human and Orc walls.
+Palisade, stone wall, and gate sheets keep the wall contract: 3 construction frames and 2 looping damaged frames, with no rubble and no fire anchors. Human and Orc walls are still the 1x stand-ins. Painted Goblin Scrap Fence, Junk Wall, and Flap Gate sheets, and painted Elf Thorn Hedge, Heartwood Wall, and Living Gate sheets, are 2x at `render_scale` 1.0. Wall and fence tiles do not plant a team flag, matching the Human and Orc walls.
 
 Construction dust is render-only, so it is not in the simulation hash. Placing a site, each advance of the construct frame, and finishing the building each kick a dust burst along the footprint base. The mote count and size follow `fw` and `fh`, and the finishing burst is slightly larger. While a worker is on the site and construction is moving, a few warm khaki and bone motes drift low around that base and fade. Those tones stay mid-range, under about 200 luma, on the Ochre Steppe palette. A paused site emits none. Cancelling an unfinished building still plays the short dust puff.
 
 Fire and smoke are not full-frame strips. `data/art/fx/building_fire.json` is the shared library (gouache flame loops S/M/L, glow, smoke, embers) and the PNGs live in `art/sheets/fx/building_fire/`. Each building manifest carries `fx_anchors`: fire points `[x, y, S|M|L]` and smoke vents `[x, y]` in frame pixels, plus how many of each list are active in the light, medium, and heavy states. The same anchors are kept for editing in `data/art/buildings/anchors/<id>.json`. Flames sit on those points. Smoke and embers are stamps of the painted particle textures. A warm glow uses the additive child. Nothing in that pass is simulated.
 
-The team-color mask uses the same red-channel rule, usually on the banner. Painted Human, Orc, and Goblin building sheets set the channel to `none`, so the mask is never sampled.
+The team-color mask uses the same red-channel rule, usually on the banner. Painted Human, Orc, Goblin, and Elf building sheets set the channel to `none`, so the mask is never sampled.
 
 ## Terrain, projectiles, UI
 

@@ -9,19 +9,24 @@
     1
   ],
   "frame_size": [
-    48,
-    60
+    96,
+    120
   ],
   "pivot": [
-    24,
-    54
+    48,
+    108
   ],
+  "flag_mount": [
+    36,
+    43
+  ],
+  "render_scale": 1.0,
   "directions": [
     "s"
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "construct": {

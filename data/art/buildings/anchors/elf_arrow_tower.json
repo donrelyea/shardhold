@@ -1,0 +1,51 @@
+{
+  "id": "elf_arrow_tower",
+  "frame_size": [
+    96,
+    208
+  ],
+  "pivot": [
+    48,
+    196
+  ],
+  "fires": [
+    [
+      44,
+      74,
+      "S"
+    ],
+    [
+      60,
+      164,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      44,
+      68
+    ],
+    [
+      60,
+      158
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 1,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": 0
+    }
+  },
+  "source": "elf_moonstone_ingame_v1"
+}
