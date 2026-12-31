@@ -113,8 +113,8 @@ func frame_size_of(spec: Dictionary, anim: String = "") -> Vector2:
 	return Vector2(float(s[0]), float(s[1]))
 
 
-## World pixels per source pixel. Painted buildings, and the Human, Orc, and
-## Goblin idle, walk, and action sheets, set 1.0 so a source pixel lands on one
+## World pixels per source pixel. Painted buildings, and the Human, Orc,
+## Goblin, and Elf idle, walk, and action sheets, set 1.0 so a source pixel lands on one
 ## screen pixel at zoom 1. An animation may set its own scale and pivot.
 ## The pivot is the ground point in that cell, so a larger attack or death
 ## frame stays planted on the same foot. Sheets that omit the scale were
