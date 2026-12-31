@@ -5,13 +5,15 @@
   "role": "pike",
   "faction": "elf",
   "frame_size": [
-    48,
-    48
+    120,
+    128
   ],
   "pivot": [
-    24,
-    44
+    57,
+    109
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_thornwarden_idle.png",
-      "mask": "res://art/sheets/units/elf_thornwarden_idle_mask.png"
+      "file": "res://art/sheets/units/elf_thornwarden_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/elf_thornwarden_walk.png",
-      "mask": "res://art/sheets/units/elf_thornwarden_walk_mask.png"
+      "file": "res://art/sheets/units/elf_thornwarden_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/elf_thornwarden_attack.png",
-      "mask": "res://art/sheets/units/elf_thornwarden_attack_mask.png"
+      "frame_size": [
+        120,
+        136
+      ],
+      "pivot": [
+        60,
+        107
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_thornwarden_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_thornwarden_death.png",
-      "mask": "res://art/sheets/units/elf_thornwarden_death_mask.png"
+      "frame_size": [
+        128,
+        160
+      ],
+      "pivot": [
+        62,
+        109
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_thornwarden_death.png"
     }
   }
 }

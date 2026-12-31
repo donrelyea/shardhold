@@ -5,13 +5,15 @@
   "role": "elite",
   "faction": "elf",
   "frame_size": [
-    48,
-    48
+    112,
+    104
   ],
   "pivot": [
-    24,
-    44
+    53,
+    80
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 1.0,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_shadow_ranger_idle.png",
-      "mask": "res://art/sheets/units/elf_shadow_ranger_idle_mask.png"
+      "file": "res://art/sheets/units/elf_shadow_ranger_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/elf_shadow_ranger_walk.png",
-      "mask": "res://art/sheets/units/elf_shadow_ranger_walk_mask.png"
+      "file": "res://art/sheets/units/elf_shadow_ranger_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/elf_shadow_ranger_attack.png",
-      "mask": "res://art/sheets/units/elf_shadow_ranger_attack_mask.png"
+      "frame_size": [
+        104,
+        112
+      ],
+      "pivot": [
+        50,
+        84
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_shadow_ranger_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_shadow_ranger_death.png",
-      "mask": "res://art/sheets/units/elf_shadow_ranger_death_mask.png"
+      "frame_size": [
+        128,
+        120
+      ],
+      "pivot": [
+        64,
+        77
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_shadow_ranger_death.png"
     }
   }
 }

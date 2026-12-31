@@ -5,13 +5,15 @@
   "role": "siege",
   "faction": "elf",
   "frame_size": [
-    48,
-    48
+    120,
+    128
   ],
   "pivot": [
-    24,
-    44
+    59,
+    93
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 1.2,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_rootbreaker_idle.png",
-      "mask": "res://art/sheets/units/elf_rootbreaker_idle_mask.png"
+      "file": "res://art/sheets/units/elf_rootbreaker_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/elf_rootbreaker_walk.png",
-      "mask": "res://art/sheets/units/elf_rootbreaker_walk_mask.png"
+      "file": "res://art/sheets/units/elf_rootbreaker_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/elf_rootbreaker_attack.png",
-      "mask": "res://art/sheets/units/elf_rootbreaker_attack_mask.png"
+      "frame_size": [
+        136,
+        152
+      ],
+      "pivot": [
+        68,
+        114
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_rootbreaker_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_rootbreaker_death.png",
-      "mask": "res://art/sheets/units/elf_rootbreaker_death_mask.png"
+      "frame_size": [
+        152,
+        152
+      ],
+      "pivot": [
+        73,
+        91
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_rootbreaker_death.png"
     }
   }
 }
