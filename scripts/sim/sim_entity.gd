@@ -38,6 +38,8 @@ var order: int = Order.IDLE
 var target_id: int = 0
 var resume_id: int = 0
 var resume_attack_move: bool = false
+## Plain move interrupted by a fight. Resume the slot after combat.
+var resume_move: bool = false
 var dest_tx: int = 0
 var dest_ty: int = 0
 var path: Array = []

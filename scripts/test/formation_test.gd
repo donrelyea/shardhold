@@ -21,6 +21,7 @@ func run() -> int:
 	_check_ranged_only_deploys_now()
 	_check_reorder_cancels_wait()
 	_check_dead_infantry_does_not_deadlock()
+	_check_back_row_keeps_marching()
 	if failures.is_empty():
 		print("FORMATION PASS")
 		return 0
@@ -328,6 +329,128 @@ func _check_dead_infantry_does_not_deadlock() -> void:
 			released += 1
 	_check(released == ranged.size(), "ranged units stayed frozen after infantry died in the stagger window")
 	print("DEADLOCK released=%d at tick %d" % [released, sim.tick])
+
+
+func _check_back_row_keeps_marching() -> void:
+	var races = [
+		["human", "human_shieldman", "human_longbowman", "orc_ravager"],
+		["orc", "orc_ravager", "orc_axe_thrower", "human_shieldman"],
+		["elf", "elf_bladedancer", "elf_sylvan_archer", "orc_ravager"],
+		["dwarf", "dwarf_ironshield", "dwarf_arbalester", "orc_ravager"],
+		["goblin", "goblin_cutter", "goblin_slinger", "orc_ravager"],
+	]
+	for row in races:
+		_march_into_line(str(row[0]), str(row[1]), str(row[2]), str(row[3]), SimCommand.Type.MOVE)
+		_march_into_line(str(row[0]), str(row[1]), str(row[2]), str(row[3]), SimCommand.Type.ATTACK_MOVE)
+
+
+func _march_into_line(faction: String, infantry_id: String, ranged_id: String, foe_id: String, order: int) -> void:
+	var sim = SimWorld.new(DataLibrary.load_default(), SEED)
+	sim.ai_enabled = false
+	sim.faction_override[0] = faction
+	sim.faction_override[1] = "orc" if faction != "orc" else "human"
+	sim.setup("res://data/map_skirmish.json")
+	var ids: Array = []
+	var n = 0
+	for y in range(16, 22):
+		for x in range(10, 16):
+			var uid = infantry_id if n < 18 else ranged_id
+			var u = sim.debug_spawn(0, uid, x, y)
+			if u != null:
+				u.hp = 4000
+				u.hp_max = 4000
+				ids.append(u.id)
+			n += 1
+	var foes: Array = []
+	for y in range(17, 22):
+		var foe = sim.debug_spawn(1, foe_id, 28, y)
+		if foe != null:
+			foe.hp = 20000
+			foe.hp_max = 20000
+			foe.damage = 0
+			foes.append(foe.id)
+	_check(ids.size() >= 24, "%s spawned a large mixed group" % faction)
+	_check(foes.size() >= 4, "%s spawned an enemy line" % faction)
+	if ids.is_empty() or foes.is_empty():
+		return
+	sim.issue(0, order, ids, 0, 27, 19, "", 1)
+	while sim.tick < 2:
+		sim.step()
+	var engaged_at = -1
+	var best_dist = {}
+	var start_dist = {}
+	var arrived = {}
+	var reached_fight = {}
+	var attack_out = {}
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		var dist0 = absi(e.x / SimConst.FP - e.dest_tx) + absi(e.y / SimConst.FP - e.dest_ty)
+		start_dist[int(id)] = dist0
+		best_dist[int(id)] = dist0
+		arrived[int(id)] = false
+		reached_fight[int(id)] = false
+		attack_out[int(id)] = 0
+	var order_name = "MOVE" if order == SimCommand.Type.MOVE else "ATTACK_MOVE"
+	while sim.tick < 480:
+		sim.step()
+		var fighting = 0
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e == null or not e.alive:
+				continue
+			if _in_weapon_range_of_line(sim, e, foes):
+				fighting += 1
+				reached_fight[int(id)] = true
+		if fighting >= 2 and engaged_at < 0:
+			engaged_at = sim.tick
+		for id in ids:
+			var e = sim.entity_by_id(int(id))
+			if e == null or not e.alive:
+				continue
+			var dist = absi(e.x / SimConst.FP - e.dest_tx) + absi(e.y / SimConst.FP - e.dest_ty)
+			if dist < int(best_dist[int(id)]):
+				best_dist[int(id)] = dist
+			var at_slot = maxi(absi(e.x / SimConst.FP - e.dest_tx), absi(e.y / SimConst.FP - e.dest_ty)) <= e.arrive_r
+			if at_slot:
+				arrived[int(id)] = true
+			if engaged_at < 0 or sim.tick < e.depart_tick:
+				continue
+			if bool(arrived[int(id)]) or bool(reached_fight[int(id)]):
+				attack_out[int(id)] = 0
+				continue
+			# A marching unit that has not reached its slot or weapon range
+			# must not sit in an attack order. One tick of slack covers a
+			# separation nudge after the swing.
+			if e.order == SimEntity.Order.ATTACK and not _in_weapon_range_of_line(sim, e, foes):
+				attack_out[int(id)] = int(attack_out[int(id)]) + 1
+			else:
+				attack_out[int(id)] = 0
+			_check(int(attack_out[int(id)]) < 4, "%s %s %s held an attack order out of range" % [faction, order_name, e.type_id])
+		if engaged_at > 0 and sim.tick >= engaged_at + 160:
+			break
+	_check(engaged_at > 0, "%s %s front never engaged the enemy line" % [faction, order_name])
+	var kept = 0
+	var need = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e == null or not e.alive:
+			continue
+		need += 1
+		var progressed = int(best_dist[int(id)]) <= int(start_dist[int(id)]) - 2
+		if bool(reached_fight[int(id)]) or bool(arrived[int(id)]) or progressed:
+			kept += 1
+		else:
+			_check(false, "%s %s %s neither advanced, reached its slot, nor entered weapon range" % [faction, order_name, e.type_id])
+	_check(kept == need, "%s %s back row kept advancing %d/%d" % [faction, order_name, kept, need])
+	print("MARCH %s %s engaged_at=%d advanced=%d/%d" % [faction, order_name, engaged_at, kept, need])
+
+
+func _in_weapon_range_of_line(sim: SimWorld, e: SimEntity, foes: Array) -> bool:
+	for fid in foes:
+		var foe = sim.entity_by_id(int(fid))
+		if foe != null and foe.alive and sim._in_range(e, foe):
+			return true
+	return false
 
 
 func _entities(sim: SimWorld, ids: Array) -> Array:

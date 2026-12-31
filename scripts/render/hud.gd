@@ -19,6 +19,8 @@ const CONSOLE_H := 144.0
 const HINT_H := 24.0
 const BAND_H := 168.0
 const MINIMAP_PX := 128.0
+const TRAY_W := 360.0
+const TRAY_TEXT_W := 276.0
 const PORTRAIT_PX := 56.0
 const MINI_PX := 20.0
 const ICON_PX := 24.0
@@ -212,9 +214,9 @@ func _build() -> void:
 	minimap_bay.add_child(map_frame)
 
 	selection_tray = PanelContainer.new()
-	selection_tray.custom_minimum_size = Vector2(332, 0)
-	selection_tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	selection_tray.size_flags_stretch_ratio = 0.58
+	selection_tray.custom_minimum_size = Vector2(TRAY_W, 0)
+	selection_tray.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	selection_tray.clip_contents = true
 	selection_tray.mouse_filter = Control.MOUSE_FILTER_STOP
 	_linear(selection_tray)
 	selection_tray.add_theme_stylebox_override("panel", _hud().panel_style("panel_selection_tray", 8, 6, 8, 6))
@@ -248,18 +250,22 @@ func _build() -> void:
 	port_slot.add_child(portrait_frame)
 	var text_col = VBoxContainer.new()
 	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.custom_minimum_size = Vector2(TRAY_TEXT_W, 0)
 	text_col.add_theme_constant_override("separation", 1)
 	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text_col.clip_contents = true
 	top_sel.add_child(text_col)
 	select_label = Label.new()
 	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	select_label.add_theme_font_size_override("font_size", 16)
 	select_label.add_theme_color_override("font_color", Color("f3e6c8"))
+	_lock_tray_label(select_label, 20)
 	text_col.add_child(select_label)
 	select_sub = Label.new()
 	select_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	select_sub.add_theme_font_size_override("font_size", 12)
 	select_sub.add_theme_color_override("font_color", Color("c8b48a"))
+	_lock_tray_label(select_sub, 16)
 	text_col.add_child(select_sub)
 	hp_bar = ProgressBar.new()
 	hp_bar.custom_minimum_size = Vector2(0, 8)
@@ -276,9 +282,9 @@ func _build() -> void:
 	stats_label = Label.new()
 	stats_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_label.add_theme_font_size_override("font_size", 12)
-	stats_label.clip_text = false
-	stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text_col.add_child(stats_label)
+	_lock_tray_label(stats_label, 40)
+	stats_label.custom_minimum_size = Vector2(TRAY_W - 24.0, 40)
+	tray.add_child(stats_label)
 	status_label = Label.new()
 	status_label.visible = false
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -298,6 +304,7 @@ func _build() -> void:
 	command_card = PanelContainer.new()
 	command_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	command_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	command_card.clip_contents = true
 	command_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_linear(command_card)
 	command_card.add_theme_stylebox_override("panel", _hud().panel_style("panel_command_card", 6, 6, 6, 6))
@@ -956,7 +963,7 @@ func _sync_buttons(session) -> void:
 			btn.text = str(spec["text"])
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-			btn.clip_text = false
+			btn.clip_text = true
 			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			btn.add_theme_font_size_override("font_size", 12)
 			btn.custom_minimum_size = Vector2(120, 32)
@@ -1612,6 +1619,38 @@ func _fit_command_panel() -> void:
 
 func _place_hint_strip() -> void:
 	pass
+
+
+func _lock_tray_label(lab: Label, min_h: float) -> void:
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lab.clip_text = true
+	lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lab.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	# Width stays inside the tray. Height is fixed so wrapped lines stay
+	# visible and a long queue string cannot stretch the console.
+	lab.custom_minimum_size = Vector2(TRAY_TEXT_W, min_h)
+	lab.max_lines_visible = 2
+
+
+func command_button_rects() -> Array:
+	var out: Array = []
+	for entry in _buttons:
+		var btn: Button = entry["button"]
+		if is_instance_valid(btn):
+			out.append(btn.get_global_rect())
+	return out
+
+
+func console_rects() -> Dictionary:
+	var out = {}
+	if minimap_bay != null:
+		out["minimap"] = minimap_bay.get_global_rect()
+	if selection_tray != null:
+		out["tray"] = selection_tray.get_global_rect()
+	if command_card != null:
+		out["card"] = command_card.get_global_rect()
+	return out
 
 
 func _titled_name(faction_name: String, name: String) -> String:

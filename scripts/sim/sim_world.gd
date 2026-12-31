@@ -919,6 +919,7 @@ func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: 
 	e.dest_ty = dest.y
 	e.target_id = 0
 	e.resume_attack_move = false
+	e.resume_move = false
 	e.form_index = -1
 	e.form_lanes = 0
 	e.path = _path(here, dest, e.owner)
@@ -1097,6 +1098,7 @@ func _cmd_attack(cmd: SimCommand) -> void:
 		e.order = SimEntity.Order.ATTACK
 		e.target_id = tgt.id
 		e.resume_attack_move = false
+		e.resume_move = false
 		e.path = []
 		e.path_i = 0
 
@@ -1127,6 +1129,7 @@ func _cmd_stop(cmd: SimCommand) -> void:
 		e.order = SimEntity.Order.IDLE
 		e.target_id = 0
 		e.resume_attack_move = false
+		e.resume_move = false
 		e.path = []
 		e.path_i = 0
 		e.depart_tick = 0
@@ -1252,7 +1255,7 @@ func _spawn_unit_near(b: SimEntity, unit_id: String) -> bool:
 
 
 func _update_units() -> void:
-	_repath_budget = 8
+	_repath_budget = 16
 	_begin_claims()
 	for e in entities:
 		if e.kind != SimEntity.Kind.UNIT or not e.alive or e.hp <= 0:
@@ -1289,6 +1292,7 @@ func _update_idle(e: SimEntity) -> void:
 	e.order = SimEntity.Order.ATTACK
 	e.target_id = foe.id
 	e.resume_attack_move = false
+	e.resume_move = false
 	_update_attack(e)
 
 
@@ -1297,15 +1301,21 @@ func _update_move_order(e: SimEntity) -> void:
 	# depart_tick until every infantry unit has started and the lead-out ends.
 	if tick < e.depart_tick:
 		return
-	if e.order == SimEntity.Order.ATTACK_MOVE:
+	# Stop to fight only when an enemy is already inside this unit's weapon
+	# range. A distant acquire must not drop the march or the formation slot.
+	if e.order == SimEntity.Order.ATTACK_MOVE or (e.order == SimEntity.Order.MOVE and e.auto_acquire):
+		var close = _enemy_in_weapon_range(e)
+		if close != null:
+			_engage_from_march(e, close)
+			return
+	if e.order == SimEntity.Order.ATTACK_MOVE and _close_enough(e):
 		var foe = _nearest_enemy(e, e.acquire_range)
 		if foe != null:
 			e.order = SimEntity.Order.ATTACK
 			e.target_id = foe.id
 			e.resume_attack_move = true
+			e.resume_move = false
 			e.form_lanes = 0
-			e.path = []
-			e.path_i = 0
 			e.depart_tick = 0
 			_update_attack(e)
 			return
@@ -1324,10 +1334,52 @@ func _update_move_order(e: SimEntity) -> void:
 		_arrive(e)
 
 
+func _engage_from_march(e: SimEntity, foe: SimEntity) -> void:
+	e.resume_attack_move = e.order == SimEntity.Order.ATTACK_MOVE
+	e.resume_move = e.order == SimEntity.Order.MOVE
+	e.order = SimEntity.Order.ATTACK
+	e.target_id = foe.id
+	e.form_lanes = 0
+	e.depart_tick = 0
+	_update_attack(e)
+
+
+func _enemy_in_weapon_range(e: SimEntity):
+	var reach = _attack_reach(e)
+	if e.acquire_range > reach:
+		reach = e.acquire_range
+	var foe = _nearest_enemy(e, reach)
+	if foe != null and _in_range(e, foe):
+		return foe
+	# Nearest in acquire range may be out of weapon range while a closer
+	# enemy is already inside it. Scan weapon range directly.
+	return _nearest_enemy_in_weapon_range(e)
+
+
+func _nearest_enemy_in_weapon_range(e: SimEntity):
+	var best = null
+	var best_d = 1 << 62
+	for o in entities:
+		if not o.alive or o.id == e.id or o.owner < 0 or o.owner == e.owner:
+			continue
+		if o.kind == SimEntity.Kind.RESOURCE:
+			continue
+		if not _in_range(e, o):
+			continue
+		var d = _range_dist2(e, o)
+		if o.ability == "stealth" and d > 4 * 1024 * 1024:
+			continue
+		if best == null or d < best_d or (d == best_d and o.id < best.id):
+			best = o
+			best_d = d
+	return best
+
+
 func _update_attack(e: SimEntity) -> void:
 	var tgt = entity_by_id(e.target_id)
+	var marching = e.resume_attack_move or e.resume_move
 	if tgt == null or not tgt.alive or tgt.kind == SimEntity.Kind.RESOURCE or tgt.owner < 0 or tgt.owner == e.owner:
-		var alt = _nearest_enemy(e, e.acquire_range)
+		var alt = _enemy_in_weapon_range(e) if marching else _nearest_enemy(e, e.acquire_range)
 		if alt != null:
 			e.target_id = alt.id
 			tgt = alt
@@ -1335,37 +1387,85 @@ func _update_attack(e: SimEntity) -> void:
 			_finish_attack(e)
 			return
 	if not _in_range(e, tgt):
-		var nearer = _nearest_enemy(e, e.acquire_range)
+		var nearer = _enemy_in_weapon_range(e) if marching else _nearest_enemy(e, e.acquire_range)
 		if nearer != null and _in_range(e, nearer):
 			e.target_id = nearer.id
 			tgt = nearer
+		elif marching:
+			# The fight around this unit ended or the target stepped out of
+			# weapon range. Resume the unfinished march instead of chasing.
+			_finish_attack(e)
+			return
 	if _in_range(e, tgt):
 		e.path = []
 		e.path_i = 0
 		e.stuck_for = 0
 		_try_strike(e, tgt)
 		return
+	# Out of weapon range: keep closing on the target, or keep the unfinished
+	# march if the chase cannot step this tick. Never stand and swing early.
+	var before_x = e.x
+	var before_y = e.y
 	_note_stuck(e)
 	var approach = _approach_tile(e, tgt)
-	if approach.x < 0:
-		return
-	if e.path_i >= e.path.size():
-		_try_repath(e, approach)
-	else:
-		_follow_path(e)
-	if not _in_range(e, tgt) and e.stuck_for >= 12:
-		_steer_to(e, approach)
+	if approach.x >= 0:
+		var here = tile_of_pos(e.x, e.y)
+		if here == approach:
+			_step_toward(e, tgt.x, tgt.y)
+		else:
+			if e.path_i >= e.path.size():
+				_repath_close(e, approach)
+			else:
+				_follow_path(e)
+			if e.x == before_x and e.y == before_y:
+				_steer_to(e, approach)
+	if e.x == before_x and e.y == before_y and (e.resume_attack_move or e.resume_move) and not _close_enough(e):
+		_continue_march(e)
 	if _in_range(e, tgt):
 		_try_strike(e, tgt)
+
+
+func _repath_close(e: SimEntity, goal: Vector2i) -> void:
+	var here = tile_of_pos(e.x, e.y)
+	if here == goal:
+		return
+	if _repath_budget <= 0:
+		return
+	_repath_budget -= 1
+	e.repath_tries += 1
+	if e.repath_tries > 24:
+		_fallback_move(e)
+		return
+	e.path = _path(here, goal, e.owner)
+	e.path_i = 0
+	if e.path.is_empty():
+		_fallback_move(e)
+
+
+func _continue_march(e: SimEntity) -> void:
+	if e.form_lanes > 0:
+		_update_formation(e)
+		return
+	if _close_enough(e):
+		return
+	if e.path_i >= e.path.size():
+		var here = tile_of_pos(e.x, e.y)
+		var dest = Vector2i(e.dest_tx, e.dest_ty)
+		if here != dest:
+			e.path = _path(here, dest, e.owner)
+			e.path_i = 0
+	_follow_path(e)
 
 
 func _finish_attack(e: SimEntity) -> void:
 	e.target_id = 0
 	e.path = []
 	e.path_i = 0
-	if e.resume_attack_move:
+	if e.resume_attack_move or e.resume_move:
+		var back = SimEntity.Order.ATTACK_MOVE if e.resume_attack_move else SimEntity.Order.MOVE
 		e.resume_attack_move = false
-		e.order = SimEntity.Order.ATTACK_MOVE
+		e.resume_move = false
+		e.order = back
 		var here = tile_of_pos(e.x, e.y)
 		var dest = Vector2i(e.dest_tx, e.dest_ty)
 		if here != dest:
@@ -1963,6 +2063,7 @@ func _arrive(e: SimEntity) -> void:
 	e.block_wait = 0
 	e.stuck_for = 0
 	e.resume_attack_move = false
+	e.resume_move = false
 
 
 func _is_flowing(u: SimEntity) -> bool:
@@ -2756,6 +2857,7 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, e.target_id)
 	h = StateHash.mix(h, e.resume_id)
 	h = StateHash.mix(h, 1 if e.resume_attack_move else 0)
+	h = StateHash.mix(h, 1 if e.resume_move else 0)
 	h = StateHash.mix(h, e.dest_tx)
 	h = StateHash.mix(h, e.dest_ty)
 	h = StateHash.mix(h, e.cargo_type)
