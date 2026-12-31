@@ -6,6 +6,7 @@ extends RefCounted
 const UPGRADED := [
 	"human_shieldman", "human_peasant", "human_longbowman",
 	"orc_ravager", "orc_drudge", "orc_axe_thrower",
+	"goblin_grubber", "goblin_cutter", "goblin_slinger", "goblin_gasbag",
 	"human_town_hall", "human_barracks", "human_farm", "human_archery",
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 	"goblin_town_hall", "goblin_barracks", "goblin_farm", "goblin_market",
@@ -13,7 +14,7 @@ const UPGRADED := [
 	"dwarf_town_hall", "dwarf_barracks", "dwarf_farm", "dwarf_market",
 ]
 
-## Human and Orc idle, walk, and actions are 2x sheets at render_scale 1.
+## Human, Orc, and Goblin idle, walk, and actions are 2x sheets at render_scale 1.
 ## Walk, attack, and death cells may differ from idle. The pivot is that
 ## cell's ground point, drawn at scale 1, so the foot does not move.
 ## human_trebuchet and orc_war_wagon are art-only sheets. They are checked
@@ -25,6 +26,9 @@ const ROSTER := [
 	"orc_drudge", "orc_ravager", "orc_spearbiter", "orc_axe_thrower",
 	"orc_boar_rider", "orc_bone_shaman", "orc_war_drummer", "orc_spike_launcher",
 	"orc_ogre_brute", "orc_rock_hurler", "orc_skullram", "orc_war_wagon",
+	"goblin_grubber", "goblin_cutter", "goblin_prodder", "goblin_slinger",
+	"goblin_wolf_rider", "goblin_hexer", "goblin_stitcher", "goblin_boom_barrel",
+	"goblin_junk_lobber", "goblin_repeater", "goblin_gasbag",
 ]
 
 ## Siege v2 cells, as width, height, pivot x, pivot y. These replace the
@@ -90,6 +94,23 @@ const ORC_FOOT := {
 	"orc_bone_shaman": [104, 144, 50, 113, 1.475],
 	"orc_war_drummer": [112, 128, 55, 93, 1.475],
 	"orc_ogre_brute": [136, 176, 66, 128, 1.967],
+}
+
+## Goblin idle/walk cells: width, height, pivot x, pivot y, chrome_scale.
+## Attack, death, work, and carry keep their own cells; those are checked
+## against the sheet size in the roster pass.
+const GOBLIN_FOOT := {
+	"goblin_grubber": [120, 104, 60, 68, 0.95],
+	"goblin_cutter": [96, 96, 45, 71, 0.95],
+	"goblin_prodder": [112, 120, 56, 98, 0.95],
+	"goblin_slinger": [96, 88, 48, 69, 0.95],
+	"goblin_wolf_rider": [128, 120, 64, 86, 1.1],
+	"goblin_hexer": [88, 104, 43, 79, 0.95],
+	"goblin_stitcher": [88, 96, 43, 70, 0.95],
+	"goblin_boom_barrel": [88, 96, 42, 74, 1.0],
+	"goblin_junk_lobber": [96, 112, 47, 71, 1.15],
+	"goblin_repeater": [96, 104, 45, 67, 1.0],
+	"goblin_gasbag": [112, 112, 55, 95, 1.1],
 }
 
 const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
@@ -296,6 +317,37 @@ func run() -> int:
 	if rider.is_empty() or lib.chrome_scale_of(rider) != 0.0:
 		print("ART FAIL boar rider chrome should stay default")
 		failed = true
+	for id in GOBLIN_FOOT.keys():
+		var gob = lib.unit_spec(str(id))
+		if gob.is_empty():
+			print("ART FAIL goblin spec ", id)
+			failed = true
+			continue
+		var want: Array = GOBLIN_FOOT[id]
+		var cell = lib.frame_size_of(gob, "idle")
+		var walk = lib.frame_size_of(gob, "walk")
+		var piv = lib.pivot_of(gob, "idle")
+		if int(cell.x) != int(want[0]) or int(cell.y) != int(want[1]) or int(piv.x) != int(want[2]) or int(piv.y) != int(want[3]):
+			print("ART FAIL goblin cell ", id, " ", cell, " ", piv)
+			failed = true
+		if int(walk.x) != int(want[0]) or int(walk.y) != int(want[1]):
+			print("ART FAIL goblin walk cell ", id, " ", walk)
+			failed = true
+		if absf(lib.chrome_scale_of(gob) - float(want[4])) > 0.001:
+			print("ART FAIL goblin chrome ", id, " ", lib.chrome_scale_of(gob))
+			failed = true
+		if absf(lib.render_scale_of(gob, "idle") - 1.0) > 0.001:
+			print("ART FAIL goblin scale ", id)
+			failed = true
+		if str(gob.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL goblin channel ", id)
+			failed = true
+	var grubber = lib.unit_spec("goblin_grubber")
+	var grubber_anims: Dictionary = grubber.get("animations", {})
+	for anim_name in ["work", "carry_gold", "carry_timber", "carry_stone"]:
+		if not grubber_anims.has(anim_name):
+			print("ART FAIL grubber missing ", anim_name)
+			failed = true
 	for id in SIEGE_CELLS.keys():
 		var siege = lib.unit_spec(str(id))
 		if siege.is_empty():

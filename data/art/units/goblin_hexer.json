@@ -5,13 +5,15 @@
   "role": "caster",
   "faction": "goblin",
   "frame_size": [
-    48,
-    48
+    88,
+    104
   ],
   "pivot": [
-    24,
-    44
+    43,
+    79
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 0.95,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/goblin_hexer_idle.png",
-      "mask": "res://art/sheets/units/goblin_hexer_idle_mask.png"
+      "file": "res://art/sheets/units/goblin_hexer_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/goblin_hexer_walk.png",
-      "mask": "res://art/sheets/units/goblin_hexer_walk_mask.png"
+      "file": "res://art/sheets/units/goblin_hexer_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/goblin_hexer_attack.png",
-      "mask": "res://art/sheets/units/goblin_hexer_attack_mask.png"
+      "frame_size": [
+        104,
+        112
+      ],
+      "pivot": [
+        51,
+        82
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_hexer_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/goblin_hexer_death.png",
-      "mask": "res://art/sheets/units/goblin_hexer_death_mask.png"
+      "frame_size": [
+        168,
+        160
+      ],
+      "pivot": [
+        82,
+        87
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_hexer_death.png"
     }
   }
 }
