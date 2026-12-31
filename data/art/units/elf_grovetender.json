@@ -5,13 +5,15 @@
   "role": "worker",
   "faction": "elf",
   "frame_size": [
-    48,
-    48
+    104,
+    120
   ],
   "pivot": [
-    24,
-    44
+    50,
+    96
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 0.95,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,102 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_grovetender_idle.png",
-      "mask": "res://art/sheets/units/elf_grovetender_idle_mask.png"
+      "file": "res://art/sheets/units/elf_grovetender_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/elf_grovetender_walk.png",
-      "mask": "res://art/sheets/units/elf_grovetender_walk_mask.png"
+      "file": "res://art/sheets/units/elf_grovetender_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/elf_grovetender_attack.png",
-      "mask": "res://art/sheets/units/elf_grovetender_attack_mask.png"
+      "frame_size": [
+        128,
+        120
+      ],
+      "pivot": [
+        62,
+        95
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_attack.png"
+    },
+    "work": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        120,
+        112
+      ],
+      "pivot": [
+        58,
+        85
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_work.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/elf_grovetender_death.png",
-      "mask": "res://art/sheets/units/elf_grovetender_death_mask.png"
+      "frame_size": [
+        136,
+        152
+      ],
+      "pivot": [
+        65,
+        97
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_death.png"
+    },
+    "carry_gold": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        88,
+        88
+      ],
+      "pivot": [
+        41,
+        71
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_carry_gold.png"
+    },
+    "carry_timber": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        88,
+        96
+      ],
+      "pivot": [
+        41,
+        75
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_carry_timber.png"
+    },
+    "carry_stone": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        88,
+        88
+      ],
+      "pivot": [
+        41,
+        71
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/elf_grovetender_carry_stone.png"
     }
   }
 }
