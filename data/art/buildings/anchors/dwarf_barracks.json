@@ -1,0 +1,69 @@
+{
+  "id": "dwarf_barracks",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      154,
+      191,
+      "L"
+    ],
+    [
+      68,
+      202,
+      "M"
+    ],
+    [
+      103,
+      246,
+      "M"
+    ],
+    [
+      175,
+      269,
+      "M"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      154,
+      185
+    ],
+    [
+      68,
+      196
+    ],
+    [
+      103,
+      240
+    ],
+    [
+      175,
+      263
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "source": "dwarf_steampunk_ingame_v1"
+}

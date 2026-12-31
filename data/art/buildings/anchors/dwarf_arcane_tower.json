@@ -1,0 +1,51 @@
+{
+  "id": "dwarf_arcane_tower",
+  "frame_size": [
+    96,
+    208
+  ],
+  "pivot": [
+    48,
+    196
+  ],
+  "fires": [
+    [
+      47,
+      114,
+      "S"
+    ],
+    [
+      21,
+      168,
+      "S"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      47,
+      108
+    ],
+    [
+      21,
+      162
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 1,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": 0
+    }
+  },
+  "source": "dwarf_steampunk_ingame_v1"
+}

@@ -1,6 +1,6 @@
 # Assets
 
-Every picture and sound in this build is original. The placeholder sheets are painted by the scripts in this repository. The Human and Orc stills under `art/approved/` are the locked paint pass, and `tools/build_painted_sheets.py` turns them into the sheets in `art/sheets/`. Goblin and Elf building stills and state sheets are a locked paint pass in the same folders. Nothing here is taken from Warcraft, StarCraft, or any other commercial game. Music you add yourself goes in `audio/music/`.
+Every picture and sound in this build is original. The placeholder sheets are painted by the scripts in this repository. The Human and Orc stills under `art/approved/` are the locked paint pass, and `tools/build_painted_sheets.py` turns them into the sheets in `art/sheets/`. Goblin, Elf, and Dwarf building stills and state sheets are a locked paint pass in the same folders. Nothing here is taken from Warcraft, StarCraft, or any other commercial game. Music you add yourself goes in `audio/music/`.
 
 The game's code is under the MIT license in `LICENSE`. The generated art and sound are part of that same work.
 
