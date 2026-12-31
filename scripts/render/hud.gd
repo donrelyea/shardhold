@@ -14,6 +14,17 @@ signal sandbox_pressed(action: String)
 signal lesson_menu_pressed
 signal lesson_next_pressed
 
+const TOP_H := 32.0
+const CONSOLE_H := 144.0
+const HINT_H := 24.0
+const BAND_H := 168.0
+const MINIMAP_PX := 128.0
+const PORTRAIT_PX := 56.0
+const MINI_PX := 20.0
+const ICON_PX := 24.0
+const RES_ICON_PX := 16.0
+const FILTER := CanvasItem.TEXTURE_FILTER_LINEAR
+
 var gold_label: Label
 var timber_label: Label
 var stone_label: Label
@@ -22,8 +33,13 @@ var upkeep_label: Label
 var debug_label: Label
 var debug_panel: Panel
 var select_label: Label
+var select_sub: Label
+var stats_label: Label
+var hp_bar: ProgressBar
 var info_label: Label
 var hint_label: Label
+var hint_right: Label
+var hint_strip: PanelContainer
 var _info_text: String = ""
 var _info_until: float = 0.0
 var _tree_id: String = ""
@@ -33,23 +49,38 @@ var button_row: GridContainer
 var button_scroll: ScrollContainer
 var bottom_panel: Panel
 var command_box: VBoxContainer
+var command_card: PanelContainer
+var selection_tray: PanelContainer
 var minimap: Control
+var minimap_bay: Control
 var ai_column: VBoxContainer
 var ai_buttons: Dictionary = {}
 var button_key: String = ""
 var _buttons: Array = []
 var portrait: TextureRect
+var portrait_frame: NinePatchRect
+var mini_row: HBoxContainer
 var research_tip: Label
 var research_bar: ProgressBar
 var tip_layer: CanvasLayer
 var tip_panel: PanelContainer
-var _panel_h: float = 168.0
+var tip_icon: TextureRect
+var tip_title: Label
+var tip_status: Label
+var tip_cost: HBoxContainer
+var tip_body: VBoxContainer
+var _panel_h: float = BAND_H
 var lesson_panel: Panel
 var lesson_title: Label
 var lesson_objective: Label
 var lesson_hint: Label
 var lesson_menu: Button
 var lesson_next: Button
+var dev_toggle: Button
+var dev_drawer: PanelContainer
+var _dev_open: bool = false
+var _session = null
+var top_bar: PanelContainer
 
 
 func _notification(what: int) -> void:
@@ -58,119 +89,270 @@ func _notification(what: int) -> void:
 
 
 func _ready() -> void:
-	# set_anchors_preset keeps a zero size when this runs before the canvas has a rect.
 	_fill(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = _make_theme()
 	_build()
 
 
+func _hud() -> HudArt:
+	return HudArt.get_shared()
+
+
+func _linear(c: CanvasItem) -> void:
+	c.texture_filter = FILTER
+
+
 func _build() -> void:
-	var top = Panel.new()
-	_pin_top(top, 46.0)
-	top.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(top)
+	top_bar = PanelContainer.new()
+	_pin_top(top_bar, TOP_H)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(top_bar)
+	top_bar.add_theme_stylebox_override("panel", _hud().panel_style("panel_top_bar", 10, 4, 10, 4))
+	add_child(top_bar)
 	var row = HBoxContainer.new()
-	_fill(row)
-	row.offset_left = 12
-	row.offset_right = -12
-	row.add_theme_constant_override("separation", 18)
-	top.add_child(row)
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_child(row)
 	gold_label = _res_label("Gold 0", Color("f0d56a"))
 	timber_label = _res_label("Timber 0", Color("8fd18a"))
 	stone_label = _res_label("Stone 0", Color("b7b1a6"))
 	supply_label = _res_label("Supply 0/160", Color("f3e6c8"))
 	upkeep_label = _res_label("Untaxed", Color("f3e6c8"))
-	row.add_child(_icon("icon_gold"))
+	row.add_child(_res_icon("res_gold"))
 	row.add_child(gold_label)
-	row.add_child(_icon("icon_timber"))
+	row.add_child(_res_icon("res_timber"))
 	row.add_child(timber_label)
-	row.add_child(_icon("icon_stone"))
+	row.add_child(_res_icon("res_stone"))
 	row.add_child(stone_label)
-	row.add_child(_icon("icon_supply"))
+	row.add_child(_res_icon("res_supply"))
 	row.add_child(supply_label)
 	row.add_child(upkeep_label)
 	var spacer = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
+	dev_toggle = Button.new()
+	dev_toggle.text = "Dev ▾"
+	dev_toggle.focus_mode = Control.FOCUS_NONE
+	dev_toggle.custom_minimum_size = Vector2(64, 22)
+	dev_toggle.add_theme_font_size_override("font_size", 13)
+	_linear(dev_toggle)
+	dev_toggle.pressed.connect(_toggle_dev)
+	row.add_child(dev_toggle)
 	var title = Label.new()
 	title.text = "Shardhold"
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(title)
 
-	var bottom = Panel.new()
-	bottom_panel = bottom
-	_pin_bottom(bottom, 168.0)
-	bottom.mouse_filter = Control.MOUSE_FILTER_STOP
-	bottom.clip_contents = true
-	add_child(bottom)
-	var box = VBoxContainer.new()
-	command_box = box
-	_fill(box)
-	box.offset_left = 12
-	box.offset_top = 6
-	box.offset_right = -16
-	box.offset_bottom = -4
-	box.add_theme_constant_override("separation", 2)
-	bottom.add_child(box)
+	_build_dev_drawer()
+
+	bottom_panel = Panel.new()
+	_pin_bottom(bottom_panel, BAND_H)
+	bottom_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_panel.clip_contents = false
+	var empty = StyleBoxEmpty.new()
+	bottom_panel.add_theme_stylebox_override("panel", empty)
+	add_child(bottom_panel)
+
+	var console = PanelContainer.new()
+	console.anchor_left = 0.0
+	console.anchor_right = 1.0
+	console.anchor_top = 1.0
+	console.anchor_bottom = 1.0
+	console.offset_left = 0.0
+	console.offset_right = 0.0
+	console.offset_top = -CONSOLE_H
+	console.offset_bottom = 0.0
+	console.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(console)
+	console.add_theme_stylebox_override("panel", _hud().panel_style("panel_console_frame", 8, 8, 8, 8))
+	bottom_panel.add_child(console)
+
+	var bays = HBoxContainer.new()
+	bays.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bays.offset_left = 8
+	bays.offset_right = -8
+	bays.offset_top = 0
+	bays.offset_bottom = -8
+	bays.add_theme_constant_override("separation", 6)
+	bays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_panel.add_child(bays)
+
+	var left = VBoxContainer.new()
+	left.add_theme_constant_override("separation", 0)
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bays.add_child(left)
+	var left_spacer = Control.new()
+	left_spacer.custom_minimum_size = Vector2(0, HINT_H)
+	left_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(left_spacer)
+	var left_bays = HBoxContainer.new()
+	left_bays.add_theme_constant_override("separation", 6)
+	left_bays.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_bays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(left_bays)
+
+	minimap_bay = Control.new()
+	minimap_bay.custom_minimum_size = Vector2(MINIMAP_PX, MINIMAP_PX)
+	minimap_bay.mouse_filter = Control.MOUSE_FILTER_STOP
+	left_bays.add_child(minimap_bay)
+	minimap = Minimap.new()
+	minimap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	minimap.offset_left = 8
+	minimap.offset_top = 8
+	minimap.offset_right = -8
+	minimap.offset_bottom = -8
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap_bay.add_child(minimap)
+	var map_frame = NinePatchRect.new()
+	_hud().apply_nine_patch(map_frame, "panel_minimap_frame")
+	map_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap_bay.add_child(map_frame)
+
+	selection_tray = PanelContainer.new()
+	selection_tray.custom_minimum_size = Vector2(332, 0)
+	selection_tray.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	selection_tray.size_flags_stretch_ratio = 0.58
+	selection_tray.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(selection_tray)
+	selection_tray.add_theme_stylebox_override("panel", _hud().panel_style("panel_selection_tray", 8, 6, 8, 6))
+	left_bays.add_child(selection_tray)
+	var tray = VBoxContainer.new()
+	tray.add_theme_constant_override("separation", 4)
+	tray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	selection_tray.add_child(tray)
+	var top_sel = HBoxContainer.new()
+	top_sel.add_theme_constant_override("separation", 8)
+	top_sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tray.add_child(top_sel)
+	var port_slot = Control.new()
+	port_slot.custom_minimum_size = Vector2(PORTRAIT_PX, PORTRAIT_PX)
+	port_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_sel.add_child(port_slot)
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(36, 36)
+	portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	portrait.offset_left = 4
+	portrait.offset_top = 4
+	portrait.offset_right = -4
+	portrait.offset_bottom = -4
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	box.add_child(portrait)
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_linear(portrait)
+	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	port_slot.add_child(portrait)
+	portrait_frame = NinePatchRect.new()
+	_hud().apply_nine_patch(portrait_frame, "panel_portrait_frame")
+	portrait_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	port_slot.add_child(portrait_frame)
+	var text_col = VBoxContainer.new()
+	text_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.add_theme_constant_override("separation", 1)
+	text_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_sel.add_child(text_col)
 	select_label = Label.new()
 	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(select_label)
-	info_label = Label.new()
-	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info_label.clip_text = false
-	info_label.add_theme_font_size_override("font_size", 14)
-	info_label.add_theme_color_override("font_color", Color("f0d56a"))
-	box.add_child(info_label)
+	select_label.add_theme_font_size_override("font_size", 16)
+	select_label.add_theme_color_override("font_color", Color("f3e6c8"))
+	text_col.add_child(select_label)
+	select_sub = Label.new()
+	select_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	select_sub.add_theme_font_size_override("font_size", 12)
+	select_sub.add_theme_color_override("font_color", Color("c8b48a"))
+	text_col.add_child(select_sub)
+	hp_bar = ProgressBar.new()
+	hp_bar.custom_minimum_size = Vector2(0, 8)
+	hp_bar.max_value = 100
+	hp_bar.show_percentage = false
+	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hp_fill = StyleBoxFlat.new()
+	hp_fill.bg_color = Color("5dbe4a")
+	hp_bar.add_theme_stylebox_override("fill", hp_fill)
+	var hp_back = StyleBoxFlat.new()
+	hp_back.bg_color = Color(0, 0, 0, 0.55)
+	hp_bar.add_theme_stylebox_override("background", hp_back)
+	text_col.add_child(hp_bar)
+	stats_label = Label.new()
+	stats_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_label.add_theme_font_size_override("font_size", 12)
+	stats_label.clip_text = false
+	stats_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_col.add_child(stats_label)
 	status_label = Label.new()
 	status_label.visible = false
 	status_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	box.add_child(status_label)
+	tray.add_child(status_label)
+	mini_row = HBoxContainer.new()
+	mini_row.add_theme_constant_override("separation", 3)
+	mini_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tray.add_child(mini_row)
+
+	var right = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.0
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 0)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bays.add_child(right)
+	command_card = PanelContainer.new()
+	command_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	command_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	command_card.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(command_card)
+	command_card.add_theme_stylebox_override("panel", _hud().panel_style("panel_command_card", 6, 6, 6, 6))
+	command_box = VBoxContainer.new()
+	command_box.add_theme_constant_override("separation", 2)
+	command_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	command_card.add_child(command_box)
 	button_scroll = ScrollContainer.new()
-	button_scroll.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	button_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	button_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	button_scroll.custom_minimum_size = Vector2(0, 56)
-	button_scroll.clip_contents = false
-	box.add_child(button_scroll)
+	button_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	button_scroll.clip_contents = true
+	command_box.add_child(button_scroll)
 	button_row = GridContainer.new()
 	button_row.columns = 6
 	button_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button_row.add_theme_constant_override("h_separation", 6)
-	button_row.add_theme_constant_override("v_separation", 2)
+	button_row.add_theme_constant_override("h_separation", 4)
+	button_row.add_theme_constant_override("v_separation", 3)
 	button_scroll.add_child(button_row)
+
+	hint_strip = PanelContainer.new()
+	hint_strip.custom_minimum_size = Vector2(0, HINT_H)
+	hint_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint_strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(hint_strip)
+	hint_strip.add_theme_stylebox_override("panel", _hud().panel_style("panel_hint_strip", 10, 2, 10, 2))
+	right.add_child(hint_strip)
+	right.add_child(command_card)
+	var hint_row = HBoxContainer.new()
+	hint_row.add_theme_constant_override("separation", 12)
+	hint_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_strip.add_child(hint_row)
+	info_label = Label.new()
+	hint_label = info_label
+	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info_label.clip_text = true
+	info_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	info_label.add_theme_font_size_override("font_size", 13)
+	info_label.add_theme_color_override("font_color", Color("f0d56a"))
+	hint_row.add_child(info_label)
+	hint_right = Label.new()
+	hint_right.text = "Right-click for build tree"
+	hint_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_right.size_flags_horizontal = Control.SIZE_SHRINK_END
+	hint_right.custom_minimum_size = Vector2(168, 0)
+	hint_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint_right.add_theme_font_size_override("font_size", 13)
+	hint_right.add_theme_color_override("font_color", Color("f0d56a"))
+	hint_row.add_child(hint_right)
+
 	if not get_viewport().size_changed.is_connected(_fit_command_panel):
 		get_viewport().size_changed.connect(_fit_command_panel)
 	_fit_command_panel()
-
-	var dbg = Panel.new()
-	debug_panel = dbg
-	dbg.anchor_left = 0.0
-	dbg.anchor_top = 0.0
-	dbg.anchor_right = 0.0
-	dbg.anchor_bottom = 0.0
-	dbg.offset_left = 8
-	dbg.offset_top = 50
-	dbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dbg)
-	debug_label = Label.new()
-	debug_label.position = Vector2(5, 4)
-	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	debug_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	debug_label.clip_text = false
-	debug_label.add_theme_font_size_override("font_size", 11)
-	debug_label.add_theme_constant_override("line_spacing", 1)
-	dbg.add_child(debug_label)
-	_size_debug_panel()
 
 	banner = Label.new()
 	banner.anchor_left = 0.5
@@ -179,32 +361,93 @@ func _build() -> void:
 	banner.anchor_bottom = 0.0
 	banner.offset_left = -220
 	banner.offset_right = 220
-	banner.offset_top = 56
-	banner.offset_bottom = 92
+	banner.offset_top = 42
+	banner.offset_bottom = 78
 	banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.add_theme_font_size_override("font_size", 22)
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner.visible = false
 	add_child(banner)
 	_build_lesson()
-
-	minimap = Minimap.new()
-	minimap.custom_minimum_size = Vector2(148, 148)
-	minimap.anchor_left = 1.0
-	minimap.anchor_right = 1.0
-	minimap.anchor_top = 1.0
-	minimap.anchor_bottom = 1.0
-	minimap.offset_left = -168.0
-	minimap.offset_right = -12.0
-	minimap.offset_top = -280.0
-	minimap.offset_bottom = -128.0
-	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
-	add_child(minimap)
-	_build_ai_column()
 	_build_tip_layer()
 
 
+func _build_dev_drawer() -> void:
+	dev_drawer = PanelContainer.new()
+	dev_drawer.visible = false
+	dev_drawer.anchor_left = 1.0
+	dev_drawer.anchor_right = 1.0
+	dev_drawer.anchor_top = 0.0
+	dev_drawer.anchor_bottom = 0.0
+	dev_drawer.offset_left = -196
+	dev_drawer.offset_right = -8
+	dev_drawer.offset_top = TOP_H + 4
+	dev_drawer.offset_bottom = TOP_H + 280
+	dev_drawer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_linear(dev_drawer)
+	var frame = StyleBoxFlat.new()
+	frame.bg_color = Color("16130f")
+	frame.border_color = Color("8d7344")
+	frame.set_border_width_all(2)
+	frame.content_margin_left = 8
+	frame.content_margin_right = 8
+	frame.content_margin_top = 8
+	frame.content_margin_bottom = 8
+	dev_drawer.add_theme_stylebox_override("panel", frame)
+	add_child(dev_drawer)
+	var box = VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	dev_drawer.add_child(box)
+	debug_panel = Panel.new()
+	debug_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_panel.custom_minimum_size = Vector2(168, 92)
+	box.add_child(debug_panel)
+	debug_label = Label.new()
+	debug_label.position = Vector2(5, 4)
+	debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	debug_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	debug_label.clip_text = false
+	debug_label.add_theme_font_size_override("font_size", 11)
+	debug_label.add_theme_constant_override("line_spacing", 1)
+	debug_panel.add_child(debug_label)
+	_size_debug_panel()
+	ai_column = VBoxContainer.new()
+	ai_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ai_column.add_theme_constant_override("separation", 4)
+	ai_column.visible = false
+	box.add_child(ai_column)
+	var actions = [
+		["attack", "AI: Attack now"],
+		["attack_point", "AI: Attack point"],
+		["hold", "AI: Retreat/Hold"],
+		["spawn_ally", "Spawn your soldier"],
+		["spawn_enemy", "Spawn AI soldier"],
+	]
+	for pair in actions:
+		var btn = Button.new()
+		btn.text = pair[1]
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
+		btn.clip_text = true
+		btn.custom_minimum_size = Vector2(168, 26)
+		btn.add_theme_font_size_override("font_size", 13)
+		_linear(btn)
+		var action = str(pair[0])
+		btn.pressed.connect(func(): sandbox_pressed.emit(action))
+		ai_column.add_child(btn)
+		ai_buttons[action] = btn
+
+
+func _toggle_dev() -> void:
+	_dev_open = not _dev_open
+	if dev_drawer != null:
+		dev_drawer.visible = _dev_open
+	if dev_toggle != null:
+		dev_toggle.text = "Dev ▴" if _dev_open else "Dev ▾"
+
+
 func sync(session) -> void:
+	_session = session
 	var sim = session.sim
 	if sim == null or sim.players.is_empty() or bool(session.get("hide_chrome")):
 		visible = false
@@ -237,7 +480,7 @@ func sync(session) -> void:
 	]
 	_fit_debug_height()
 	_sync_ai_column(session)
-	select_label.text = _selection_text(session)
+	_sync_selection(session, slot)
 	status_label.text = _status_text(session)
 	_sync_buttons(session)
 	_show_research_tip(session)
@@ -266,10 +509,12 @@ func sync(session) -> void:
 	if session.status_text != "":
 		status_label.text = session.status_text
 	_sync_portrait(session, slot)
+	_sync_minis(session, slot)
 	_sync_lesson(session)
 	minimap.sim = sim
 	minimap.session = session
 	minimap.queue_redraw()
+	_fit_command_panel()
 
 
 func _build_lesson() -> void:
@@ -282,9 +527,8 @@ func _build_lesson() -> void:
 	lesson_panel.anchor_bottom = 0.0
 	lesson_panel.offset_left = -340
 	lesson_panel.offset_right = 340
-	# Flush with the bottom of the 46 px resource bar. No gap, no overlap.
-	lesson_panel.offset_top = 46
-	lesson_panel.offset_bottom = 230
+	lesson_panel.offset_top = TOP_H
+	lesson_panel.offset_bottom = TOP_H + 184
 	lesson_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var frame = StyleBoxFlat.new()
 	frame.bg_color = Color("16130f")
@@ -365,8 +609,8 @@ func _sync_lesson(session) -> void:
 		lesson_next.text = "Skirmish"
 	else:
 		lesson_next.text = "Next lesson"
-	lesson_panel.offset_top = 46.0
-	lesson_panel.offset_bottom = 230.0
+	lesson_panel.offset_top = TOP_H
+	lesson_panel.offset_bottom = TOP_H + 184.0
 
 
 func _enemies_defeated(sim, slot: int) -> bool:
@@ -380,35 +624,173 @@ func _enemies_defeated(sim, slot: int) -> bool:
 	return any
 
 
+func _sync_selection(session, slot: int) -> void:
+	var sim = session.sim
+	var ids: Array = session.selected
+	if ids.is_empty():
+		select_label.text = "Nothing selected"
+		if session.get("tutorial") != null:
+			select_sub.text = ""
+		else:
+			select_sub.text = "Workers gather gold and timber"
+		stats_label.text = ""
+		hp_bar.visible = false
+		return
+	if ids.size() == 1:
+		var e = sim.entity_by_id(int(ids[0]))
+		if e == null:
+			select_label.text = ""
+			select_sub.text = ""
+			stats_label.text = ""
+			hp_bar.visible = false
+			return
+		_fill_one(sim, e, slot)
+		return
+	var n_units = 0
+	for id in ids:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.kind == SimEntity.Kind.UNIT:
+			n_units += 1
+	select_label.text = "%d selected" % ids.size()
+	select_sub.text = "%d units" % n_units
+	stats_label.text = ""
+	hp_bar.visible = false
+
+
+func _fill_one(sim, e, slot: int) -> void:
+	var name = e.type_id
+	var faction_name = ""
+	if slot >= 0 and slot < sim.players.size():
+		faction_name = str(sim.players[slot].faction).capitalize()
+	if e.kind == SimEntity.Kind.UNIT:
+		var u = sim.lib.unit(e.type_id)
+		if u != null:
+			name = u.display_name
+		select_label.text = _titled_name(faction_name, name)
+		select_sub.text = "%s unit  ·  Selected" % faction_name
+		hp_bar.visible = true
+		hp_bar.max_value = maxi(1, e.hp_max)
+		hp_bar.value = e.hp
+		var dmg = 0
+		if u != null:
+			dmg = int(u.damage)
+		stats_label.text = "HP %d/%d · Arm %d · Dmg %d · %s" % [e.hp, e.hp_max, e.armor, dmg, _order_name(sim, e)]
+		return
+	if e.kind == SimEntity.Kind.BUILDING:
+		var b = sim.lib.building(e.type_id)
+		if b != null:
+			name = b.display_name
+		select_label.text = name
+		select_sub.text = "%s building  ·  Selected" % faction_name
+		hp_bar.visible = true
+		hp_bar.max_value = maxi(1, e.hp_max)
+		hp_bar.value = e.hp
+		stats_label.text = "HP %d/%d · Arm %d · %s" % [e.hp, e.hp_max, e.armor, _order_name(sim, e)]
+		return
+	if e.kind == SimEntity.Kind.RESOURCE:
+		if e.resource_type == SimConst.RES_GOLD:
+			name = "Gold mine"
+		elif e.resource_type == SimConst.RES_STONE:
+			name = "Stone"
+		else:
+			name = "Timber"
+		select_label.text = name
+		select_sub.text = "%d left" % e.resource_left
+		stats_label.text = ""
+		hp_bar.visible = false
+		return
+	select_label.text = name
+	select_sub.text = ""
+	stats_label.text = _one_line(sim, e)
+	hp_bar.visible = false
+
+
 func _sync_portrait(session, slot: int) -> void:
 	if portrait == null:
 		return
 	var shown = null
 	for id in session.selected:
 		var e = session.sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == slot and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == slot and (e.kind == SimEntity.Kind.UNIT or e.kind == SimEntity.Kind.BUILDING):
 			shown = e
 			break
 	if shown == null:
 		portrait.texture = null
 		return
+	if shown.kind == SimEntity.Kind.UNIT:
+		var painted = _hud().portrait_texture(shown.type_id)
+		if painted != null:
+			portrait.texture = painted
+			return
+		portrait.texture = _sprite_portrait(session, shown, slot)
+		return
+	var icon = _hud().icon_texture(shown.type_id)
+	if icon != null:
+		portrait.texture = icon
+		return
+	portrait.texture = _building_sprite_portrait(session, shown, slot)
+
+
+func _sync_minis(session, slot: int) -> void:
+	if mini_row == null:
+		return
+	for child in mini_row.get_children():
+		child.queue_free()
+	var ids: Array = session.selected
+	if ids.size() <= 1:
+		return
+	var n = 0
+	for id in ids:
+		if n >= 12:
+			break
+		var e = session.sim.entity_by_id(int(id))
+		if e == null or not e.alive:
+			continue
+		var tex: Texture2D = null
+		if e.kind == SimEntity.Kind.UNIT:
+			tex = _hud().portrait_texture(e.type_id)
+			if tex == null:
+				tex = _sprite_portrait(session, e, slot)
+		elif e.kind == SimEntity.Kind.BUILDING:
+			tex = _hud().icon_texture(e.type_id)
+		if tex == null:
+			continue
+		var cell = TextureRect.new()
+		cell.custom_minimum_size = Vector2(MINI_PX, MINI_PX)
+		cell.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		cell.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		cell.texture = tex
+		_linear(cell)
+		cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mini_row.add_child(cell)
+		n += 1
+
+
+## Missing painted portrait: crop the top 65% of the south-idle sprite.
+func _sprite_portrait(session, shown, slot: int) -> Texture2D:
 	var lib = SpriteLib.get_shared()
 	var spec = lib.unit_spec(shown.type_id)
 	if spec.is_empty():
-		return
+		return null
 	var tex = lib.sheet_texture(spec, "idle", _team_color(session.sim, slot))
 	var atlas = AtlasTexture.new()
 	atlas.atlas = tex
 	var south = lib.direction_index(spec, "s")
 	var region = lib.frame_region(spec, "idle", south, 0)
-	if lib.chrome_scale_of(spec) > 0.0:
-		region = _portrait_crop(tex, region)
+	region.size.y = maxf(1.0, region.size.y * 0.65)
 	atlas.region = region
-	portrait.texture = atlas
+	return atlas
 
 
-## The 36×36 portrait fits the whole idle cell. A chrome_scale unit's cell
-## is often taller or wider than the body, so crop to the painted pixels.
+func _building_sprite_portrait(session, shown, slot: int) -> Texture2D:
+	var lib = SpriteLib.get_shared()
+	var spec = lib.building_spec(shown.type_id)
+	if spec.is_empty():
+		return null
+	var tex = lib.sheet_texture(spec, "idle", _team_color(session.sim, slot))
+	return tex
+
+
 func _portrait_crop(tex: Texture2D, region: Rect2) -> Rect2:
 	if tex == null:
 		return region
@@ -455,15 +837,25 @@ func _team_color(sim, owner: int) -> Color:
 	return Color(faction.color_r / 255.0, faction.color_g / 255.0, faction.color_b / 255.0)
 
 
-func _icon(item_name: String) -> TextureRect:
+func _res_icon(item_name: String) -> TextureRect:
 	var icon = TextureRect.new()
-	icon.custom_minimum_size = Vector2(16, 16)
+	icon.custom_minimum_size = Vector2(RES_ICON_PX, RES_ICON_PX)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.texture = SpriteLib.get_shared().ui_atlas(item_name)
+	_linear(icon)
+	var tex = _hud().icon_texture(item_name)
+	if tex == null:
+		var legacy = item_name.replace("res_", "icon_")
+		icon.texture = SpriteLib.get_shared().ui_atlas(legacy)
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	else:
+		icon.texture = tex
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return icon
+
+
+func _icon(item_name: String) -> TextureRect:
+	return _res_icon(item_name.replace("icon_", "res_"))
 
 
 func _selection_text(session) -> String:
@@ -564,12 +956,21 @@ func _sync_buttons(session) -> void:
 			btn.text = str(spec["text"])
 			btn.focus_mode = Control.FOCUS_NONE
 			btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-			btn.clip_text = true
-			btn.add_theme_font_size_override("font_size", 13)
-			btn.custom_minimum_size = Vector2(108, 30)
+			btn.clip_text = false
+			btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			btn.add_theme_font_size_override("font_size", 12)
+			btn.custom_minimum_size = Vector2(120, 32)
 			btn.gui_input.connect(_on_button_gui.bind(btn))
 			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_linear(btn)
+			var kind = str(spec["kind"])
+			var id = str(spec["id"])
+			var icon_tex = _hud().command_texture(kind, id)
+			if icon_tex != null:
+				btn.icon = icon_tex
+				btn.expand_icon = true
+				btn.add_theme_constant_override("icon_max_width", int(ICON_PX))
 			if int(spec.get("progress", -1)) >= 0:
 				var bar = ProgressBar.new()
 				bar.max_value = 100
@@ -588,9 +989,8 @@ func _sync_buttons(session) -> void:
 				back.bg_color = Color(0, 0, 0, 0.65)
 				bar.add_theme_stylebox_override("background", back)
 				btn.add_child(bar)
-			var kind = str(spec["kind"])
-			var id = str(spec["id"])
 			btn.set_meta("id", id)
+			btn.set_meta("kind", kind)
 			btn.set_meta("line", str(spec.get("line", "")))
 			btn.set_meta("tip", str(spec.get("tip", "")))
 			if kind == "stop":
@@ -610,7 +1010,6 @@ func _sync_buttons(session) -> void:
 			elif kind == "sandbox":
 				btn.pressed.connect(func(): sandbox_pressed.emit(id))
 			button_row.add_child(btn)
-			_tighten_button(btn)
 			_buttons.append({"button": btn, "spec": spec})
 		_fit_command_panel()
 	for i in _buttons.size():
@@ -619,8 +1018,6 @@ func _sync_buttons(session) -> void:
 			continue
 		var spec = specs[i]
 		_buttons[i]["spec"] = spec
-		# Disabled buttons do not receive hover, so locked items stay clickable
-		# and the tooltip can explain the requirement. The action checks the flag.
 		btn.disabled = false
 		btn.set_meta("allowed", bool(spec["enabled"]))
 		btn.modulate = Color.WHITE if bool(spec["enabled"]) else Color(0.62, 0.6, 0.55)
@@ -767,36 +1164,64 @@ func _build_tip_layer() -> void:
 	tip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip_panel.visible = false
 	tip_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	var style = StyleBoxFlat.new()
-	style.bg_color = Color("1c160f")
-	style.border_color = Color("d4b06a")
-	style.set_border_width_all(1)
-	style.content_margin_left = 8
-	style.content_margin_right = 8
-	style.content_margin_top = 6
-	style.content_margin_bottom = 6
-	tip_panel.add_theme_stylebox_override("panel", style)
+	_linear(tip_panel)
+	tip_panel.add_theme_stylebox_override("panel", _hud().panel_style("panel_requirements_card", 12, 10, 12, 10))
 	tip_layer.add_child(tip_panel)
 	var tip_box = VBoxContainer.new()
 	tip_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_box.add_theme_constant_override("separation", 4)
 	tip_panel.add_child(tip_box)
+	var head = HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_box.add_child(head)
+	tip_icon = TextureRect.new()
+	tip_icon.custom_minimum_size = Vector2(36, 36)
+	tip_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tip_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_linear(tip_icon)
+	tip_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(tip_icon)
+	var titles = VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(titles)
+	tip_title = Label.new()
+	tip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_title.add_theme_font_size_override("font_size", 18)
+	tip_title.add_theme_color_override("font_color", Color("3a2410"))
+	titles.add_child(tip_title)
+	tip_status = Label.new()
+	tip_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_status.add_theme_font_size_override("font_size", 13)
+	tip_status.add_theme_color_override("font_color", Color("8a2a1a"))
+	titles.add_child(tip_status)
+	tip_cost = HBoxContainer.new()
+	tip_cost.add_theme_constant_override("separation", 10)
+	tip_cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_box.add_child(tip_cost)
+	tip_body = VBoxContainer.new()
+	tip_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip_body.add_theme_constant_override("separation", 2)
+	tip_box.add_child(tip_body)
 	research_tip = Label.new()
 	research_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	research_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	research_tip.custom_minimum_size = Vector2(420, 0)
-	research_tip.add_theme_font_size_override("font_size", 15)
-	research_tip.add_theme_color_override("font_color", Color("fff6df"))
-	tip_box.add_child(research_tip)
+	research_tip.custom_minimum_size = Vector2(360, 0)
+	research_tip.add_theme_font_size_override("font_size", 13)
+	research_tip.add_theme_color_override("font_color", Color("3a2410"))
+	tip_body.add_child(research_tip)
 	research_bar = ProgressBar.new()
 	research_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	research_bar.custom_minimum_size = Vector2(260, 10)
 	research_bar.max_value = 100
 	research_bar.show_percentage = false
+	research_bar.visible = false
 	var fill = StyleBoxFlat.new()
 	fill.bg_color = Color("f0c14a")
 	research_bar.add_theme_stylebox_override("fill", fill)
 	var back = StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.65)
+	back.bg_color = Color(0, 0, 0, 0.35)
 	research_bar.add_theme_stylebox_override("background", back)
 	tip_box.add_child(research_bar)
 
@@ -805,6 +1230,32 @@ func _on_button_gui(ev: InputEvent, btn: Button) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 		_tree_id = str(btn.get_meta("id")) if btn.has_meta("id") else ""
 		btn.accept_event()
+
+
+func _default_hint(session) -> String:
+	var ids: Array = session.selected
+	if ids.size() == 1:
+		var e = session.sim.entity_by_id(int(ids[0]))
+		if e != null:
+			var name = e.type_id
+			if e.kind == SimEntity.Kind.UNIT:
+				var u = session.sim.lib.unit(e.type_id)
+				if u != null:
+					name = u.display_name
+			elif e.kind == SimEntity.Kind.BUILDING:
+				var b = session.sim.lib.building(e.type_id)
+				if b != null:
+					name = b.display_name
+			var faction_name = ""
+			var slot = int(session.local_slot)
+			if slot >= 0 and slot < session.sim.players.size():
+				faction_name = str(session.sim.players[slot].faction).capitalize()
+			if e.kind == SimEntity.Kind.UNIT:
+				name = _titled_name(faction_name, name)
+			return "%s: hover any locked button for requirements" % name
+	if ids.size() > 1:
+		return "%d selected: hover any locked button for requirements" % ids.size()
+	return "Hover any locked button for requirements"
 
 
 func _show_research_tip(session) -> void:
@@ -829,8 +1280,6 @@ func _show_research_tip(session) -> void:
 			if _tree_id != "" and hovered_id != _tree_id:
 				_tree_id = ""
 	if line != "":
-		if not line.ends_with("build tree"):
-			line += "    Right-click for build tree"
 		_info_text = line
 		_info_until = now + 5.0
 	elif str(session.status_text) != "" and now < float(session.status_until):
@@ -838,7 +1287,10 @@ func _show_research_tip(session) -> void:
 		_info_until = float(session.status_until)
 	if now > _info_until and forced == "" and hovered_id == "":
 		_info_text = ""
-	info_label.text = _info_text
+	if _info_text != "":
+		info_label.text = _info_text
+	else:
+		info_label.text = _default_hint(session)
 	_place_tree_popup(session)
 
 
@@ -847,26 +1299,191 @@ func _place_tree_popup(session) -> void:
 		return
 	var anchor: Control = null
 	var text = ""
+	var kind = ""
+	var item_id = ""
+	var allowed = true
 	if _tree_id != "":
 		for entry in _buttons:
 			if str(entry["spec"].get("id", "")) == _tree_id and is_instance_valid(entry["button"]):
 				text = str(entry["spec"].get("tip", ""))
 				anchor = entry["button"]
+				kind = str(entry["spec"].get("kind", ""))
+				item_id = str(entry["spec"].get("id", ""))
+				allowed = bool(entry["spec"].get("enabled", true))
 				break
 	if text == "" or anchor == null:
 		tip_panel.visible = false
 		return
-	research_tip.text = text
+	_fill_tip_card(text, kind, item_id, allowed)
 	if research_bar != null:
 		research_bar.visible = false
 	tip_panel.visible = true
 	tip_panel.reset_size()
 	var sz = tip_panel.get_combined_minimum_size()
+	if sz.x < 280:
+		sz.x = 280
+	tip_panel.size = sz
 	var vp = get_viewport_rect().size
 	var rect = anchor.get_global_rect()
 	var x = rect.position.x
-	var y = rect.position.y - sz.y - 6.0
-	tip_panel.position = Vector2(clampf(x, 4.0, maxf(4.0, vp.x - sz.x - 4.0)), clampf(y, 4.0, maxf(4.0, vp.y - sz.y - 4.0)))
+	var hint_top = BAND_H
+	if hint_strip != null:
+		hint_top = hint_strip.get_global_rect().position.y
+	var y = hint_top - sz.y - 7.0
+	if y < 4.0:
+		y = 4.0
+	# Keep the card above the HUD band whenever it fits.
+	if y + sz.y > hint_top - 2.0 and hint_top - sz.y - 7.0 >= 4.0:
+		y = hint_top - sz.y - 7.0
+	tip_panel.position = Vector2(clampf(x, 4.0, maxf(4.0, vp.x - sz.x - 4.0)), y)
+
+
+func _fill_tip_card(text: String, kind: String, item_id: String, allowed: bool) -> void:
+	var lines = text.split("\n")
+	var title = lines[0] if lines.size() > 0 else item_id
+	tip_title.text = title
+	tip_status.text = "Ready" if allowed else "Locked"
+	tip_status.add_theme_color_override("font_color", Color("2f6b28") if allowed else Color("8a2a1a"))
+	var icon_tex: Texture2D = null
+	if kind != "":
+		icon_tex = _hud().command_texture(kind, item_id)
+	tip_icon.texture = icon_tex
+	tip_icon.visible = icon_tex != null
+	for child in tip_cost.get_children():
+		child.queue_free()
+	for child in tip_body.get_children():
+		if child != research_tip:
+			child.queue_free()
+	research_tip.visible = false
+	var cost_line = ""
+	var unlocks = ""
+	var reqs: PackedStringArray = PackedStringArray()
+	var extras: PackedStringArray = PackedStringArray()
+	var in_req = false
+	for i in range(1, lines.size()):
+		var line = str(lines[i]).strip_edges()
+		if line.begins_with("Cost:"):
+			cost_line = line.substr(5).strip_edges()
+			in_req = false
+		elif line == "Requires:":
+			in_req = true
+		elif line.begins_with("Unlocks:"):
+			unlocks = line.substr(8).strip_edges()
+			in_req = false
+		elif in_req:
+			reqs.append(line)
+		elif line != "":
+			extras.append(line)
+	_fill_cost_row(cost_line)
+	if reqs.size() > 0:
+		var req_h = Label.new()
+		req_h.text = "Requires"
+		req_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		req_h.add_theme_font_size_override("font_size", 13)
+		req_h.add_theme_color_override("font_color", Color("3a2410"))
+		tip_body.add_child(req_h)
+		for req in reqs:
+			tip_body.add_child(_req_row(req))
+	for extra in extras:
+		var lab = Label.new()
+		lab.text = extra
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lab.add_theme_font_size_override("font_size", 12)
+		lab.add_theme_color_override("font_color", Color("3a2410"))
+		tip_body.add_child(lab)
+	if unlocks != "":
+		var un = Label.new()
+		un.text = "Unlocks: " + unlocks
+		un.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		un.add_theme_font_size_override("font_size", 12)
+		un.add_theme_color_override("font_color", Color("3a2410"))
+		tip_body.add_child(un)
+	if cost_line == "" and reqs.is_empty() and extras.is_empty() and unlocks == "":
+		research_tip.visible = true
+		research_tip.text = text
+
+
+func _fill_cost_row(cost_line: String) -> void:
+	var tag = Label.new()
+	tag.text = "Cost"
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_theme_font_size_override("font_size", 13)
+	tag.add_theme_color_override("font_color", Color("3a2410"))
+	tip_cost.add_child(tag)
+	if cost_line == "":
+		return
+	var gold = _cost_amount(cost_line, "gold")
+	var timber = _cost_amount(cost_line, "lumber")
+	if timber < 0:
+		timber = _cost_amount(cost_line, "timber")
+	var stone = _cost_amount(cost_line, "stone")
+	_add_cost_chip("res_gold", gold if gold >= 0 else 0)
+	_add_cost_chip("res_timber", timber if timber >= 0 else 0)
+	_add_cost_chip("res_stone", stone if stone >= 0 else 0)
+
+
+func _cost_amount(text: String, word: String) -> int:
+	var idx = text.find(word)
+	if idx < 0:
+		return -1
+	var head = text.substr(0, idx).strip_edges()
+	var parts = head.split(" ")
+	if parts.is_empty():
+		return -1
+	var last = str(parts[parts.size() - 1]).replace(",", "")
+	if last.is_valid_int():
+		return int(last)
+	return -1
+
+
+func _add_cost_chip(icon_id: String, amount: int) -> void:
+	var chip = HBoxContainer.new()
+	chip.add_theme_constant_override("separation", 3)
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_child(_res_icon(icon_id))
+	var lab = Label.new()
+	lab.text = str(amount)
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.add_theme_font_size_override("font_size", 13)
+	lab.add_theme_color_override("font_color", Color("3a2410"))
+	chip.add_child(lab)
+	tip_cost.add_child(chip)
+
+
+func _req_row(raw: String) -> Control:
+	var row = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var met = raw.find("[x]") >= 0
+	var body = raw.replace("[x]", "").replace("[ ]", "").strip_edges()
+	var name = body
+	var detail = "Met" if met else "Missing"
+	var dash = body.find(" — ")
+	if dash >= 0:
+		name = body.substr(0, dash)
+		detail = body.substr(dash + 3)
+		if not met:
+			detail = "Missing — " + detail
+	var mark = Label.new()
+	mark.text = "✓" if met else "✕"
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.add_theme_color_override("font_color", Color("2f6b28") if met else Color("8a2a1a"))
+	row.add_child(mark)
+	var left = Label.new()
+	left.text = name
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_theme_font_size_override("font_size", 13)
+	left.add_theme_color_override("font_color", Color("2f6b28") if met else Color("8a2a1a"))
+	row.add_child(left)
+	var right = Label.new()
+	right.text = detail
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.add_theme_font_size_override("font_size", 12)
+	right.add_theme_color_override("font_color", Color("5a4630"))
+	row.add_child(right)
+	return row
 
 
 func _upgrade_ready(sim, building, uid: String) -> bool:
@@ -977,83 +1594,32 @@ func _single_owned_building(session):
 
 
 func _fit_command_panel() -> void:
-	if bottom_panel == null or button_row == null or button_scroll == null:
+	_panel_h = BAND_H
+	if bottom_panel != null:
+		_pin_bottom(bottom_panel, BAND_H)
+	if button_row == null:
 		return
-	var vp = get_viewport_rect().size
-	if vp.x < 64 or vp.y < 64:
-		return
-	var btn_h = 30.0
-	var gap = 2.0
-	# Portrait, the selection line, a two-line info row, and a little padding.
-	var chrome = 118.0
-	var reserve = 196.0 if ai_column != null and ai_column.visible else 24.0
-	if command_box != null:
-		command_box.offset_right = -reserve
-	var n = maxi(1, _buttons.size())
-	var usable = vp.x - reserve - 28.0
-	if usable < 160.0:
-		usable = maxf(80.0, vp.x - 24.0)
-	var min_w = 148.0
-	var max_cols = int(usable / (min_w + 6.0))
-	if max_cols < 2:
-		max_cols = 2
-	var panel_h = minf(260.0, maxf(140.0, vp.y * 0.32))
-	var rows_fit = int((panel_h - chrome) / (btn_h + gap))
-	if rows_fit < 1:
-		rows_fit = 1
-	var cols = int((n + rows_fit - 1) / float(rows_fit))
-	if cols < 2 and n > 1:
-		cols = 2
-	if cols > max_cols:
-		cols = max_cols
-	var rows = int((n + cols - 1) / float(cols))
-	panel_h = chrome + float(rows) * (btn_h + gap) + 8.0
-	panel_h = minf(panel_h, vp.y * 0.46)
-	_panel_h = panel_h
-	_pin_bottom(bottom_panel, panel_h)
-	var btn_w = usable / float(cols) - 6.0
-	if btn_w < 96.0:
-		btn_w = 96.0
-	button_row.columns = cols
+	button_row.columns = 6
+	var card_w = 720.0
+	if command_card != null and command_card.size.x > 80.0:
+		card_w = command_card.size.x
+	var btn_w = maxf(118.0, (card_w - 24.0) / 6.0 - 4.0)
 	for entry in _buttons:
 		var btn: Button = entry["button"]
 		if is_instance_valid(btn):
-			btn.custom_minimum_size = Vector2(btn_w, btn_h)
-	_place_corner()
+			btn.custom_minimum_size = Vector2(btn_w, 32)
 
 
-func _build_ai_column() -> void:
-	ai_column = VBoxContainer.new()
-	ai_column.anchor_left = 1.0
-	ai_column.anchor_right = 1.0
-	ai_column.anchor_top = 1.0
-	ai_column.anchor_bottom = 1.0
-	ai_column.offset_left = -168.0
-	ai_column.offset_right = -12.0
-	ai_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ai_column.add_theme_constant_override("separation", 4)
-	ai_column.visible = false
-	add_child(ai_column)
-	var actions = [
-		["attack", "AI: Attack now"],
-		["attack_point", "AI: Attack point"],
-		["hold", "AI: Retreat/Hold"],
-		["spawn_ally", "Spawn your soldier"],
-		["spawn_enemy", "Spawn AI soldier"],
-	]
-	for pair in actions:
-		var btn = Button.new()
-		btn.text = pair[1]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.autowrap_mode = TextServer.AUTOWRAP_OFF
-		btn.clip_text = true
-		btn.custom_minimum_size = Vector2(156, 30)
-		btn.add_theme_font_size_override("font_size", 13)
-		var action = str(pair[0])
-		btn.pressed.connect(func(): sandbox_pressed.emit(action))
-		ai_column.add_child(btn)
-		_tighten_button(btn)
-		ai_buttons[action] = btn
+func _place_hint_strip() -> void:
+	pass
+
+
+func _titled_name(faction_name: String, name: String) -> String:
+	if faction_name == "":
+		return name
+	if name.to_lower().begins_with(faction_name.to_lower()):
+		return name
+	return "%s %s" % [faction_name, name]
 
 
 func _sync_ai_column(session) -> void:
@@ -1061,63 +1627,25 @@ func _sync_ai_column(session) -> void:
 		return
 	var sim = session.sim
 	var show = sim != null and sim.sandbox
-	var was = ai_column.visible
 	ai_column.visible = show
 	if show:
 		var hold: Button = ai_buttons.get("hold")
 		if hold != null:
 			hold.text = "AI: Release hold" if sim.ai_hold else "AI: Retreat/Hold"
-	if was != show:
-		_fit_command_panel()
-	else:
-		_place_corner()
-
-
-func _place_corner() -> void:
-	if minimap == null:
-		return
-	var map_h = 148.0
-	var gap = 6.0
-	if ai_column != null and ai_column.visible:
-		var stack_h = ai_column.get_combined_minimum_size().y
-		if stack_h < 40.0:
-			stack_h = 166.0
-		ai_column.offset_bottom = -8.0
-		ai_column.offset_top = -8.0 - stack_h
-		var map_bottom = -8.0 - stack_h - gap
-		minimap.offset_bottom = map_bottom
-		minimap.offset_top = map_bottom - map_h
-	else:
-		var map_bottom = -_panel_h - gap
-		minimap.offset_bottom = map_bottom
-		minimap.offset_top = map_bottom - map_h
-
-
-func _tighten_button(btn: Button) -> void:
-	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var box = btn.get_theme_stylebox(state, "Button")
-		if box == null:
-			continue
-		var copy = box.duplicate()
-		copy.content_margin_top = 2
-		copy.content_margin_bottom = 2
-		copy.content_margin_left = 8
-		copy.content_margin_right = 8
-		btn.add_theme_stylebox_override(state, copy)
-
-
-func command_band_height() -> float:
-	if _panel_h > 40.0:
-		return _panel_h
-	return 168.0
+	if dev_drawer != null:
+		dev_drawer.visible = _dev_open
+		var tall = 120.0
+		if show:
+			tall = 280.0
+		dev_drawer.offset_bottom = TOP_H + 4.0 + tall
 
 
 func _size_debug_panel() -> void:
 	if debug_label == null or debug_panel == null:
 		return
-	# Width stays on the longest line the box can show, so a later upkeep band still fits.
 	debug_label.text = "Tithe (keep 40% gold)"
 	var wide = debug_label.get_minimum_size().x
+	debug_panel.custom_minimum_size = Vector2(wide + 10.0, 92.0)
 	debug_panel.offset_right = debug_panel.offset_left + wide + 10.0
 	_fit_debug_height()
 
@@ -1126,7 +1654,12 @@ func _fit_debug_height() -> void:
 	if debug_label == null or debug_panel == null:
 		return
 	var tall = debug_label.get_minimum_size().y
+	debug_panel.custom_minimum_size.y = tall + 8.0
 	debug_panel.offset_bottom = debug_panel.offset_top + tall + 8.0
+
+
+func command_band_height() -> float:
+	return BAND_H
 
 
 func _build_hotkey(role: String) -> String:
@@ -1194,46 +1727,27 @@ func _res_label(text: String, color: Color) -> Label:
 
 func _make_theme() -> Theme:
 	var theme_res = Theme.new()
-	var framed = StyleBoxTexture.new()
-	framed.texture = SpriteLib.get_shared().ui_atlas("panel")
-	var margin = SpriteLib.get_shared().panel_margin()
-	framed.texture_margin_left = margin
-	framed.texture_margin_right = margin
-	framed.texture_margin_top = margin
-	framed.texture_margin_bottom = margin
-	framed.content_margin_left = 8
-	framed.content_margin_right = 8
-	framed.content_margin_top = 4
-	framed.content_margin_bottom = 4
+	var framed = _hud().panel_style("panel_console_frame", 8, 4, 8, 4)
 	theme_res.set_stylebox("panel", "Panel", framed)
-	var normal = _button_box(Color("2a241c"), Color("8d7344"))
-	var hover = _button_box(Color("3a3226"), Color("d4b06a"))
-	var pressed = _button_box(Color("4a3c22"), Color("f0d56a"))
-	var disabled = _button_box(Color("1a1714"), Color("4a453c"))
+	theme_res.set_stylebox("panel", "PanelContainer", framed)
+	var normal = _hud().panel_style("panel_btn_normal", 6, 3, 6, 3)
+	var hover = _hud().panel_style("panel_btn_hover", 6, 3, 6, 3)
+	var pressed = _hud().panel_style("panel_btn_pressed", 6, 3, 6, 3)
+	var disabled = _hud().panel_style("panel_btn_disabled", 6, 3, 6, 3)
 	theme_res.set_stylebox("normal", "Button", normal)
 	theme_res.set_stylebox("hover", "Button", hover)
 	theme_res.set_stylebox("pressed", "Button", pressed)
 	theme_res.set_stylebox("disabled", "Button", disabled)
+	theme_res.set_stylebox("focus", "Button", hover)
 	theme_res.set_color("font_color", "Button", Color("f3e6c8"))
 	theme_res.set_color("font_hover_color", "Button", Color("fff6df"))
 	theme_res.set_color("font_pressed_color", "Button", Color("fff6df"))
 	theme_res.set_color("font_disabled_color", "Button", Color("6e6758"))
 	theme_res.set_color("font_color", "Label", Color("f3e6c8"))
 	theme_res.set_font_size("font_size", "Label", 15)
-	theme_res.set_font_size("font_size", "Button", 13)
+	theme_res.set_font_size("font_size", "Button", 12)
+	theme_res.set_constant("icon_max_width", "Button", int(ICON_PX))
 	return theme_res
-
-
-func _button_box(bg: Color, border: Color) -> StyleBoxFlat:
-	var box = StyleBoxFlat.new()
-	box.bg_color = bg
-	box.border_color = border
-	box.set_border_width_all(1)
-	box.content_margin_left = 8
-	box.content_margin_right = 8
-	box.content_margin_top = 4
-	box.content_margin_bottom = 4
-	return box
 
 
 class Minimap extends Control:
@@ -1365,4 +1879,3 @@ class Minimap extends Control:
 			var rw = (half.x * 2.0) / float(sim.map_w * SimConst.TILE_PX) * size.x
 			var rh = (half.y * 2.0) / float(sim.map_h * SimConst.TILE_PX) * size.y
 			draw_rect(Rect2(left, top, rw, rh), Color(1, 1, 1, 0.9), false, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), Color("8d7344"), false, 1.0)

@@ -48,6 +48,10 @@ func _ready() -> void:
 		var code = FormationTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--hud-test"):
+		var code = HudTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--combat-fx-shots"):
 		var shots = CombatFxShots.new()
 		shots.name = "CombatFx"
@@ -96,6 +100,7 @@ func _ready() -> void:
 	session.build_ui_shots = args.has("--build-ui-shots")
 	session.editor_shots = args.has("--editor-shots")
 	session.art_ui_shots = args.has("--art-ui-shots")
+	session.hud_shots = args.has("--hud-shots")
 	session.tutorial_shots = args.has("--tutorial-shots")
 	session.painted_bases = args.has("--painted-bases")
 	session.orc_size_shots = args.has("--orc-size-shots")
