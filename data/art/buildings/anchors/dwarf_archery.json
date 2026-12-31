@@ -1,0 +1,69 @@
+{
+  "id": "dwarf_archery",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      105,
+      158,
+      "L"
+    ],
+    [
+      178,
+      182,
+      "M"
+    ],
+    [
+      181,
+      237,
+      "M"
+    ],
+    [
+      142,
+      261,
+      "M"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      105,
+      152
+    ],
+    [
+      178,
+      176
+    ],
+    [
+      181,
+      231
+    ],
+    [
+      142,
+      255
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "source": "dwarf_steampunk_ingame_v1"
+}

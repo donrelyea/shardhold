@@ -1,0 +1,69 @@
+{
+  "id": "dwarf_storehouse",
+  "frame_size": [
+    256,
+    320
+  ],
+  "pivot": [
+    128,
+    308
+  ],
+  "fires": [
+    [
+      79,
+      172,
+      "L"
+    ],
+    [
+      213,
+      204,
+      "M"
+    ],
+    [
+      37,
+      241,
+      "M"
+    ],
+    [
+      106,
+      264,
+      "M"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      79,
+      166
+    ],
+    [
+      213,
+      198
+    ],
+    [
+      37,
+      235
+    ],
+    [
+      106,
+      258
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 2,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 4,
+      "vents": 4,
+      "size_step": 0
+    }
+  },
+  "source": "dwarf_steampunk_ingame_v1"
+}
