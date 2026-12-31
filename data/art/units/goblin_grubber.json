@@ -5,13 +5,15 @@
   "role": "worker",
   "faction": "goblin",
   "frame_size": [
-    48,
-    48
+    120,
+    104
   ],
   "pivot": [
-    24,
-    44
+    60,
+    68
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 0.95,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,102 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/goblin_grubber_idle.png",
-      "mask": "res://art/sheets/units/goblin_grubber_idle_mask.png"
+      "file": "res://art/sheets/units/goblin_grubber_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/goblin_grubber_walk.png",
-      "mask": "res://art/sheets/units/goblin_grubber_walk_mask.png"
+      "file": "res://art/sheets/units/goblin_grubber_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/goblin_grubber_attack.png",
-      "mask": "res://art/sheets/units/goblin_grubber_attack_mask.png"
+      "frame_size": [
+        128,
+        128
+      ],
+      "pivot": [
+        62,
+        84
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_attack.png"
+    },
+    "work": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        136,
+        136
+      ],
+      "pivot": [
+        67,
+        88
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_work.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/goblin_grubber_death.png",
-      "mask": "res://art/sheets/units/goblin_grubber_death_mask.png"
+      "frame_size": [
+        176,
+        160
+      ],
+      "pivot": [
+        85,
+        79
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_death.png"
+    },
+    "carry_gold": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        80,
+        88
+      ],
+      "pivot": [
+        40,
+        68
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_carry_gold.png"
+    },
+    "carry_timber": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        80,
+        88
+      ],
+      "pivot": [
+        40,
+        68
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_carry_timber.png"
+    },
+    "carry_stone": {
+      "frames": 6,
+      "fps": 10,
+      "frame_size": [
+        80,
+        88
+      ],
+      "pivot": [
+        40,
+        68
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/goblin_grubber_carry_stone.png"
     }
   }
 }

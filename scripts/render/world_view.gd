@@ -5,13 +5,13 @@ extends Node2D
 ## Nothing here is simulated, and no pixel path is special-cased by faction.
 ##
 ## Entities are child canvas items sorted by simulation y. Painted Human, Orc,
-## Goblin, Elf, and Dwarf buildings, the terrain, and the Human and Orc idle/walk sheets
-## are 2x art drawn at render_scale 1.0, so a source pixel is one world pixel.
-## The ground image is baked at TILE_PX. Sheets that omit render_scale (Elf,
-## Dwarf, and Goblin units, and other unpainted sheets) are
+## Goblin, Elf, and Dwarf buildings, the terrain, and the Human, Orc, and Goblin
+## idle/walk sheets are 2x art drawn at render_scale 1.0, so a source pixel is
+## one world pixel. The ground image is baked at TILE_PX. Sheets that omit
+## render_scale (Elf and Dwarf units, and other unpainted sheets) are
 ## nearest-upscaled by SimConst.VISUAL_SCALE. A
 ## unit animation may set its own frame size, pivot, and render_scale.
-## Human and Orc actions are 2x cells at 1.0, often larger than idle, and
+## Human, Orc, and Goblin actions are 2x cells at 1.0, often larger than idle, and
 ## the pivot is the same ground point so a swing or a fall does not jump.
 ## A fractional render_scale uses linear filtering.
 ## A damaged building draws shared flames on its fire anchors. The additive
@@ -2063,7 +2063,10 @@ func _unit_pose(e: SimEntity) -> Dictionary:
 	var scale = sprites.render_scale_of(spec, anim)
 	var size = sprites.frame_size_of(spec, anim) * scale
 	var pivot = sprites.pivot_of(spec, anim) * scale
-	var foot = _unit_px(e) + Vector2(0, 10.0 * float(SimConst.VISUAL_SCALE))
+	var ground = _unit_px(e) + Vector2(0, 10.0 * float(SimConst.VISUAL_SCALE))
+	# A flying body hangs above that ground point. The pivot stays the
+	# basket's contact, and the shadow sits on the same ground.
+	var foot = ground - Vector2(0, _fly_lift(e))
 	return {
 		"spec": spec,
 		"anim": anim,
@@ -2071,9 +2074,17 @@ func _unit_pose(e: SimEntity) -> Dictionary:
 		"dir": dir_name,
 		"scale": scale,
 		"size": size,
+		"ground": ground,
 		"foot": foot,
 		"top": foot - pivot,
 	}
+
+
+## Render-only hover for a flying unit. The simulation still walks the tile.
+func _fly_lift(e: SimEntity) -> float:
+	if e != null and e.kind == SimEntity.Kind.UNIT and e.ability == "flying":
+		return 16.0
+	return 0.0
 
 
 func _draw_unit(e: SimEntity) -> void:
@@ -2086,13 +2097,25 @@ func _draw_unit(e: SimEntity) -> void:
 		return
 	var top: Vector2 = pose["top"]
 	var size: Vector2 = pose["size"]
+	var lift = _fly_lift(e)
+	if lift > 0.0:
+		_draw_fly_shadow(pose["ground"], _unit_chrome_bulk(spec))
 	_pen.texture_filter = _filter_for_scale(float(pose["scale"]))
 	var region = sprites.frame_region(spec, str(pose["anim"]), sprites.direction_index(spec, str(pose["dir"])), int(pose["frame"]))
 	_pen.draw_texture_rect_region(tex, Rect2(_p(top), size), region)
 	if _team_channel(spec) == "none":
 		_draw_team_flag(_unit_flag_at(pose), _marker_color(e.owner))
 	if e.was_hit:
-		_draw_hit(_unit_px(e))
+		_draw_hit(_unit_px(e) - Vector2(0, lift))
+
+
+## Soft blob under a hovering Gas-Bag. Same stamp the boulder uses, flattened
+## onto the ground point so the basket reads as airborne.
+func _draw_fly_shadow(ground: Vector2, bulk: float) -> void:
+	var s = float(SimConst.VISUAL_SCALE)
+	_pen.draw_set_transform(_p(ground + Vector2(0, 2.0 * s)), 0.0, Vector2(1.35 * bulk, 0.48))
+	_pen.draw_circle(Vector2.ZERO, 11.0 * s, Color(0.05, 0.04, 0.03, 0.34))
+	_pen.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
@@ -2100,6 +2123,7 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 	if pose.is_empty():
 		return
 	var foot: Vector2 = pose["foot"]
+	var ground: Vector2 = pose.get("ground", foot)
 	var top: Vector2 = pose["top"]
 	var spec: Dictionary = pose["spec"]
 	var s = float(SimConst.VISUAL_SCALE)
@@ -2109,9 +2133,10 @@ func _draw_unit_chrome(e: SimEntity, selected: bool) -> void:
 	# so it clears a raised weapon. Mounts and siege are wider than 96 px.
 	# A unit that sets chrome_scale opts out of the idle-cell measure, so a
 	# larger painted body with a padded cell still gets a matching ring.
+	# A flying unit keeps the ring on the ground under the shadow.
 	var bulk = _unit_chrome_bulk(spec)
 	if selected:
-		_pen.draw_arc(_p(foot + Vector2(0, -6.0 * s)), 14.0 * s * bulk, 0.0, TAU, 28, Color("f0d56a"), 2.0 * s)
+		_pen.draw_arc(_p(ground + Vector2(0, -6.0 * s)), 14.0 * s * bulk, 0.0, TAU, 28, Color("f0d56a"), 2.0 * s)
 	var bar_w = 24.0 * s * bulk
 	var bar_y = top.y - 4.0 * s
 	if sprites.chrome_scale_of(spec) > 0.0:
@@ -2977,6 +3002,7 @@ func _tracked_pos(e: SimEntity) -> Vector2:
 	var at = _unit_px(e)
 	if e.kind == SimEntity.Kind.UNIT:
 		at.y += 10.0 * float(SimConst.VISUAL_SCALE)
+		at.y -= _fly_lift(e)
 	return at
 
 
@@ -3960,11 +3986,11 @@ func _combat_snap(e: SimEntity) -> Dictionary:
 
 
 func _hit_pos(e: SimEntity) -> Vector2:
-	return _unit_px(e) + Vector2(0, -28)
+	return _unit_px(e) + Vector2(0, -28.0 - _fly_lift(e))
 
 
 func _head_pos(e: SimEntity) -> Vector2:
-	return _unit_px(e) + Vector2(0, -78)
+	return _unit_px(e) + Vector2(0, -78.0 - _fly_lift(e))
 
 
 func _fp_to_px(x: int, y: int) -> Vector2:

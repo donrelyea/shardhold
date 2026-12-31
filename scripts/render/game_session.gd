@@ -1367,7 +1367,8 @@ func _pick(world: Vector2) -> int:
 			# point up through the idle cell, with the radius scaled by
 			# chrome_scale, lets a click on the torso or head select the unit.
 			var unit_reach = reach * chrome
-			var foot = sim_pos + Vector2(0.0, 10.0 * float(SimConst.VISUAL_SCALE))
+			var lift = 16.0 if e.ability == "flying" else 0.0
+			var foot = sim_pos + Vector2(0.0, 10.0 * float(SimConst.VISUAL_SCALE) - lift)
 			var idle_up = lib.pivot_of(spec, "idle").y * lib.render_scale_of(spec, "idle")
 			var head = Vector2(foot.x, foot.y - idle_up)
 			if _dist_to_segment_sq(world, sim_pos, head) >= unit_reach * unit_reach:
