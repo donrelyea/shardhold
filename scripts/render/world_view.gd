@@ -6,12 +6,11 @@ extends Node2D
 ##
 ## Entities are child canvas items sorted by simulation y. Painted Human, Orc,
 ## Goblin, Elf, and Dwarf buildings, the terrain, and the Human, Orc, Goblin,
-## and Elf idle/walk sheets are 2x art drawn at render_scale 1.0, so a source
+## Elf, and Dwarf idle/walk sheets are 2x art drawn at render_scale 1.0, so a source
 ## pixel is one world pixel. The ground image is baked at TILE_PX. Sheets that
-## omit render_scale (Dwarf units, and other unpainted sheets) are
-## nearest-upscaled by SimConst.VISUAL_SCALE. A
+## omit render_scale are nearest-upscaled by SimConst.VISUAL_SCALE. A
 ## unit animation may set its own frame size, pivot, and render_scale.
-## Human, Orc, Goblin, and Elf actions are 2x cells at 1.0, often larger than idle, and
+## Human, Orc, Goblin, Elf, and Dwarf actions are 2x cells at 1.0, often larger than idle, and
 ## the pivot is the same ground point so a swing or a fall does not jump.
 ## A fractional render_scale uses linear filtering.
 ## A damaged building draws shared flames on its fire anchors. The additive

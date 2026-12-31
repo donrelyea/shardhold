@@ -8,6 +8,7 @@ const UPGRADED := [
 	"orc_ravager", "orc_drudge", "orc_axe_thrower",
 	"goblin_grubber", "goblin_cutter", "goblin_slinger", "goblin_gasbag",
 	"elf_grovetender", "elf_bladedancer", "elf_sylvan_archer", "elf_stagrider",
+	"dwarf_delver", "dwarf_ironshield", "dwarf_arbalester", "dwarf_bombardier",
 	"human_town_hall", "human_barracks", "human_farm", "human_archery",
 	"orc_town_hall", "orc_barracks", "orc_farm", "orc_archery",
 	"goblin_town_hall", "goblin_barracks", "goblin_farm", "goblin_market",
@@ -15,7 +16,7 @@ const UPGRADED := [
 	"dwarf_town_hall", "dwarf_barracks", "dwarf_farm", "dwarf_market",
 ]
 
-## Human, Orc, Goblin, and Elf idle, walk, and actions are 2x sheets at render_scale 1.
+## Human, Orc, Goblin, Elf, and Dwarf idle, walk, and actions are 2x sheets at render_scale 1.
 ## Walk, attack, and death cells may differ from idle. The pivot is that
 ## cell's ground point, drawn at scale 1, so the foot does not move.
 ## human_trebuchet and orc_war_wagon are art-only sheets. They are checked
@@ -33,6 +34,9 @@ const ROSTER := [
 	"elf_grovetender", "elf_bladedancer", "elf_thornwarden", "elf_sylvan_archer",
 	"elf_stagrider", "elf_starweaver", "elf_dawnsinger", "elf_rootbreaker",
 	"elf_thornspitter", "elf_glaive_thrower", "elf_shadow_ranger",
+	"dwarf_delver", "dwarf_ironshield", "dwarf_pikeguard", "dwarf_arbalester",
+	"dwarf_ramrider", "dwarf_runesmith", "dwarf_brewmaster", "dwarf_iron_ram",
+	"dwarf_trebuchet", "dwarf_battery", "dwarf_bombardier",
 ]
 
 ## Siege v2 cells, as width, height, pivot x, pivot y. These replace the
@@ -132,6 +136,23 @@ const ELF_FOOT := {
 	"elf_thornspitter": [104, 120, 49, 78, 1.15],
 	"elf_glaive_thrower": [128, 112, 63, 79, 1.15],
 	"elf_shadow_ranger": [112, 104, 53, 80, 1.0],
+}
+
+## Dwarf idle/walk cells: width, height, pivot x, pivot y, chrome_scale.
+## Attack, death, work, and carry keep their own cells; those are checked
+## against the sheet size in the roster pass.
+const DWARF_FOOT := {
+	"dwarf_delver": [104, 104, 49, 79, 0.95],
+	"dwarf_ironshield": [96, 96, 48, 70, 0.95],
+	"dwarf_pikeguard": [120, 128, 60, 103, 0.95],
+	"dwarf_arbalester": [80, 88, 40, 63, 0.95],
+	"dwarf_ramrider": [112, 120, 56, 91, 1.1],
+	"dwarf_runesmith": [96, 112, 46, 89, 0.95],
+	"dwarf_brewmaster": [80, 88, 39, 63, 0.95],
+	"dwarf_iron_ram": [104, 120, 52, 80, 1.15],
+	"dwarf_trebuchet": [96, 112, 48, 79, 1.15],
+	"dwarf_battery": [104, 112, 52, 72, 1.05],
+	"dwarf_bombardier": [88, 88, 42, 66, 1.05],
 }
 
 const DIRS := ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
@@ -400,6 +421,37 @@ func run() -> int:
 		if not grovetender_anims.has(anim_name):
 			print("ART FAIL grovetender missing ", anim_name)
 			failed = true
+	for id in DWARF_FOOT.keys():
+		var dw = lib.unit_spec(str(id))
+		if dw.is_empty():
+			print("ART FAIL dwarf spec ", id)
+			failed = true
+			continue
+		var want: Array = DWARF_FOOT[id]
+		var cell = lib.frame_size_of(dw, "idle")
+		var walk = lib.frame_size_of(dw, "walk")
+		var piv = lib.pivot_of(dw, "idle")
+		if int(cell.x) != int(want[0]) or int(cell.y) != int(want[1]) or int(piv.x) != int(want[2]) or int(piv.y) != int(want[3]):
+			print("ART FAIL dwarf cell ", id, " ", cell, " ", piv)
+			failed = true
+		if int(walk.x) != int(want[0]) or int(walk.y) != int(want[1]):
+			print("ART FAIL dwarf walk cell ", id, " ", walk)
+			failed = true
+		if absf(lib.chrome_scale_of(dw) - float(want[4])) > 0.001:
+			print("ART FAIL dwarf chrome ", id, " ", lib.chrome_scale_of(dw))
+			failed = true
+		if absf(lib.render_scale_of(dw, "idle") - 1.0) > 0.001:
+			print("ART FAIL dwarf scale ", id)
+			failed = true
+		if str(dw.get("team_color", {}).get("channel", "")) != "none":
+			print("ART FAIL dwarf channel ", id)
+			failed = true
+	var delver = lib.unit_spec("dwarf_delver")
+	var delver_anims: Dictionary = delver.get("animations", {})
+	for anim_name in ["work", "carry_gold", "carry_timber", "carry_stone"]:
+		if not delver_anims.has(anim_name):
+			print("ART FAIL delver missing ", anim_name)
+			failed = true
 	for id in SIEGE_CELLS.keys():
 		var siege = lib.unit_spec(str(id))
 		if siege.is_empty():
@@ -417,22 +469,6 @@ func run() -> int:
 			if absf(lib.render_scale_of(siege, anim_name) - 1.0) > 0.001:
 				print("ART FAIL siege scale ", id, " ", anim_name)
 				failed = true
-	var dwarf = lib.unit_spec("dwarf_delver")
-	if dwarf.is_empty():
-		print("ART FAIL dwarf spec")
-		failed = true
-	else:
-		if str(dwarf.get("team_color", {}).get("channel", "")) == "none":
-			print("ART FAIL dwarf should keep the overlay")
-			failed = true
-		if absf(lib.render_scale_of(dwarf, "idle") - float(SimConst.VISUAL_SCALE)) > 0.001:
-			print("ART FAIL dwarf scale")
-			failed = true
-		var a = lib.sheet_texture(dwarf, "idle", Color.RED)
-		var b = lib.sheet_texture(dwarf, "idle", Color.BLUE)
-		if a == null or b == null or _same(a.get_image(), b.get_image()):
-			print("ART FAIL procedural tint missing")
-			failed = true
 	if _check_building_states(lib):
 		failed = true
 	if failed:

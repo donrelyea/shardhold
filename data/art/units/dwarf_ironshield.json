@@ -5,13 +5,15 @@
   "role": "infantry",
   "faction": "dwarf",
   "frame_size": [
-    48,
-    48
+    96,
+    96
   ],
   "pivot": [
-    24,
-    44
+    48,
+    70
   ],
+  "render_scale": 1.0,
+  "chrome_scale": 0.95,
   "directions": [
     "s",
     "sw",
@@ -24,32 +26,46 @@
   ],
   "layout": "direction_rows_frame_columns",
   "team_color": {
-    "channel": "r"
+    "channel": "none"
   },
   "animations": {
     "idle": {
       "frames": 4,
       "fps": 8,
-      "file": "res://art/sheets/units/dwarf_ironshield_idle.png",
-      "mask": "res://art/sheets/units/dwarf_ironshield_idle_mask.png"
+      "file": "res://art/sheets/units/dwarf_ironshield_idle.png"
     },
     "walk": {
       "frames": 6,
       "fps": 10,
-      "file": "res://art/sheets/units/dwarf_ironshield_walk.png",
-      "mask": "res://art/sheets/units/dwarf_ironshield_walk_mask.png"
+      "file": "res://art/sheets/units/dwarf_ironshield_walk.png"
     },
     "attack": {
       "frames": 4,
       "fps": 12,
-      "file": "res://art/sheets/units/dwarf_ironshield_attack.png",
-      "mask": "res://art/sheets/units/dwarf_ironshield_attack_mask.png"
+      "frame_size": [
+        104,
+        104
+      ],
+      "pivot": [
+        51,
+        72
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/dwarf_ironshield_attack.png"
     },
     "death": {
       "frames": 5,
       "fps": 8,
-      "file": "res://art/sheets/units/dwarf_ironshield_death.png",
-      "mask": "res://art/sheets/units/dwarf_ironshield_death_mask.png"
+      "frame_size": [
+        144,
+        152
+      ],
+      "pivot": [
+        72,
+        79
+      ],
+      "render_scale": 1.0,
+      "file": "res://art/sheets/units/dwarf_ironshield_death.png"
     }
   }
 }

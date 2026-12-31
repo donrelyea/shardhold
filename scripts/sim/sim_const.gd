@@ -6,7 +6,7 @@ const FP := 1024
 ## Simulation rate. Rendering may interpolate between ticks; it never advances state.
 const TICK_RATE := 20
 ## 1x art pixels per tile. Unpainted unit frames stay on this grid.
-## Human, Orc, Goblin, and Elf idle/walk sheets are 2x and set render_scale to 1.
+## Human, Orc, Goblin, Elf, and Dwarf idle/walk sheets are 2x and set render_scale to 1.
 ## The simulation never reads either pixel size.
 const ART_PX := 32
 ## Screen pixels per tile at zoom 1. Painted buildings and the 2x terrain
