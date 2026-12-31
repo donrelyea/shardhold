@@ -13,6 +13,7 @@ The game's code is under the MIT license in `LICENSE`. The generated art and sou
 | Terrain, shores, trees, mines, bridge | same painter, `data/art/terrain.json` | MIT |
 | Projectiles and blasts | same painter, `data/art/fx/*.json` | MIT |
 | Icons, cursors, command-card frame | same painter, `data/art/ui.json` | MIT |
+| HUD console portraits, icons, 9-slice panels | `art/ui/` mapped by `data/art/hud.json` | MIT, with this repository |
 
 If a PNG exists at the `file` path in a manifest, the loader uses that PNG instead of the painter. See `docs/ART_PIPELINE.md` for the sheet layout a future Blender render has to match. Those replacement files are whatever license you attach to them. Do not commit copyrighted Blizzard (or other) art.
 

@@ -104,6 +104,7 @@ var gather_shots: bool = false
 var ochre_stills: bool = false
 var build_ui_shots: bool = false
 var art_ui_shots: bool = false
+var hud_shots: bool = false
 var painted_bases: bool = false
 var tutorial: TutorialLesson = null
 var tutorial_saved: bool = false
@@ -153,6 +154,8 @@ func _ready() -> void:
 		_capture_build_ui()
 	elif art_ui_shots:
 		_capture_art_ui()
+	elif hud_shots:
+		_capture_hud_shots()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif tutorial_shots:
@@ -1192,7 +1195,7 @@ func _clamp_camera() -> void:
 	var half = vp / (2.0 * camera.zoom.x)
 	var map_px = Vector2(sim.map_w * SimConst.TILE_PX, sim.map_h * SimConst.TILE_PX)
 	var zoom = camera.zoom.x
-	var top_pad = 46.0 / zoom
+	var top_pad = 32.0 / zoom
 	var band = 168.0
 	if hud != null:
 		band = hud.command_band_height()
@@ -3870,6 +3873,102 @@ func _capture_build_ui() -> void:
 	await RenderingServer.frame_post_draw
 	_save_named("build-failed")
 	get_tree().quit(0)
+
+
+func _capture_hud_shots() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	match_map = MAP
+	DisplayServer.window_set_size(Vector2i(1920, 1080))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var races = [
+		["dwarf", "dwarf_ironshield", "dwarf_delver"],
+		["elf", "elf_starweaver", "elf_grovetender"],
+		["goblin", "goblin_cutter", "goblin_grubber"],
+		["human", "human_knight", "human_peasant"],
+		["orc", "orc_ravager", "orc_drudge"],
+	]
+	for row in races:
+		await _hud_shot_race(str(row[0]), str(row[1]), str(row[2]), "hud-%s-selected" % str(row[0]))
+	# Multi-select on the last started match (orcs).
+	var ids: Array = []
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.kind == SimEntity.Kind.UNIT:
+			ids.append(e.id)
+	selected = ids
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("hud-multi-select")
+	# Locked building requirements card.
+	p1_faction = "dwarf"
+	p2_faction = "orc"
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[0].gold = 2000
+		sim.players[0].timber = 1000
+		sim.players[0].stone = 400
+	var hall = sim.town_hall(0)
+	if hall != null:
+		center_camera(Vector2((hall.tile_x + 4) * SimConst.TILE_PX, (hall.tile_y + 3) * SimConst.TILE_PX))
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			selected = [e.id]
+			break
+	forced_tip = "dwarf_archery"
+	force_tree = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("hud-requirements-locked")
+	forced_tip = ""
+	force_tree = false
+	if hud != null:
+		hud._tree_id = ""
+		hud._toggle_dev()
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("hud-dev-drawer")
+	if hud != null and hud._dev_open:
+		hud._toggle_dev()
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("hud-1280x720")
+	get_tree().quit(0)
+
+
+func _hud_shot_race(faction: String, unit_id: String, worker_id: String, stem: String) -> void:
+	p1_faction = faction
+	p2_faction = "orc" if faction != "orc" else "human"
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[0].gold = 2000
+		sim.players[0].timber = 1000
+		sim.players[0].stone = 400
+	var hall = sim.town_hall(0)
+	var tx = 8
+	var ty = 8
+	if hall != null:
+		tx = hall.tile_x + 5
+		ty = hall.tile_y + 2
+		center_camera(Vector2((hall.tile_x + 6) * SimConst.TILE_PX, (hall.tile_y + 3) * SimConst.TILE_PX))
+	var spawned = sim.debug_spawn(0, unit_id, tx, ty)
+	if spawned != null:
+		selected = [spawned.id]
+	else:
+		for e in sim.entities:
+			if e.alive and e.owner == 0 and e.type_id == worker_id:
+				selected = [e.id]
+				break
+	hide_chrome = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named(stem)
 
 
 func _order_upgrade(type_id: String) -> void:
