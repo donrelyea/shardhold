@@ -1,0 +1,60 @@
+{
+  "id": "dwarf_tunnel",
+  "frame_size": [
+    160,
+    272
+  ],
+  "pivot": [
+    80,
+    260
+  ],
+  "fires": [
+    [
+      81,
+      196,
+      "M"
+    ],
+    [
+      34,
+      204,
+      "M"
+    ],
+    [
+      36,
+      239,
+      "M"
+    ]
+  ],
+  "smoke_vents": [
+    [
+      81,
+      190
+    ],
+    [
+      34,
+      198
+    ],
+    [
+      36,
+      233
+    ]
+  ],
+  "active": {
+    "light": {
+      "fires": 0,
+      "vents": 1,
+      "size_step": 0
+    },
+    "medium": {
+      "fires": 1,
+      "vents": 2,
+      "size_step": -1
+    },
+    "heavy": {
+      "fires": 3,
+      "vents": 3,
+      "size_step": 0
+    }
+  },
+  "source": "dwarf_tunnel_painted_v1"
+}

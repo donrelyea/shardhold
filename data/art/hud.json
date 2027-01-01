@@ -198,7 +198,10 @@
     "res_gold": "res://art/ui/icons/icon_res_gold.png",
     "res_stone": "res://art/ui/icons/icon_res_stone.png",
     "res_supply": "res://art/ui/icons/icon_res_supply.png",
-    "res_timber": "res://art/ui/icons/icon_res_timber.png"
+    "res_timber": "res://art/ui/icons/icon_res_timber.png",
+    "cmd_tunnel_enter": "res://art/ui/icons/icon_cmd_tunnel_enter.png",
+    "cmd_tunnel_emerge": "res://art/ui/icons/icon_cmd_tunnel_emerge.png",
+    "cmd_tunnel_travel": "res://art/ui/icons/icon_cmd_tunnel_travel.png"
   },
   "panels": {
     "panel_console_frame": {
