@@ -30,7 +30,7 @@ Units spawned by training do not act on the tick they appear. Damage landed on t
 
 ## Commands
 
-A command is a `SimCommand`: tick, sequence, player, type, entity ids, an optional target id, a tile coordinate, and an optional type name. Types are move, attack-move, attack, gather, stop, train, and build.
+A command is a `SimCommand`: tick, sequence, player, type, entity ids, an optional target id, a tile coordinate, and an optional type name. Types are move, attack-move, attack, gather, stop, train, build, and tunnel.
 
 `SimWorld.issue()` stamps the command with `current tick + INPUT_DELAY` (4) and the next sequence number. The player, the scripted human in the test, and `OrcAI` all go through `issue()`. Nothing else mutates orders.
 
@@ -133,6 +133,14 @@ Progress is `user://tutorial.json`, a list of cleared lesson ids. The first less
 ## Still outside the tick
 
 Audio. Saurians are names in `future_races.json` and are not loaded into a match. A socket transport is not wired; `LockstepHost` is still the loopback pair.
+
+## Dwarf tunnels
+
+A dwarf Delver can build a Tunnel Mouth (`dwarf_tunnel`) after a Shield Hall. Every finished mouth a player owns is one network. Capacity is 12 units. Workers and soldiers may enter. Siege engines may not. The Bombardier may.
+
+`TUNNEL` uses the same 4-tick queue and replay record as every other order. `name` is `enter`, `travel`, or `emerge`. Enter walks the units to a mouth and hides them. Travel does the same, then holds them for `16 + octile/10` ticks, capped at 80. Emerge places waiting units on the nearest open tiles around the selected mouth. Units underground stay alive for supply, do not reveal fog, and cannot be targeted. If a mouth dies, units waiting in it or traveling to it eject on the nearest open tiles with no damage. If the last mouth dies, everyone still inside ejects. The AI does not issue tunnel orders.
+
+Tunnel fields are mixed into the state hash only when a unit is underground or walking into a mouth. Empty fields stay out, so the locked skirmish and crossroads hashes do not move. The schema constant stays 7.
 
 ## Phase 2 additions
 

@@ -692,7 +692,10 @@ func _fill_one(sim, e, slot: int) -> void:
 		hp_bar.visible = true
 		hp_bar.max_value = maxi(1, e.hp_max)
 		hp_bar.value = e.hp
-		stats_label.text = "HP %d/%d · Arm %d · %s" % [e.hp, e.hp_max, e.armor, _order_name(sim, e)]
+		if e.role == "tunnel":
+			stats_label.text = "HP %d/%d · Network %d/%d · %d in transit" % [e.hp, e.hp_max, sim.tunnel_count(e.owner), SimConst.TUNNEL_CAPACITY, sim.tunnel_transit_count(e.owner)]
+		else:
+			stats_label.text = "HP %d/%d · Arm %d · %s" % [e.hp, e.hp_max, e.armor, _order_name(sim, e)]
 		return
 	if e.kind == SimEntity.Kind.RESOURCE:
 		if e.resource_type == SimConst.RES_GOLD:
@@ -951,6 +954,8 @@ func _status_text(session) -> String:
 		return "Place the barracks. Green footprint is legal. Right-click or Esc cancels."
 	if session.arming == "attack":
 		return "Attack-move: left-click the ground. Units will fight anything they meet."
+	if session.arming == "tunnel_travel":
+		return "Click a Tunnel Mouth. Selected units ride there underground."
 	if session.arming == "walk":
 		return "Right-click where this building should walk."
 	return ""
@@ -1066,6 +1071,11 @@ func _button_specs(session) -> Array:
 				continue
 			seen_ability[u.ability] = true
 			specs.append({"kind": "ability", "id": u.ability, "text": str(labels[u.ability]), "enabled": true})
+		if sim.players.size() > 0 and str(sim.players[int(session.local_slot)].faction) == "dwarf":
+			var mouths = sim.completed_ids_with_role(int(session.local_slot), "tunnel")
+			if not mouths.is_empty():
+				specs.append({"kind": "sandbox", "id": "tunnel_enter", "text": "Enter tunnel  (N)", "enabled": true})
+				specs.append({"kind": "sandbox", "id": "tunnel_travel", "text": "Send through", "enabled": true})
 	if not workers.is_empty():
 		var slot = int(session.local_slot)
 		var faction = sim.lib.faction(sim.players[slot].faction)
@@ -1109,6 +1119,9 @@ func _button_specs(session) -> Array:
 			if any_uprooted:
 				specs.append({"kind": "sandbox", "id": "root", "text": "Root", "enabled": true})
 	var only = _single_owned_building(session)
+	if only != null and only.complete and units.is_empty() and only.role == "tunnel":
+		var waiting = sim.tunnel_waiting_count(only.owner)
+		specs.append({"kind": "sandbox", "id": "tunnel_emerge", "text": "Emerge here  (N)", "enabled": waiting > 0})
 	if only != null and only.complete and units.is_empty():
 		var b = sim.lib.building(only.type_id)
 		if b != null:
@@ -1587,7 +1600,7 @@ func _selected_units(session) -> Array:
 	var out: Array = []
 	for id in session.selected:
 		var e = session.sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == int(session.local_slot) and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == int(session.local_slot) and e.kind == SimEntity.Kind.UNIT and not e.in_tunnel:
 			out.append(e)
 	return out
 

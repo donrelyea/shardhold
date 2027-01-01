@@ -48,6 +48,10 @@ func _ready() -> void:
 		var code = FormationTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--tunnel-test"):
+		var code = TunnelTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--hud-test"):
 		var test = HudTest.new()
 		test.name = "HudTest"
@@ -107,6 +111,7 @@ func _ready() -> void:
 	session.editor_shots = args.has("--editor-shots")
 	session.art_ui_shots = args.has("--art-ui-shots")
 	session.hud_shots = args.has("--hud-shots")
+	session.tunnel_shots = args.has("--tunnel-shots")
 	session.tutorial_shots = args.has("--tutorial-shots")
 	session.painted_bases = args.has("--painted-bases")
 	session.orc_size_shots = args.has("--orc-size-shots")

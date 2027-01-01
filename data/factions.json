@@ -211,11 +211,13 @@
       "watchtower": "dwarf_watchtower",
       "arrow_tower": "dwarf_arrow_tower",
       "bombard_tower": "dwarf_bombard_tower",
-      "arcane_tower": "dwarf_arcane_tower"
+      "arcane_tower": "dwarf_arcane_tower",
+      "tunnel": "dwarf_tunnel"
     },
     "twists": [
       "Slow and armored. Buildings have 25% more HP and cost 10% more.",
-      "Delvers carry 25% more stone. Stone walls are available at tier 1."
+      "Delvers carry 25% more stone. Stone walls are available at tier 1.",
+      "Tunnel Mouths form one network. Troops vanish underground and emerge at another mouth."
     ]
   },
   "goblin": {

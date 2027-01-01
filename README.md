@@ -113,6 +113,7 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Resume construction | Right-click your unfinished building with a worker selected. |
 | Attack-move | `A`, then left click. Also the button on the command card. |
 | Stop | `S`, or the Stop button. |
+| Dwarf tunnels | Select units and right-click your Tunnel Mouth, or press `N`. Select a mouth and press Emerge here, or `N`. Send through on the command card, then click the destination mouth. |
 | Build | With a worker selected, use the command buttons, then left click a legal footprint. Right click or Esc cancels. |
 | Repair | Right-click your damaged building with a worker selected. |
 | Rally | Select one rooted building and right-click the ground. New units walk there. The queue holds 5. |
@@ -173,11 +174,11 @@ The match is a 20-tick-per-second simulation. `SimWorld.step()` is the only way 
 
 ## Roadmap
 
-Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Large groups share a path and march in lanes, and they still wait on a moving friend instead of re-pathing every tick.
+Saurians. A socket transport beside the loopback host. Painted art and audio after that. Dwarves and Goblins are in. Elf buildings can walk. Dwarf Tunnel Mouths form one underground network. Large groups share a path and march in lanes, and they still wait on a moving friend instead of re-pathing every tick.
 
 ## What works
 
-- Humans, Orcs, Elves, Dwarves, and Goblins. Humans and Orcs keep the v1 roster. Elves regenerate and can uproot a building. Dwarves are slower, tougher, and mine extra stone. Goblin cutters arrive in pairs, and the gas-bag is only hit by ranged fire. Costs and the damage matrix in `data/` are the design-doc starting numbers.
+- Humans, Orcs, Elves, Dwarves, and Goblins. Humans and Orcs keep the v1 roster. Elves regenerate and can uproot a building. Dwarves are slower, tougher, and mine extra stone. Delvers can raise a Tunnel Mouth; every mouth a player owns is one network. Goblin cutters arrive in pairs, and the gas-bag is only hit by ranged fire. Costs and the damage matrix in `data/` are the design-doc starting numbers.
 - Units and buildings are drawn as small original sprites, one silhouette per class, tinted with the faction color. Selection rings and health bars stay on top.
 - Gold, timber, and stone on both maps. Workers haul each load to a building that accepts it. An Orc Haul Yard takes all three.
 - Farms and halls provide supply. The upkeep bands are unchanged.
@@ -191,7 +192,7 @@ Saurians. A socket transport beside the loopback host. Painted art and audio aft
 
 ## What is stubbed
 
-- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button, then right-click the ground). They root on arrival, or when you press Root. Dwarf tunnels and a real network socket are not in yet.
+- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button, then right-click the ground). They root on arrival, or when you press Root. A real network socket is not in yet. The AI does not use dwarf tunnels.
 - No audio. The unit pictures are generated in the view from the class and the faction color.
 - The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
 - The lockstep host is still two local worlds. It does not open a socket.

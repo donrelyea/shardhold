@@ -1276,6 +1276,8 @@ func _sync_actors() -> void:
 	for e in sim.entities:
 		if not e.alive:
 			continue
+		if e.kind == SimEntity.Kind.UNIT and e.in_tunnel:
+			continue
 		# Timber nodes are simulation records only. The trees are baked into
 		# the ground image, and _draw_resource returns immediately for them.
 		if e.kind == SimEntity.Kind.RESOURCE and e.resource_type == SimConst.RES_TIMBER:
@@ -3083,6 +3085,8 @@ func _ensure_fog_tex() -> void:
 func _visible_to_local(e: SimEntity) -> bool:
 	if sim == null or sim.players.is_empty():
 		return true
+	if e.kind == SimEntity.Kind.UNIT and e.in_tunnel:
+		return false
 	var slot = _local_slot()
 	if e.owner == slot:
 		return true
@@ -3103,7 +3107,7 @@ func _visible_to_local(e: SimEntity) -> bool:
 
 func _ally_near(e: SimEntity, reach: int, slot: int) -> bool:
 	for o in sim.entities:
-		if not o.alive or o.owner != slot or o.kind != SimEntity.Kind.UNIT:
+		if not o.alive or o.owner != slot or o.kind != SimEntity.Kind.UNIT or o.in_tunnel:
 			continue
 		var dx = o.x - e.x
 		var dy = o.y - e.y
