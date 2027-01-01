@@ -49,8 +49,9 @@ func _ready() -> void:
 		get_tree().quit(code)
 		return
 	if args.has("--hud-test"):
-		var code = HudTest.new().run()
-		get_tree().quit(code)
+		var test = HudTest.new()
+		test.name = "HudTest"
+		add_child(test)
 		return
 	if args.has("--combat-fx-shots"):
 		var shots = CombatFxShots.new()

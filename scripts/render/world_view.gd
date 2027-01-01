@@ -2185,10 +2185,13 @@ func _ranged_release_frame(spec: Dictionary, e: SimEntity, anim: String) -> int:
 func _unit_anim(e: SimEntity, spec: Dictionary) -> String:
 	var moving = e.x != e.prev_x or e.y != e.prev_y
 	var anim = "idle"
-	if e.order == SimEntity.Order.ATTACK:
-		anim = "attack"
-	elif moving and (e.order == SimEntity.Order.MOVE or e.order == SimEntity.Order.ATTACK_MOVE or e.order == SimEntity.Order.GATHER or e.order == SimEntity.Order.RETURN or e.order == SimEntity.Order.BUILD):
+	# A unit that is still traveling keeps the walk cycle. Attack and idle
+	# loops wait until it has stopped, and a swing waits until the target
+	# is actually inside weapon range.
+	if moving:
 		anim = "walk"
+	elif e.order == SimEntity.Order.ATTACK and _attack_anim_ready(e):
+		anim = "attack"
 	if e.cargo > 0 and e.role == "worker" and anim != "death":
 		var carry = "carry_gold"
 		if e.cargo_type == SimConst.RES_TIMBER:
@@ -2200,6 +2203,15 @@ func _unit_anim(e: SimEntity, spec: Dictionary) -> String:
 	elif anim == "idle" and _gathering_in_place(e) and spec.get("animations", {}).has("work"):
 		anim = "work"
 	return anim
+
+
+func _attack_anim_ready(e: SimEntity) -> bool:
+	if sim == null:
+		return false
+	var tgt = sim.entity_by_id(e.target_id)
+	if tgt == null or not tgt.alive:
+		return false
+	return sim._in_range(e, tgt)
 
 
 ## A worker chopping, mining, or quarrying stands still on a gather order.
