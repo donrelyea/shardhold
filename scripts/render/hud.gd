@@ -910,6 +910,10 @@ func _order_name(sim, e) -> String:
 		if not e.complete and e.build_time > 0:
 			var pct = int(e.progress * 100 / maxi(1, e.build_time))
 			return "Constructing %d%%" % pct
+		if e.uprooted:
+			if e.order == SimEntity.Order.MOVE:
+				return "Walking"
+			return "Uprooted"
 		if e.queue.is_empty():
 			return "Idle"
 		var u = sim.lib.unit(str(e.queue[0]))
@@ -947,6 +951,8 @@ func _status_text(session) -> String:
 		return "Place the barracks. Green footprint is legal. Right-click or Esc cancels."
 	if session.arming == "attack":
 		return "Attack-move: left-click the ground. Units will fight anything they meet."
+	if session.arming == "walk":
+		return "Right-click where this building should walk."
 	return ""
 
 
@@ -1087,11 +1093,22 @@ func _button_specs(session) -> Array:
 					"tip": sim.requirement_card(slot, b),
 					"hotkey": letter,
 				})
-	var only = _single_owned_building(session)
-	if only != null and only.complete and units.is_empty() and sim.players.size() > 0:
+	var owned_buildings = _selected_owned_buildings(session)
+	if not owned_buildings.is_empty() and units.is_empty() and sim.players.size() > 0:
 		var walk_fac = sim.lib.faction(sim.players[int(session.local_slot)].faction)
 		if walk_fac != null and walk_fac.mobile_buildings:
-			specs.append({"kind": "sandbox", "id": "uproot", "text": "Uproot (walk)", "enabled": true})
+			var any_rooted = false
+			var any_uprooted = false
+			for grove in owned_buildings:
+				if grove.complete and grove.uprooted:
+					any_uprooted = true
+				elif grove.complete:
+					any_rooted = true
+			if any_rooted:
+				specs.append({"kind": "sandbox", "id": "uproot", "text": "Uproot (walk)", "enabled": true})
+			if any_uprooted:
+				specs.append({"kind": "sandbox", "id": "root", "text": "Root", "enabled": true})
+	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty():
 		var b = sim.lib.building(only.type_id)
 		if b != null:
@@ -1579,6 +1596,21 @@ func _selected_workers(session) -> Array:
 	var out: Array = []
 	for e in _selected_units(session):
 		if e.role == "worker":
+			out.append(e)
+	return out
+
+
+func _selected_owned_buildings(session) -> Array:
+	var out: Array = []
+	if session.sim == null:
+		return out
+	for id in session.selected:
+		var e = session.sim.entity_by_id(int(id))
+		if e == null or not e.alive:
+			continue
+		if e.kind == SimEntity.Kind.UNIT:
+			return []
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == int(session.local_slot):
 			out.append(e)
 	return out
 

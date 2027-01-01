@@ -139,6 +139,8 @@ func button_icon_id(kind: String, id: String) -> String:
 		return id
 	if kind == "sandbox" and id == "uproot":
 		return "ability_uproot"
+	if kind == "sandbox" and id == "root":
+		return "ability_uproot"
 	return id
 
 

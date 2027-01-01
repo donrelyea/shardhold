@@ -93,6 +93,10 @@ var drop_stone: bool = false
 var rally_set: bool = false
 var rally_tx: int = 0
 var rally_ty: int = 0
+## Elf groves. True after Uproot until the building roots again. Hashed only while set.
+var uprooted: bool = false
+## Sub-tile progress toward the next walk origin, 0..WALK_TICKS. Hashed only while uprooted.
+var walk_acc: int = 0
 var upgrade_to: String = ""
 var upgrade_time: int = 0
 var upgrade_progress: int = 0
