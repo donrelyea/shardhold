@@ -25,6 +25,12 @@ const MOVE_STAGGER := 5
 const INFANTRY_LEAD := 5
 const CHECKSUM_EVERY := 100
 const REPLAY_VERSION := 2
+## One dwarf tunnel network holds this many units.
+const TUNNEL_CAPACITY := 12
+## Shortest underground trip, in ticks. 16 ticks is 0.8 seconds.
+const TUNNEL_TRAVEL_MIN := 16
+## Longest underground trip, in ticks. 80 ticks is 4 seconds.
+const TUNNEL_TRAVEL_MAX := 80
 
 const TILE_GRASS := 0
 const TILE_WATER := 1

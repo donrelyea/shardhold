@@ -105,3 +105,13 @@ var proj_life: int = 0
 ## Where the shot was fired from. The renderer uses this for the arc. It is not hashed.
 var proj_sx: int = 0
 var proj_sy: int = 0
+## Underground in the owner's tunnel network. Hidden from the map and from fog.
+var in_tunnel: bool = false
+## Entrance this unit walked into. Waiting units eject here if that mouth dies.
+var tunnel_home_id: int = 0
+## Destination mouth. 0 means the unit is waiting inside.
+var tunnel_dest_id: int = 0
+## Mouth this unit is walking toward in order to enter.
+var tunnel_enter_id: int = 0
+## Tick when a traveler may emerge. 0 while waiting.
+var tunnel_arrive_tick: int = 0

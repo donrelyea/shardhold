@@ -3504,6 +3504,45 @@
     "line": false
   },
   {
+    "id": "dwarf_tunnel",
+    "name": "Tunnel Mouth",
+    "faction": "dwarf",
+    "role": "tunnel",
+    "tier": 1,
+    "footprint": [
+      2,
+      2
+    ],
+    "hp": 750,
+    "armor": 1,
+    "armor_type": "fortified",
+    "gold": 44,
+    "timber": 22,
+    "stone": 88,
+    "build_time": 700,
+    "requires": [
+      "barracks"
+    ],
+    "requires_any": [],
+    "tech_req": "",
+    "supply": 0,
+    "drop_gold": false,
+    "drop_timber": false,
+    "drop_stone": false,
+    "dropoff": false,
+    "buildable": true,
+    "upgrade_of": "",
+    "trains": [],
+    "sight": 6,
+    "attack_damage": 0,
+    "attack_type": "pierce",
+    "attack_range": 0,
+    "min_range": 0,
+    "splash": 0,
+    "attack_cooldown": 24,
+    "line": false
+  },
+  {
     "id": "dwarf_arcane_tower",
     "name": "Rune Spire",
     "faction": "dwarf",

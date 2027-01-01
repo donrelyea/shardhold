@@ -105,6 +105,7 @@ var ochre_stills: bool = false
 var build_ui_shots: bool = false
 var art_ui_shots: bool = false
 var hud_shots: bool = false
+var tunnel_shots: bool = false
 var painted_bases: bool = false
 var tutorial: TutorialLesson = null
 var tutorial_saved: bool = false
@@ -156,6 +157,8 @@ func _ready() -> void:
 		_capture_art_ui()
 	elif hud_shots:
 		_capture_hud_shots()
+	elif tunnel_shots:
+		_capture_tunnel_shots()
 	elif painted_bases:
 		_capture_painted_bases()
 	elif tutorial_shots:
@@ -746,6 +749,9 @@ func _on_key(key: int, shift: bool, ctrl: bool) -> void:
 	if key == KEY_T:
 		_hotkey_train(0)
 		return
+	if key == KEY_N:
+		_hotkey_tunnel()
+		return
 	if key == KEY_R:
 		_hotkey_train(1)
 		return
@@ -780,6 +786,9 @@ func _left_up(pos: Vector2, shift: bool) -> void:
 	if arming == "build" and not moved:
 		_order_build(pos)
 		return
+	if arming == "tunnel_travel" and not moved:
+		_order_tunnel_travel_at(pos)
+		return
 	if arming == "ai_attack" and not moved:
 		var atk = _tile_at(pos)
 		sim.issue(local_slot, SimCommand.Type.DEBUG, [], 0, atk.x, atk.y, "ai_attack")
@@ -807,11 +816,17 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 			_say("The grove pulls up its roots.")
 		arming = ""
 		return
+	if arming == "tunnel_travel":
+		_order_tunnel_travel_at(pos)
+		return
 	if arming != "":
 		arming = ""
 		_say("Cancelled.")
 		return
 	var tile = _tile_at(pos)
+	if not _pointer_over_ui() and _ground_order_kind(tile) == "tunnel":
+		_order_tunnel_enter_at(tile)
+		return
 	if not _pointer_over_ui() and _ground_order_kind(tile) == "move":
 		var units = _selected_movable()
 		if not units.is_empty():
@@ -845,7 +860,7 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 	var rect = Rect2(wa, wb - wa).abs()
 	var ids: Array = []
 	for e in sim.entities:
-		if not e.alive or e.owner != local_slot or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.owner != local_slot or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
 			continue
 		var px = float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
 		var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
@@ -910,6 +925,8 @@ func _ground_order_kind(tile: Vector2i) -> String:
 		return "build"
 	if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and e.hp < e.hp_max:
 		return "repair"
+	if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and e.complete and e.role == "tunnel" and not _selected_movable().is_empty():
+		return "tunnel"
 	if e.owner >= 0 and e.owner != local_slot and e.kind != SimEntity.Kind.RESOURCE:
 		return "attack"
 	return "move"
@@ -919,7 +936,7 @@ func _selected_movable() -> Array:
 	var ids: Array = []
 	for id in selected:
 		var e = sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT and not e.in_tunnel:
 			ids.append(e.id)
 	return ids
 
@@ -968,6 +985,9 @@ func _order_context(pos: Vector2, ctrl: bool = false) -> void:
 			if not builders.is_empty():
 				sim.issue(local_slot, SimCommand.Type.BUILD, builders, e.id, 0, 0, "")
 				return
+		if e.kind == SimEntity.Kind.BUILDING and e.owner == local_slot and e.complete and e.role == "tunnel":
+			order_tunnel_enter(e.id)
+			return
 		if e.owner >= 0 and e.owner != local_slot and e.kind != SimEntity.Kind.RESOURCE:
 			sim.issue(local_slot, SimCommand.Type.ATTACK, units, e.id, 0, 0, "")
 			return
@@ -1358,7 +1378,7 @@ func _pick(world: Vector2) -> int:
 	var best_d = reach_sq
 	var lib = SpriteLib.get_shared()
 	for e in sim.entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
 			continue
 		var px = float(e.x) / float(SimConst.FP) * SimConst.TILE_PX
 		var py = float(e.y) / float(SimConst.FP) * SimConst.TILE_PX
@@ -1415,7 +1435,7 @@ func _selected_unit_ids() -> Array:
 	var ids: Array = []
 	for id in selected:
 		var e = sim.entity_by_id(int(id))
-		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT:
+		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.UNIT and not e.in_tunnel:
 			ids.append(e.id)
 	return ids
 
@@ -1464,7 +1484,7 @@ func _prune_selection() -> void:
 	var kept: Array = []
 	for id in selected:
 		var e = sim.entity_by_id(int(id))
-		if e != null and e.alive:
+		if e != null and e.alive and not (e.kind == SimEntity.Kind.UNIT and e.in_tunnel):
 			kept.append(int(id))
 	selected = kept
 
@@ -2225,6 +2245,8 @@ func _entity_at(tile: Vector2i):
 		if not e.alive:
 			continue
 		if e.kind == SimEntity.Kind.UNIT:
+			if e.in_tunnel:
+				continue
 			if e.x / SimConst.FP == tile.x and e.y / SimConst.FP == tile.y:
 				return e
 		elif tile.x >= e.tile_x and tile.y >= e.tile_y and tile.x < e.tile_x + e.fw and tile.y < e.tile_y + e.fh:
@@ -3940,6 +3962,48 @@ func _capture_hud_shots() -> void:
 	get_tree().quit(0)
 
 
+func _capture_tunnel_shots() -> void:
+	shots_mode = false
+	sandbox_mode = true
+	p1_faction = "dwarf"
+	p2_faction = "orc"
+	match_map = MAP
+	DisplayServer.window_set_size(Vector2i(1280, 720))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_start_match(12345, false)
+	if sim.players.size() > 0:
+		sim.players[0].omniscient = true
+		sim.players[0].gold = 2000
+		sim.players[0].timber = 1000
+		sim.players[0].stone = 400
+	var hall = sim.town_hall(0)
+	var mouth = null
+	if hall != null:
+		for y in range(hall.tile_y - 2, hall.tile_y + 8):
+			for x in range(hall.tile_x + 5, hall.tile_x + 12):
+				if sim.can_place(0, "dwarf_tunnel", x, y):
+					mouth = sim.debug_spawn_building(0, "dwarf_tunnel", x, y)
+					break
+			if mouth != null:
+				break
+	if mouth != null:
+		selected = [mouth.id]
+		center_camera(Vector2((mouth.tile_x + 1) * SimConst.TILE_PX, (mouth.tile_y + 1) * SimConst.TILE_PX))
+		var waiter = sim.debug_spawn(0, "dwarf_ironshield", mouth.tile_x - 1, mouth.tile_y + mouth.fh)
+		if waiter != null:
+			sim.issue(0, SimCommand.Type.TUNNEL, [waiter.id], mouth.id, 0, 0, "enter", 1)
+			for _i in 30:
+				sim.step()
+	if hud != null:
+		hud.sync(self)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	_save_named("dwarf-tunnel-mouth")
+	get_tree().quit(0)
+
+
 func _hud_shot_race(faction: String, unit_id: String, worker_id: String, stem: String) -> void:
 	p1_faction = faction
 	p2_faction = "orc" if faction != "orc" else "human"
@@ -4008,6 +4072,80 @@ func _sandbox_action(action: String) -> void:
 	elif action == "uproot":
 		arming = "walk"
 		_say("Right-click where this building should walk.")
+	elif action == "tunnel_enter":
+		_hotkey_tunnel()
+	elif action == "tunnel_travel":
+		arming = "tunnel_travel"
+		_say("Click a Tunnel Mouth. The selected units will ride there.")
+	elif action == "tunnel_emerge":
+		order_tunnel_emerge()
+
+
+func order_tunnel_enter(mouth_id: int) -> void:
+	var units = _selected_unit_ids()
+	if units.is_empty() or sim == null:
+		_say("Select units first.")
+		return
+	sim.issue(local_slot, SimCommand.Type.TUNNEL, units, mouth_id, 0, 0, "enter")
+	_say("Entering the tunnel.")
+
+
+func order_tunnel_travel(dest_id: int) -> void:
+	var units = _selected_unit_ids()
+	if units.is_empty() or sim == null:
+		_say("Select units first.")
+		return
+	sim.issue(local_slot, SimCommand.Type.TUNNEL, units, dest_id, 0, 0, "travel")
+	_say("Riding the tunnels.")
+	arming = ""
+
+
+func order_tunnel_emerge() -> void:
+	var mouth = _single_building()
+	if mouth == null or mouth.role != "tunnel" or sim == null:
+		_say("Select a Tunnel Mouth.")
+		return
+	sim.issue(local_slot, SimCommand.Type.TUNNEL, [mouth.id], mouth.id, 0, 0, "emerge")
+	_say("Emerging from the tunnel.")
+
+
+func _order_tunnel_enter_at(tile: Vector2i) -> void:
+	var mouth = _entity_at(tile)
+	if mouth == null or mouth.role != "tunnel":
+		return
+	order_tunnel_enter(mouth.id)
+
+
+func _order_tunnel_travel_at(pos: Vector2) -> void:
+	var tile = _tile_at(pos)
+	var mouth = _entity_at(tile)
+	if mouth == null or mouth.kind != SimEntity.Kind.BUILDING or mouth.role != "tunnel" or mouth.owner != local_slot:
+		arming = ""
+		_say("Cancelled.")
+		return
+	order_tunnel_travel(mouth.id)
+
+
+func _hotkey_tunnel() -> void:
+	if sim == null or playing_replay:
+		return
+	var mouth = _single_building()
+	if mouth != null and mouth.role == "tunnel" and mouth.complete:
+		order_tunnel_emerge()
+		return
+	if _selected_unit_ids().is_empty():
+		_say("Select units or a Tunnel Mouth.")
+		return
+	var near = sim._nearest_tunnel(local_slot, 0, 0)
+	var units = _selected_unit_ids()
+	if not units.is_empty():
+		var lead = sim.entity_by_id(int(units[0]))
+		if lead != null:
+			near = sim._nearest_tunnel(local_slot, lead.x, lead.y)
+	if near == null:
+		_say("Build a Tunnel Mouth first.")
+		return
+	order_tunnel_enter(near.id)
 
 
 func _ai_side() -> int:

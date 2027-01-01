@@ -153,6 +153,7 @@ func step() -> void:
 	_recalc_supply()
 	_update_buildings()
 	_update_units()
+	_update_tunnels()
 	_update_projectiles()
 	_apply_damage()
 	_remove_dead()
@@ -840,6 +841,8 @@ func _apply_command(cmd: SimCommand) -> void:
 			_cmd_debug(cmd)
 		SimCommand.Type.WALK:
 			_cmd_walk(cmd)
+		SimCommand.Type.TUNNEL:
+			_cmd_tunnel(cmd)
 
 
 func _owned_units(cmd: SimCommand) -> Array:
@@ -847,6 +850,8 @@ func _owned_units(cmd: SimCommand) -> Array:
 	for id in cmd.entity_ids:
 		var e = entity_by_id(int(id))
 		if e == null or not e.alive or e.owner != cmd.player or e.kind != SimEntity.Kind.UNIT:
+			continue
+		if e.in_tunnel:
 			continue
 		out.append(e)
 	return out
@@ -915,6 +920,7 @@ func _cmd_move(cmd: SimCommand, attack_move: bool) -> void:
 func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: int) -> void:
 	var here = tile_of_pos(e.x, e.y)
 	e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
+	e.tunnel_enter_id = 0
 	e.dest_tx = dest.x
 	e.dest_ty = dest.y
 	e.target_id = 0
@@ -944,7 +950,7 @@ func plan_group_goals(unit_ids: Array, click: Vector2i, owner: int, facing_overr
 	var units: Array = []
 	for id in unit_ids:
 		var e = entity_by_id(int(id))
-		if e == null or not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != owner:
+		if e == null or not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != owner or e.in_tunnel:
 			continue
 		units.append(e)
 	if units.is_empty():
@@ -1094,8 +1100,11 @@ func _cmd_attack(cmd: SimCommand) -> void:
 		return
 	if tgt.kind == SimEntity.Kind.RESOURCE:
 		return
+	if tgt.kind == SimEntity.Kind.UNIT and tgt.in_tunnel:
+		return
 	for e in _owned_units(cmd):
 		e.order = SimEntity.Order.ATTACK
+		e.tunnel_enter_id = 0
 		e.target_id = tgt.id
 		e.resume_attack_move = false
 		e.resume_move = false
@@ -1133,6 +1142,7 @@ func _cmd_stop(cmd: SimCommand) -> void:
 		e.path = []
 		e.path_i = 0
 		e.depart_tick = 0
+		e.tunnel_enter_id = 0
 
 
 func _cmd_train(cmd: SimCommand) -> void:
@@ -1260,6 +1270,8 @@ func _update_units() -> void:
 	for e in entities:
 		if e.kind != SimEntity.Kind.UNIT or not e.alive or e.hp <= 0:
 			continue
+		if e.in_tunnel:
+			continue
 		if e.attack_cd > 0:
 			e.attack_cd -= 1
 		match e.order:
@@ -1278,6 +1290,7 @@ func _update_units() -> void:
 			SimEntity.Order.REPAIR:
 				_do_repair(e)
 		_unit_extras(e)
+		_tick_tunnel_walk(e)
 
 
 func _update_idle(e: SimEntity) -> void:
@@ -1364,6 +1377,8 @@ func _nearest_enemy_in_weapon_range(e: SimEntity):
 			continue
 		if o.kind == SimEntity.Kind.RESOURCE:
 			continue
+		if o.kind == SimEntity.Kind.UNIT and o.in_tunnel:
+			continue
 		if not _in_range(e, o):
 			continue
 		var d = _range_dist2(e, o)
@@ -1378,7 +1393,7 @@ func _nearest_enemy_in_weapon_range(e: SimEntity):
 func _update_attack(e: SimEntity) -> void:
 	var tgt = entity_by_id(e.target_id)
 	var marching = e.resume_attack_move or e.resume_move
-	if tgt == null or not tgt.alive or tgt.kind == SimEntity.Kind.RESOURCE or tgt.owner < 0 or tgt.owner == e.owner:
+	if tgt == null or not tgt.alive or tgt.kind == SimEntity.Kind.RESOURCE or tgt.owner < 0 or tgt.owner == e.owner or (tgt.kind == SimEntity.Kind.UNIT and tgt.in_tunnel):
 		var alt = _enemy_in_weapon_range(e) if marching else _nearest_enemy(e, e.acquire_range)
 		if alt != null:
 			e.target_id = alt.id
@@ -1637,6 +1652,8 @@ func _apply_damage() -> void:
 		var e = entity_by_id(int(id))
 		if e == null or not e.alive or e.kind == SimEntity.Kind.RESOURCE:
 			continue
+		if e.kind == SimEntity.Kind.UNIT and e.in_tunnel:
+			continue
 		var dealt = int(_damage[id])
 		if e.kind == SimEntity.Kind.UNIT:
 			e.was_hit = true
@@ -1655,6 +1672,8 @@ func _remove_dead() -> void:
 			e.alive = false
 		if not e.alive:
 			_clear_occupancy(e)
+			if e.kind == SimEntity.Kind.BUILDING and e.role == "tunnel":
+				_on_tunnel_destroyed(e)
 			_by_id.erase(e.id)
 		else:
 			kept.append(e)
@@ -1700,7 +1719,7 @@ func _clear_occupancy(e: SimEntity) -> void:
 func _separate_units() -> void:
 	var units: Array = []
 	for e in entities:
-		if e.alive and e.kind == SimEntity.Kind.UNIT:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and not e.in_tunnel:
 			units.append(e)
 	var n = units.size()
 	if n < 2:
@@ -2358,7 +2377,7 @@ func _snap_unit(e: SimEntity) -> void:
 
 func _clamp_units() -> void:
 	for e in entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
 			continue
 		if _standing_ok(e):
 			continue
@@ -2756,6 +2775,8 @@ func _nearest_enemy(e: SimEntity, reach: int):
 			continue
 		if o.kind == SimEntity.Kind.RESOURCE:
 			continue
+		if o.kind == SimEntity.Kind.UNIT and o.in_tunnel:
+			continue
 		var d = _range_dist2(e, o)
 		if o.ability == "stealth" and d > 4 * 1024 * 1024:
 			continue
@@ -2835,7 +2856,7 @@ func tile_of_pos(x: int, y: int) -> Vector2i:
 
 func _unit_on_tile(tx: int, ty: int) -> int:
 	for e in entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
 			continue
 		if e.x / SimConst.FP == tx and e.y / SimConst.FP == ty:
 			return e.id
@@ -2896,6 +2917,14 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 		h = StateHash.mix(h, a.y)
 		h = StateHash.mix(h, b.x)
 		h = StateHash.mix(h, b.y)
+	# Empty tunnel fields stay out of the mix so the locked skirmish hashes
+	# do not move. Any unit in a mouth, or walking into one, is hashed.
+	if e.in_tunnel or e.tunnel_home_id != 0 or e.tunnel_dest_id != 0 or e.tunnel_enter_id != 0 or e.tunnel_arrive_tick != 0:
+		h = StateHash.mix(h, 1 if e.in_tunnel else 0)
+		h = StateHash.mix(h, e.tunnel_home_id)
+		h = StateHash.mix(h, e.tunnel_dest_id)
+		h = StateHash.mix(h, e.tunnel_enter_id)
+		h = StateHash.mix(h, e.tunnel_arrive_tick)
 	return h
 
 
@@ -3312,6 +3341,8 @@ func _update_fog() -> void:
 				continue
 			if e.kind != SimEntity.Kind.UNIT and e.kind != SimEntity.Kind.BUILDING:
 				continue
+			if e.kind == SimEntity.Kind.UNIT and e.in_tunnel:
+				continue
 			if e.kind == SimEntity.Kind.BUILDING and not e.complete:
 				continue
 			_reveal(p.fog, e.x, e.y, e.sight)
@@ -3347,7 +3378,7 @@ func _begin_claims() -> void:
 		_claim.resize(n)
 	_claim.fill(0)
 	for e in entities:
-		if not e.alive or e.kind != SimEntity.Kind.UNIT:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
 			continue
 		var t = tile_of_pos(e.x, e.y)
 		if t.x < 0 or t.y < 0 or t.x >= map_w or t.y >= map_h:
@@ -3647,6 +3678,8 @@ func _impact(shot: SimEntity) -> void:
 			for o in entities:
 				if not o.alive or o.owner == shot.owner or o.owner < 0:
 					continue
+				if o.kind == SimEntity.Kind.UNIT and o.in_tunnel:
+					continue
 				if o.kind != SimEntity.Kind.UNIT and o.kind != SimEntity.Kind.BUILDING:
 					continue
 				if o.kind == SimEntity.Kind.BUILDING:
@@ -3662,7 +3695,7 @@ func _impact(shot: SimEntity) -> void:
 	var hit_id = 0
 	if shot.target_id != 0:
 		var tgt = entity_by_id(shot.target_id)
-		if tgt != null and tgt.alive and _is_enemy(shot.owner, tgt):
+		if tgt != null and tgt.alive and _is_enemy(shot.owner, tgt) and not (tgt.kind == SimEntity.Kind.UNIT and tgt.in_tunnel):
 			hit_id = tgt.id
 			var hit_dmg = shot.damage
 			if shot.ability == "skewer" and tgt.role == "siege":
@@ -3676,6 +3709,8 @@ func _impact(shot: SimEntity) -> void:
 	if shot.splash > 0:
 		for o in entities:
 			if not o.alive or o.id == hit_id or o.owner == shot.owner or o.owner < 0:
+				continue
+			if o.kind == SimEntity.Kind.UNIT and o.in_tunnel:
 				continue
 			if o.kind == SimEntity.Kind.RESOURCE or o.kind == SimEntity.Kind.PROJECTILE:
 				continue
@@ -4067,7 +4102,7 @@ func _bounce(shot: SimEntity, first_id: int) -> void:
 	for o in entities:
 		if not o.alive or o.id == first_id or o.owner == shot.owner or o.owner < 0:
 			continue
-		if o.kind != SimEntity.Kind.UNIT:
+		if o.kind != SimEntity.Kind.UNIT or o.in_tunnel:
 			continue
 		var dx = o.x - shot.proj_x
 		var dy = o.y - shot.proj_y
@@ -4084,6 +4119,8 @@ func _bounce(shot: SimEntity, first_id: int) -> void:
 func _war_stomp(e: SimEntity) -> void:
 	for o in entities:
 		if not o.alive or o.owner == e.owner or o.owner < 0:
+			continue
+		if o.kind == SimEntity.Kind.UNIT and o.in_tunnel:
 			continue
 		if o.kind != SimEntity.Kind.UNIT and o.kind != SimEntity.Kind.BUILDING:
 			continue
@@ -4417,3 +4454,313 @@ func debug_spawn_building(player: int, building_id: String, tx: int, ty: int):
 	var built = _create_building(player, data, tx, ty, true)
 	_recalc_supply()
 	return built
+
+
+func can_use_tunnel(e: SimEntity) -> bool:
+	if e == null or not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
+		return false
+	# Siege engines are too wide for the shaft. The Bombardier still fits.
+	if e.role == "siege":
+		return false
+	return true
+
+
+func tunnel_count(player: int) -> int:
+	var n = 0
+	for e in entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.owner == player and e.in_tunnel:
+			n += 1
+	return n
+
+
+func tunnel_transit_count(player: int) -> int:
+	var n = 0
+	for e in entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.owner == player and e.in_tunnel and e.tunnel_dest_id != 0:
+			n += 1
+	return n
+
+
+func tunnel_waiting_count(player: int) -> int:
+	return tunnel_count(player) - tunnel_transit_count(player)
+
+
+func tunnel_travel_ticks(from_b: SimEntity, to_b: SimEntity) -> int:
+	if from_b == null or to_b == null:
+		return SimConst.TUNNEL_TRAVEL_MIN
+	var dist = MathU.octile(from_b.tile_x, from_b.tile_y, to_b.tile_x, to_b.tile_y)
+	var tiles = dist / 10
+	return clampi(SimConst.TUNNEL_TRAVEL_MIN + tiles, SimConst.TUNNEL_TRAVEL_MIN, SimConst.TUNNEL_TRAVEL_MAX)
+
+
+func _is_tunnel(b: SimEntity) -> bool:
+	return b != null and b.alive and b.kind == SimEntity.Kind.BUILDING and b.role == "tunnel" and b.complete
+
+
+func _cmd_tunnel(cmd: SimCommand) -> void:
+	if cmd.type_name == "emerge":
+		_cmd_tunnel_emerge(cmd)
+		return
+	if cmd.type_name == "travel":
+		_cmd_tunnel_send(cmd, cmd.target_id)
+		return
+	_cmd_tunnel_send(cmd, 0)
+
+
+func _cmd_tunnel_send(cmd: SimCommand, dest_id: int) -> void:
+	var mouth = entity_by_id(cmd.target_id)
+	if dest_id != 0:
+		var dest = entity_by_id(dest_id)
+		if not _is_tunnel(dest) or dest.owner != cmd.player:
+			_reject(cmd.player, "No tunnel there.")
+			return
+		# Direct travel enters the nearest mouth to the first selected unit,
+		# then rides underground to the destination mouth.
+		var lead = _owned_units(cmd)
+		if lead.is_empty():
+			return
+		mouth = _nearest_tunnel(cmd.player, lead[0].x, lead[0].y)
+		if mouth == null:
+			_reject(cmd.player, "Build a Tunnel Mouth first.")
+			return
+	elif not _is_tunnel(mouth) or mouth.owner != cmd.player:
+		_reject(cmd.player, "No tunnel there.")
+		return
+	var units = _owned_units(cmd)
+	units.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	var sent = 0
+	var blocked_siege = false
+	for e in units:
+		if not can_use_tunnel(e):
+			if e.role == "siege":
+				blocked_siege = true
+			continue
+		_order_enter_tunnel(e, mouth, dest_id)
+		sent += 1
+	if sent == 0 and blocked_siege:
+		_reject(cmd.player, "Siege cannot use tunnels.")
+	elif sent == 0:
+		_reject(cmd.player, "No unit can enter.")
+
+
+func _cmd_tunnel_emerge(cmd: SimCommand) -> void:
+	var mouth = entity_by_id(cmd.target_id)
+	if mouth == null and not cmd.entity_ids.is_empty():
+		mouth = entity_by_id(int(cmd.entity_ids[0]))
+	if not _is_tunnel(mouth) or mouth.owner != cmd.player:
+		_reject(cmd.player, "No tunnel there.")
+		return
+	var waiting: Array = []
+	for e in entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.owner == cmd.player and e.in_tunnel and e.tunnel_dest_id == 0:
+			waiting.append(e)
+	waiting.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	if waiting.is_empty():
+		_reject(cmd.player, "Nobody is waiting below.")
+		return
+	for e in waiting:
+		_place_from_tunnel(e, mouth)
+
+
+func _order_enter_tunnel(e: SimEntity, mouth: SimEntity, dest_id: int) -> void:
+	e.tunnel_enter_id = mouth.id
+	e.tunnel_dest_id = dest_id
+	e.tunnel_arrive_tick = 0
+	e.order = SimEntity.Order.MOVE
+	e.target_id = 0
+	e.resume_attack_move = false
+	e.resume_move = false
+	e.depart_tick = 0
+	var goal = _tunnel_approach(mouth, e)
+	e.dest_tx = goal.x
+	e.dest_ty = goal.y
+	var here = tile_of_pos(e.x, e.y)
+	e.path = _path(here, goal, e.owner)
+	e.path_i = 0
+	e.repath_cd = 0
+	if _adjacent_to_entity(e, mouth):
+		_try_enter_tunnel(e)
+
+
+func _tunnel_approach(mouth: SimEntity, e: SimEntity) -> Vector2i:
+	var slots = _sorted_slots(mouth.tile_x, mouth.tile_y, mouth.fw, mouth.fh)
+	if slots.is_empty():
+		return Vector2i(mouth.tile_x, mouth.tile_y + mouth.fh)
+	var here = tile_of_pos(e.x, e.y)
+	var best: Vector2i = slots[0]
+	var best_d = MathU.octile(here.x, here.y, best.x, best.y)
+	for slot in slots:
+		var d = MathU.octile(here.x, here.y, slot.x, slot.y)
+		if d < best_d:
+			best = slot
+			best_d = d
+	return best
+
+
+func _nearest_tunnel(player: int, x: int, y: int) -> SimEntity:
+	var best = null
+	var best_d = 1 << 30
+	for e in entities:
+		if not _is_tunnel(e) or e.owner != player:
+			continue
+		var d = MathU.octile(e.tile_x, e.tile_y, x / SimConst.FP, y / SimConst.FP)
+		if best == null or d < best_d or (d == best_d and e.id < best.id):
+			best = e
+			best_d = d
+	return best
+
+
+func _tick_tunnel_walk(e: SimEntity) -> void:
+	if e.tunnel_enter_id == 0 or e.in_tunnel:
+		return
+	var mouth = entity_by_id(e.tunnel_enter_id)
+	if not _is_tunnel(mouth) or mouth.owner != e.owner:
+		e.tunnel_enter_id = 0
+		e.tunnel_dest_id = 0
+		return
+	if _adjacent_to_entity(e, mouth):
+		_try_enter_tunnel(e)
+		return
+	if e.order == SimEntity.Order.IDLE:
+		var goal = _tunnel_approach(mouth, e)
+		e.order = SimEntity.Order.MOVE
+		e.dest_tx = goal.x
+		e.dest_ty = goal.y
+		e.path = _path(tile_of_pos(e.x, e.y), goal, e.owner)
+		e.path_i = 0
+
+
+func _try_enter_tunnel(e: SimEntity) -> void:
+	var mouth = entity_by_id(e.tunnel_enter_id)
+	if not _is_tunnel(mouth) or mouth.owner != e.owner:
+		e.tunnel_enter_id = 0
+		return
+	if tunnel_count(e.owner) >= SimConst.TUNNEL_CAPACITY:
+		e.order = SimEntity.Order.IDLE
+		e.path = []
+		e.path_i = 0
+		return
+	e.in_tunnel = true
+	e.tunnel_home_id = mouth.id
+	e.tunnel_enter_id = 0
+	e.order = SimEntity.Order.IDLE
+	e.path = []
+	e.path_i = 0
+	e.target_id = 0
+	e.x = mouth.x
+	e.y = mouth.y
+	e.prev_x = e.x
+	e.prev_y = e.y
+	if e.tunnel_dest_id != 0:
+		var dest = entity_by_id(e.tunnel_dest_id)
+		if _is_tunnel(dest) and dest.owner == e.owner:
+			e.tunnel_arrive_tick = tick + 1 + tunnel_travel_ticks(mouth, dest)
+		else:
+			e.tunnel_dest_id = 0
+			e.tunnel_arrive_tick = 0
+	else:
+		e.tunnel_arrive_tick = 0
+
+
+func _update_tunnels() -> void:
+	var travelers: Array = []
+	for e in entities:
+		if e.alive and e.kind == SimEntity.Kind.UNIT and e.in_tunnel and e.tunnel_dest_id != 0:
+			travelers.append(e)
+	travelers.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	for e in travelers:
+		var dest = entity_by_id(e.tunnel_dest_id)
+		if not _is_tunnel(dest) or dest.owner != e.owner:
+			_eject_unit(e, dest)
+			continue
+		if tick < e.tunnel_arrive_tick:
+			continue
+		_place_from_tunnel(e, dest)
+
+
+func _place_from_tunnel(e: SimEntity, mouth: SimEntity) -> void:
+	if mouth == null:
+		_eject_unit(e, mouth)
+		return
+	var slots = _sorted_slots(mouth.tile_x, mouth.tile_y, mouth.fw, mouth.fh)
+	if slots.is_empty():
+		return
+	var slot: Vector2i = slots[0]
+	e.in_tunnel = false
+	e.tunnel_home_id = 0
+	e.tunnel_dest_id = 0
+	e.tunnel_enter_id = 0
+	e.tunnel_arrive_tick = 0
+	e.order = SimEntity.Order.IDLE
+	e.path = []
+	e.path_i = 0
+	e.x = slot.x * SimConst.FP + SimConst.FP / 2
+	e.y = slot.y * SimConst.FP + SimConst.FP / 2
+	e.prev_x = e.x
+	e.prev_y = e.y
+	e.dest_tx = slot.x
+	e.dest_ty = slot.y
+
+
+func _eject_unit(e: SimEntity, near: SimEntity) -> void:
+	var tx = e.x / SimConst.FP
+	var ty = e.y / SimConst.FP
+	var fw = 1
+	var fh = 1
+	if near != null:
+		tx = near.tile_x
+		ty = near.tile_y
+		fw = maxi(near.fw, 1)
+		fh = maxi(near.fh, 1)
+	var slots = _sorted_slots(tx, ty, fw, fh)
+	var slot = Vector2i(tx, ty)
+	if not slots.is_empty():
+		slot = slots[0]
+	else:
+		slot = _nearest_walkable(tx, ty)
+	e.in_tunnel = false
+	e.tunnel_home_id = 0
+	e.tunnel_dest_id = 0
+	e.tunnel_enter_id = 0
+	e.tunnel_arrive_tick = 0
+	e.order = SimEntity.Order.IDLE
+	e.path = []
+	e.path_i = 0
+	e.x = slot.x * SimConst.FP + SimConst.FP / 2
+	e.y = slot.y * SimConst.FP + SimConst.FP / 2
+	e.prev_x = e.x
+	e.prev_y = e.y
+	e.dest_tx = slot.x
+	e.dest_ty = slot.y
+
+
+func _on_tunnel_destroyed(mouth: SimEntity) -> void:
+	var last = true
+	for e in entities:
+		if e.id == mouth.id:
+			continue
+		if _is_tunnel(e) and e.owner == mouth.owner:
+			last = false
+			break
+	var victims: Array = []
+	for e in entities:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.owner != mouth.owner:
+			continue
+		if e.in_tunnel:
+			if last or e.tunnel_home_id == mouth.id or e.tunnel_dest_id == mouth.id:
+				victims.append(e)
+		elif e.tunnel_enter_id == mouth.id:
+			e.tunnel_enter_id = 0
+			e.tunnel_dest_id = 0
+	victims.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	for e in victims:
+		_eject_unit(e, mouth)
+

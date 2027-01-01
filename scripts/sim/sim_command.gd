@@ -21,6 +21,7 @@ enum Type {
 	GATE = 15,
 	DEBUG = 16,
 	WALK = 17,
+	TUNNEL = 18,
 }
 
 var tick: int = 0
