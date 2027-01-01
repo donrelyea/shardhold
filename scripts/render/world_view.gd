@@ -1243,7 +1243,23 @@ func _paint_chrome(canvas: CanvasItem, entity_id: int) -> void:
 ## so a unit south of a building draws in front of it and a unit north of it
 ## draws behind, including under a tall spire.
 func _sort_y(e: SimEntity) -> float:
+	if e.kind == SimEntity.Kind.BUILDING:
+		return _building_draw_xy(e).y
 	return float(e.y) / float(SimConst.FP) * float(SimConst.TILE_PX)
+
+
+func _building_draw_xy(e: SimEntity) -> Vector2:
+	var t = 0.0
+	if session != null:
+		t = clampf(session.alpha, 0.0, 1.0)
+	var x = lerpf(float(e.prev_x), float(e.x), t)
+	var y = lerpf(float(e.prev_y), float(e.y), t)
+	return Vector2(x / float(SimConst.FP) * SimConst.TILE_PX, y / float(SimConst.FP) * SimConst.TILE_PX)
+
+
+func _building_draw_tile(e: SimEntity) -> Vector2:
+	var center = _building_draw_xy(e)
+	return Vector2(center.x / float(SimConst.TILE_PX) - float(e.fw) * 0.5, center.y / float(SimConst.TILE_PX) - float(e.fh) * 0.5)
 
 
 func _sync_actors() -> void:
@@ -1433,7 +1449,8 @@ func _placed_building(e: SimEntity, spec: Dictionary, anim: String) -> Dictionar
 	var scale = sprites.render_scale_of(spec)
 	var size = sprites.frame_size_of(spec, anim) * scale
 	var pivot = sprites.pivot_of(spec, anim) * scale
-	var foot = Vector2((float(e.tile_x) + float(e.fw) * 0.5) * SimConst.TILE_PX, float(e.tile_y + e.fh) * SimConst.TILE_PX)
+	var origin = _building_draw_tile(e)
+	var foot = Vector2((origin.x + float(e.fw) * 0.5) * SimConst.TILE_PX, (origin.y + float(e.fh)) * SimConst.TILE_PX)
 	return {"scale": scale, "size": size, "pivot": pivot, "foot": foot, "top": foot - pivot}
 
 
@@ -1484,7 +1501,8 @@ func _draw_building_chrome(e: SimEntity, selected: bool) -> void:
 	# first opaque row of this frame, not on that padding.
 	var bar_y = top.y + _frame_art_top(spec, anim, frame) * float(placed["scale"]) - 6.0 * s
 	if selected:
-		var box = Rect2(e.tile_x * SimConst.TILE_PX, e.tile_y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX)
+		var origin = _building_draw_tile(e)
+		var box = Rect2(origin.x * SimConst.TILE_PX, origin.y * SimConst.TILE_PX, e.fw * SimConst.TILE_PX, e.fh * SimConst.TILE_PX)
 		_pen.draw_rect(Rect2(_p(box.position), box.size), Color("f0d56a"), false, 2.0 * s)
 	_draw_bar(foot.x - 16.0 * s, bar_y, 32.0 * s, e.hp, e.hp_max)
 	if e.upgrade_to != "" and e.upgrade_time > 0:
@@ -3011,7 +3029,8 @@ func _unit_px(e: SimEntity) -> Vector2:
 ## Buildings and projectiles do not use the nudge.
 func _tracked_pos(e: SimEntity) -> Vector2:
 	if e.kind == SimEntity.Kind.BUILDING:
-		return Vector2((e.tile_x + e.fw) * SimConst.TILE_PX, (e.tile_y + e.fh) * SimConst.TILE_PX)
+		var origin = _building_draw_tile(e)
+		return Vector2((origin.x + float(e.fw)) * SimConst.TILE_PX, (origin.y + float(e.fh)) * SimConst.TILE_PX)
 	var at = _unit_px(e)
 	if e.kind == SimEntity.Kind.UNIT:
 		at.y += 10.0 * float(SimConst.VISUAL_SCALE)

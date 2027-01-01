@@ -57,6 +57,11 @@ func _ready() -> void:
 		test.name = "HudTest"
 		add_child(test)
 		return
+	if args.has("--uproot-test"):
+		var uproot = UprootTest.new()
+		uproot.name = "UprootTest"
+		add_child(uproot)
+		return
 	if args.has("--combat-fx-shots"):
 		var shots = CombatFxShots.new()
 		shots.name = "CombatFx"

@@ -2904,6 +2904,11 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 	h = StateHash.mix(h, e.form_lanes)
 	h = StateHash.mix(h, e.depart_tick)
 	h = StateHash.mix(h, 1 if e.complete else 0)
+	if e.uprooted:
+		h = StateHash.mix(h, 1)
+		h = StateHash.mix(h, e.walk_acc)
+		h = StateHash.mix(h, e.tile_x)
+		h = StateHash.mix(h, e.tile_y)
 	h = StateHash.mix(h, e.train_progress)
 	h = StateHash.mix(h, e.queue.size())
 	for uname in e.queue:
@@ -3976,62 +3981,213 @@ func _regen_building(b: SimEntity) -> void:
 		b.hp = mini(b.hp_max, b.hp + f.building_regen)
 
 
+const WALK_TICKS := 20
+
+
 func _cmd_walk(cmd: SimCommand) -> void:
 	if cmd.entity_ids.is_empty():
-		return
-	var b = entity_by_id(int(cmd.entity_ids[0]))
-	if b == null or not b.alive or b.kind != SimEntity.Kind.BUILDING or b.owner != cmd.player or not b.complete:
 		return
 	var fac = lib.faction(players[cmd.player].faction)
 	if fac == null or not fac.mobile_buildings:
 		return
-	b.dest_tx = cmd.x
-	b.dest_ty = cmd.y
+	for raw_id in cmd.entity_ids:
+		var b = entity_by_id(int(raw_id))
+		if b == null or not b.alive or b.kind != SimEntity.Kind.BUILDING or b.owner != cmd.player or not b.complete:
+			continue
+		if cmd.type_name == "root":
+			_root_building(b)
+			continue
+		if cmd.type_name == "uproot":
+			_uproot_building(b)
+			continue
+		_order_building_walk(b, cmd.x, cmd.y)
+
+
+func _uproot_building(b: SimEntity) -> void:
+	b.uprooted = true
+	b.order = SimEntity.Order.IDLE
+	b.dest_tx = b.tile_x
+	b.dest_ty = b.tile_y
+	b.path = []
+	b.path_i = 0
+	b.walk_acc = 0
+	_snap_building_pose(b)
+
+
+func _root_building(b: SimEntity) -> void:
+	if not b.uprooted:
+		return
+	_snap_building_pose(b)
+	b.uprooted = false
+	b.order = SimEntity.Order.IDLE
+	b.dest_tx = b.tile_x
+	b.dest_ty = b.tile_y
+	b.path = []
+	b.path_i = 0
+	b.walk_acc = 0
+
+
+func _order_building_walk(b: SimEntity, tx: int, ty: int) -> void:
+	b.uprooted = true
+	var goal = _nearest_walk_origin(b, tx, ty)
+	b.dest_tx = goal.x
+	b.dest_ty = goal.y
+	b.walk_acc = 0
+	_snap_building_pose(b)
+	if b.tile_x == b.dest_tx and b.tile_y == b.dest_ty:
+		b.order = SimEntity.Order.IDLE
+		b.path = []
+		b.path_i = 0
+		_root_building(b)
+		return
+	b.path = _building_path(b, b.dest_tx, b.dest_ty)
+	b.path_i = 0
+	if b.path.is_empty():
+		b.order = SimEntity.Order.IDLE
+		return
 	b.order = SimEntity.Order.MOVE
-	b.repath_cd = 0
 
 
 func _step_walking_building(b: SimEntity) -> void:
-	if b.order != SimEntity.Order.MOVE:
+	if not b.uprooted or b.order != SimEntity.Order.MOVE:
 		return
-	if b.tile_x == b.dest_tx and b.tile_y == b.dest_ty:
-		b.order = SimEntity.Order.IDLE
+	if b.path_i >= b.path.size():
+		if b.tile_x == b.dest_tx and b.tile_y == b.dest_ty:
+			_root_building(b)
+			return
+		b.path = _building_path(b, b.dest_tx, b.dest_ty)
+		b.path_i = 0
+		if b.path.is_empty():
+			b.order = SimEntity.Order.IDLE
+			_snap_building_pose(b)
+			return
+	var nxt: Vector2i = b.path[b.path_i]
+	if not _footprint_clear(b, nxt.x, nxt.y):
+		_snap_building_pose(b)
+		b.walk_acc = 0
+		b.path = _building_path(b, b.dest_tx, b.dest_ty)
+		b.path_i = 0
+		if b.path.is_empty():
+			b.order = SimEntity.Order.IDLE
 		return
-	b.repath_cd += 1
-	if b.repath_cd < 20:
-		return
-	b.repath_cd = 0
-	var sx = 0
-	var sy = 0
-	if absi(b.dest_tx - b.tile_x) >= absi(b.dest_ty - b.tile_y):
-		sx = 1 if b.dest_tx > b.tile_x else -1
-	else:
-		sy = 1 if b.dest_ty > b.tile_y else -1
-	if not _footprint_clear(b, b.tile_x + sx, b.tile_y + sy):
+	b.walk_acc += 1
+	var x0 = b.tile_x * SimConst.FP + b.fw * SimConst.FP / 2
+	var y0 = b.tile_y * SimConst.FP + b.fh * SimConst.FP / 2
+	var x1 = nxt.x * SimConst.FP + b.fw * SimConst.FP / 2
+	var y1 = nxt.y * SimConst.FP + b.fh * SimConst.FP / 2
+	b.x = x0 + (x1 - x0) * b.walk_acc / WALK_TICKS
+	b.y = y0 + (y1 - y0) * b.walk_acc / WALK_TICKS
+	if b.walk_acc < WALK_TICKS:
 		return
 	_clear_occupancy(b)
-	b.tile_x += sx
-	b.tile_y += sy
+	b.tile_x = nxt.x
+	b.tile_y = nxt.y
+	_occupy(b)
+	_snap_building_pose(b)
+	b.walk_acc = 0
+	b.path_i += 1
+	if b.path_i >= b.path.size() and b.tile_x == b.dest_tx and b.tile_y == b.dest_ty:
+		_root_building(b)
+
+
+func _snap_building_pose(b: SimEntity) -> void:
 	b.x = b.tile_x * SimConst.FP + b.fw * SimConst.FP / 2
 	b.y = b.tile_y * SimConst.FP + b.fh * SimConst.FP / 2
-	_occupy(b)
 
 
 func _footprint_clear(b: SimEntity, tx: int, ty: int) -> bool:
-	if tx < 1 or ty < 1 or tx + b.fw >= map_w - 1 or ty + b.fh >= map_h - 1:
+	if tx < 0 or ty < 0 or tx + b.fw > map_w or ty + b.fh > map_h:
 		return false
 	for y in b.fh:
 		for x in b.fw:
 			var cx = tx + x
 			var cy = ty + y
-			if not is_walkable(cx, cy):
+			var i = cy * map_w + cx
+			if terrain[i] != SimConst.TILE_GRASS:
 				return false
-			var occ = int(occupancy[cy * map_w + cx])
+			var occ = int(occupancy[i])
 			if occ != 0 and occ != b.id:
 				return false
-			if _unit_on_tile(cx, cy) != 0:
-				return false
 	return true
+
+
+func _nearest_walk_origin(b: SimEntity, tx: int, ty: int) -> Vector2i:
+	if _footprint_clear(b, tx, ty):
+		return Vector2i(tx, ty)
+	var best = Vector2i(b.tile_x, b.tile_y)
+	var best_d = 1 << 30
+	var max_r = map_w + map_h
+	for r in range(1, max_r):
+		var found = false
+		for oy in range(-r, r + 1):
+			for ox in range(-r, r + 1):
+				if absi(ox) != r and absi(oy) != r:
+					continue
+				var cx = tx + ox
+				var cy = ty + oy
+				if not _footprint_clear(b, cx, cy):
+					continue
+				var d = ox * ox + oy * oy
+				if not found or d < best_d or (d == best_d and (cy < best.y or (cy == best.y and cx < best.x))):
+					best = Vector2i(cx, cy)
+					best_d = d
+					found = true
+		if found:
+			return best
+	return Vector2i(b.tile_x, b.tile_y)
+
+
+func _building_path(b: SimEntity, gx: int, gy: int) -> Array:
+	var start = Vector2i(b.tile_x, b.tile_y)
+	var goal = Vector2i(gx, gy)
+	if start == goal:
+		return []
+	if not _footprint_clear(b, gx, gy):
+		return []
+	var n = map_w * map_h
+	var prev: PackedInt32Array = PackedInt32Array()
+	prev.resize(n)
+	prev.fill(-1)
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(n)
+	seen.fill(0)
+	var q: Array = [start]
+	seen[start.y * map_w + start.x] = 1
+	var head = 0
+	var found = false
+	var dirs: Array = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while head < q.size():
+		var cur: Vector2i = q[head]
+		head += 1
+		if cur == goal:
+			found = true
+			break
+		for d in dirs:
+			var step: Vector2i = d
+			var nx = cur.x + step.x
+			var ny = cur.y + step.y
+			if nx < 0 or ny < 0 or nx >= map_w or ny >= map_h:
+				continue
+			var ni = ny * map_w + nx
+			if seen[ni] != 0:
+				continue
+			if not _footprint_clear(b, nx, ny):
+				continue
+			seen[ni] = 1
+			prev[ni] = cur.y * map_w + cur.x
+			q.append(Vector2i(nx, ny))
+	if not found:
+		return []
+	var out: Array = []
+	var i = goal.y * map_w + goal.x
+	var start_i = start.y * map_w + start.x
+	var guard = 0
+	while i != start_i and i >= 0 and guard < n:
+		out.append(Vector2i(i % map_w, i / map_w))
+		i = prev[i]
+		guard += 1
+	out.reverse()
+	return out
 
 
 func _cmd_debug(cmd: SimCommand) -> void:
