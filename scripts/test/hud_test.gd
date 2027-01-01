@@ -27,6 +27,7 @@ class HudSession extends RefCounted:
 
 const RACES := ["human", "orc", "elf", "dwarf", "goblin"]
 const VIEW := Vector2i(1280, 720)
+const VIEW_WIDE := Vector2i(1920, 1080)
 
 
 func _ready() -> void:
@@ -90,6 +91,14 @@ func run() -> int:
 		return 1
 	var layout_fail = await _check_queue_layout()
 	if layout_fail:
+		print("HUD FAIL")
+		return 1
+	var label_fail = await _check_command_labels()
+	if label_fail:
+		print("HUD FAIL")
+		return 1
+	var name_fail = await _check_building_names()
+	if name_fail:
 		print("HUD FAIL")
 		return 1
 	print("HUD PASS")
@@ -351,6 +360,184 @@ func _print_rects(tag: String, buttons: Array, console: Dictionary) -> void:
 	print("  ", tag, " console ", console)
 	for i in buttons.size():
 		print("  ", tag, " btn ", i, " ", buttons[i])
+
+
+func _check_command_labels() -> bool:
+	var failed = false
+	for view in [VIEW, VIEW_WIDE]:
+		DisplayServer.window_set_size(view)
+		var hud = Hud.new()
+		hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(hud)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		for faction in RACES:
+			if await _check_race_labels(hud, str(faction), view):
+				failed = true
+		hud.queue_free()
+		await get_tree().process_frame
+	return failed
+
+
+func _check_race_labels(hud: Hud, faction: String, view: Vector2i) -> bool:
+	var sim = SimWorld.new(DataLibrary.load_default(), 12345)
+	sim.ai_enabled = false
+	sim.faction_override[0] = faction
+	sim.faction_override[1] = "orc" if faction != "orc" else "human"
+	sim.setup("res://data/map_skirmish.json")
+	if sim.players.is_empty() or sim.players[0].faction != faction:
+		print("HUD FAIL label faction setup ", faction)
+		return true
+	sim.players[0].gold = 20000
+	sim.players[0].timber = 20000
+	sim.players[0].stone = 20000
+	_raise_tier(sim, faction)
+	_add_supply(sim, faction)
+	var session = HudSession.new()
+	session.sim = sim
+	session.local_slot = 0
+	var worker = null
+	for e in sim.entities:
+		if e.alive and e.owner == 0 and e.role == "worker":
+			worker = e
+			break
+	if worker == null:
+		print("HUD FAIL %s has no worker for label check" % faction)
+		return true
+	session.selected = [worker.id]
+	if await _assert_labels_fit(hud, session, faction, "worker", view):
+		return true
+	var soldier_id = _longest_unit(sim, faction)
+	var soldier = sim.debug_spawn(0, soldier_id, worker.tile_x + 3, worker.tile_y + 3)
+	if soldier == null:
+		print("HUD FAIL %s could not spawn %s" % [faction, soldier_id])
+		return true
+	session.selected = [soldier.id]
+	if await _assert_labels_fit(hud, session, faction, "unit", view):
+		return true
+	if faction == "dwarf":
+		var mouth_spot = _open_build_tile(sim, 3, 3)
+		var mouth = sim.debug_spawn_building(0, "dwarf_tunnel", mouth_spot.x, mouth_spot.y)
+		if mouth == null:
+			print("HUD FAIL dwarf could not spawn Tunnel Mouth")
+			return true
+		session.selected = [soldier.id]
+		if await _assert_labels_fit(hud, session, faction, "unit-tunnel", view):
+			return true
+		session.selected = [mouth.id]
+		if await _assert_labels_fit(hud, session, faction, "tunnel", view):
+			return true
+	if faction == "elf":
+		var hall = sim.town_hall(0)
+		if hall != null:
+			session.selected = [hall.id]
+			if await _assert_labels_fit(hud, session, faction, "elf-hall", view):
+				return true
+	for bid in sim.lib.buildings.keys():
+		var b = sim.lib.building(str(bid))
+		if b == null or b.faction != faction:
+			continue
+		if b.trains.is_empty() and b.role != "blacksmith" and b.role != "town_hall" and b.role != "keep" and b.role != "citadel":
+			continue
+		var spot = _open_build_tile(sim, b.fw, b.fh)
+		if spot.x < 0:
+			print("HUD FAIL %s no tile for label check %s" % [faction, b.id])
+			return true
+		var built = sim.debug_spawn_building(0, b.id, spot.x, spot.y)
+		if built == null:
+			print("HUD FAIL %s could not spawn %s for labels" % [faction, b.id])
+			return true
+		session.selected = [built.id]
+		if await _assert_labels_fit(hud, session, faction, b.id, view):
+			return true
+	return false
+
+
+func _assert_labels_fit(hud: Hud, session: HudSession, faction: String, tag: String, view: Vector2i) -> bool:
+	hud.sync(session)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if hud._buttons.is_empty():
+		print("HUD FAIL %s %s has no command buttons at %s" % [faction, tag, view])
+		return true
+	for entry in hud._buttons:
+		var btn: Button = entry["button"]
+		if not is_instance_valid(btn):
+			continue
+		var need = hud.command_label_width(btn)
+		var have = btn.size.x
+		if need > have + 0.5:
+			print("HUD FAIL %s %s label '%s' needs %.1f > button %.1f at %s" % [faction, tag, btn.text, need, have, view])
+			return true
+		if btn.icon != null and int(btn.get_theme_constant("icon_max_width")) != int(Hud.ICON_PX):
+			print("HUD FAIL %s %s icon width changed on '%s'" % [faction, tag, btn.text])
+			return true
+	print("HUD LABELS %s %s buttons=%d view=%s" % [faction, tag, hud._buttons.size(), view])
+	return false
+
+
+func _check_building_names() -> bool:
+	DisplayServer.window_set_size(VIEW)
+	var hud = Hud.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(hud)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var failed = false
+	var samples = {
+		"human": ["human_town_hall", "human_barracks"],
+		"orc": ["orc_town_hall", "orc_barracks"],
+		"elf": ["elf_town_hall", "elf_barracks"],
+		"dwarf": ["dwarf_town_hall", "dwarf_tunnel"],
+		"goblin": ["goblin_town_hall", "goblin_barracks"],
+	}
+	for faction in RACES:
+		if await _check_race_building_names(hud, str(faction), samples[str(faction)]):
+			failed = true
+	hud.queue_free()
+	return failed
+
+
+func _check_race_building_names(hud: Hud, faction: String, type_ids: Array) -> bool:
+	var sim = SimWorld.new(DataLibrary.load_default(), 12345)
+	sim.ai_enabled = false
+	sim.faction_override[0] = faction
+	sim.faction_override[1] = "orc" if faction != "orc" else "human"
+	sim.setup("res://data/map_skirmish.json")
+	var session = HudSession.new()
+	session.sim = sim
+	session.local_slot = 0
+	var race_line = "%s building" % faction.capitalize()
+	for type_id in type_ids:
+		var data = sim.lib.building(str(type_id))
+		if data == null:
+			print("HUD FAIL missing building data ", type_id)
+			return true
+		var built = null
+		if data.role == "town_hall":
+			built = sim.town_hall(0)
+		else:
+			var spot = _open_build_tile(sim, data.fw, data.fh)
+			if spot.x >= 0:
+				built = sim.debug_spawn_building(0, data.id, spot.x, spot.y)
+		if built == null:
+			print("HUD FAIL %s could not select %s" % [faction, type_id])
+			return true
+		session.selected = [built.id]
+		hud.sync(session)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("HUD NAME %s '%s' / '%s' lines=%d" % [faction, hud.select_label.text, hud.select_sub.text, hud.select_label.get_visible_line_count()])
+		if hud.select_label.text != data.display_name:
+			print("HUD FAIL %s tray name '%s' != '%s'" % [faction, hud.select_label.text, data.display_name])
+			return true
+		if hud.select_sub.text != race_line:
+			print("HUD FAIL %s tray race '%s' != '%s'" % [faction, hud.select_sub.text, race_line])
+			return true
+		if hud.select_label.get_visible_line_count() < 1 or hud.select_sub.get_visible_line_count() < 1:
+			print("HUD FAIL %s tray name is not drawn for %s" % [faction, type_id])
+			return true
+	return false
 
 
 func _read_array(path: String) -> Array:
