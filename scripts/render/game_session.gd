@@ -800,11 +800,7 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 	if playing_replay or demo_mode:
 		return
 	if arming == "walk":
-		var hall = _single_building()
-		if hall != null:
-			var tile = _tile_at(pos)
-			sim.issue(local_slot, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
-			_say("The grove pulls up its roots.")
+		_order_uprooted_walk(pos)
 		arming = ""
 		return
 	if arming != "":
@@ -814,13 +810,20 @@ func _right_down(pos: Vector2, ctrl: bool = false) -> void:
 	var tile = _tile_at(pos)
 	if not _pointer_over_ui() and _ground_order_kind(tile) == "move":
 		var units = _selected_movable()
+		var walkers = _selected_uprooted_ids()
+		var issued = false
 		if not units.is_empty():
 			var goals = _preview_goals(units, tile)
 			if not goals.is_empty():
 				sim.issue(local_slot, SimCommand.Type.MOVE, units, 0, tile.x, tile.y, "", -1, goals)
 				_flash_goals(goals)
 				_say("Moving %d." % goals.size())
-				return
+				issued = true
+		if not walkers.is_empty():
+			_issue_building_walk(walkers, tile)
+			issued = true
+		if issued:
+			return
 	_order_context(pos, ctrl)
 
 
@@ -871,9 +874,13 @@ func _refresh_move_preview() -> void:
 	if _ground_order_kind(hover_tile) != "move":
 		return
 	var units = _selected_movable()
-	if units.is_empty():
+	var walkers = _selected_uprooted_ids()
+	if units.is_empty() and walkers.is_empty():
 		return
-	move_preview = _preview_goals(units, hover_tile)
+	if not units.is_empty():
+		move_preview = _preview_goals(units, hover_tile)
+	elif not walkers.is_empty():
+		move_preview = [[int(walkers[0]), hover_tile.x, hover_tile.y]]
 
 
 func _preview_goals(units: Array, tile: Vector2i) -> Array:
@@ -924,6 +931,50 @@ func _selected_movable() -> Array:
 	return ids
 
 
+func _selected_building_ids() -> Array:
+	var ids: Array = []
+	for id in selected:
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.alive and e.owner == local_slot and e.kind == SimEntity.Kind.BUILDING and e.complete:
+			ids.append(e.id)
+	return ids
+
+
+func _selected_uprooted_ids() -> Array:
+	var ids: Array = []
+	for id in _selected_building_ids():
+		var e = sim.entity_by_id(int(id))
+		if e != null and e.uprooted:
+			ids.append(e.id)
+	return ids
+
+
+func _faction_walks() -> bool:
+	if sim == null or local_slot < 0 or local_slot >= sim.players.size():
+		return false
+	var fac = sim.lib.faction(sim.players[local_slot].faction)
+	return fac != null and fac.mobile_buildings
+
+
+func _issue_building_walk(ids: Array, tile: Vector2i) -> void:
+	if ids.is_empty():
+		return
+	sim.issue(local_slot, SimCommand.Type.WALK, ids, 0, tile.x, tile.y, "")
+	flash_tiles.clear()
+	flash_tiles.append(tile)
+	flash_until = Time.get_ticks_msec() / 1000.0 + 0.55
+	_say("The grove walks.")
+
+
+func _order_uprooted_walk(pos: Vector2) -> void:
+	var ids = _selected_uprooted_ids()
+	if ids.is_empty():
+		ids = _selected_building_ids()
+	if ids.is_empty():
+		return
+	_issue_building_walk(ids, _tile_at(pos))
+
+
 func _flash_goals(goals: Array) -> void:
 	flash_tiles.clear()
 	for row in goals:
@@ -936,11 +987,17 @@ func _order_context(pos: Vector2, ctrl: bool = false) -> void:
 	var world = _screen_to_world(pos)
 	var tile = _tile_at(pos)
 	if units.is_empty():
+		var walkers = _selected_uprooted_ids()
+		if not walkers.is_empty():
+			_issue_building_walk(walkers, tile)
+			return
 		var hall = _single_building()
 		if hall != null:
-			var fac = sim.lib.faction(sim.players[local_slot].faction)
-			if fac != null and fac.mobile_buildings and ctrl:
+			if _faction_walks() and ctrl:
 				sim.issue(local_slot, SimCommand.Type.WALK, [hall.id], 0, tile.x, tile.y, "")
+				flash_tiles.clear()
+				flash_tiles.append(tile)
+				flash_until = Time.get_ticks_msec() / 1000.0 + 0.55
 				_say("The grove pulls up its roots.")
 			else:
 				sim.issue(local_slot, SimCommand.Type.RALLY, [hall.id], 0, tile.x, tile.y, "")
@@ -4006,8 +4063,20 @@ func _sandbox_action(action: String) -> void:
 		arming = "spawn_enemy"
 		_say("Click to spawn an AI soldier. Dev only.")
 	elif action == "uproot":
-		arming = "walk"
-		_say("Right-click where this building should walk.")
+		var ids = _selected_building_ids()
+		if ids.is_empty() or not _faction_walks():
+			_say("Select an elf building to uproot.")
+			return
+		sim.issue(local_slot, SimCommand.Type.WALK, ids, 0, 0, 0, "uproot")
+		arming = ""
+		_say("The grove pulls up its roots. Right-click the ground to walk.")
+	elif action == "root":
+		var roots = _selected_uprooted_ids()
+		if roots.is_empty():
+			_say("Select an uprooted building to root.")
+			return
+		sim.issue(local_slot, SimCommand.Type.WALK, roots, 0, 0, 0, "root")
+		_say("The grove roots itself.")
 
 
 func _ai_side() -> int:

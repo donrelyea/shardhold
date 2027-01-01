@@ -115,7 +115,8 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Stop | `S`, or the Stop button. |
 | Build | With a worker selected, use the command buttons, then left click a legal footprint. Right click or Esc cancels. |
 | Repair | Right-click your damaged building with a worker selected. |
-| Rally | Select one building and right-click the ground. New units walk there. The queue holds 5. |
+| Rally | Select one rooted building and right-click the ground. New units walk there. The queue holds 5. |
+| Uproot / walk | Elves: select a finished building and press Uproot, or Ctrl+right-click it. Right-click the ground to walk. The grove roots itself on arrival. Root plants it early. |
 | Train | Select a production building and press the unit button, or `T` / `R` for the first and second. |
 | Upgrade / research | Select the building. Keep, towers, and walls upgrade in place. Weapon, armor, and Masonry research at the blacksmith. |
 | Abilities | Shield Wall, Berserk, and Flame Burst are buttons on the unit. Mend, Brace, Lance Charge, Banner Aura, and Fight Back run on their own. Other abilities are listed in `data/abilities.json` with `"implemented": false`. |
@@ -190,7 +191,7 @@ Saurians. A socket transport beside the loopback host. Painted art and audio aft
 
 ## What is stubbed
 
-- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button). Dwarf tunnels and a real network socket are not in yet.
+- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button, then right-click the ground). They root on arrival, or when you press Root. Dwarf tunnels and a real network socket are not in yet.
 - No audio. The unit pictures are generated in the view from the class and the faction color.
 - The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
 - The lockstep host is still two local worlds. It does not open a socket.
