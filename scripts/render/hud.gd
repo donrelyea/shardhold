@@ -259,13 +259,13 @@ func _build() -> void:
 	select_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	select_label.add_theme_font_size_override("font_size", 16)
 	select_label.add_theme_color_override("font_color", Color("f3e6c8"))
-	_lock_tray_label(select_label, 20)
+	_lock_tray_label(select_label, 22, false)
 	text_col.add_child(select_label)
 	select_sub = Label.new()
 	select_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	select_sub.add_theme_font_size_override("font_size", 12)
 	select_sub.add_theme_color_override("font_color", Color("c8b48a"))
-	_lock_tray_label(select_sub, 16)
+	_lock_tray_label(select_sub, 16, false)
 	text_col.add_child(select_sub)
 	hp_bar = ProgressBar.new()
 	hp_bar.custom_minimum_size = Vector2(0, 8)
@@ -688,7 +688,7 @@ func _fill_one(sim, e, slot: int) -> void:
 		if b != null:
 			name = b.display_name
 		select_label.text = name
-		select_sub.text = "%s building  ·  Selected" % faction_name
+		select_sub.text = "%s building" % faction_name
 		hp_bar.visible = true
 		hp_bar.max_value = maxi(1, e.hp_max)
 		hp_bar.value = e.hp
@@ -1062,8 +1062,8 @@ func _button_specs(session) -> Array:
 	var units = _selected_units(session)
 	var workers = _selected_workers(session)
 	if not units.is_empty():
-		specs.append({"kind": "stop", "id": "", "text": "Stop  (S)", "enabled": true})
-		specs.append({"kind": "attack", "id": "", "text": "Attack-move  (A)", "enabled": true})
+		specs.append({"kind": "stop", "id": "", "text": _hotkey_label("S", "Stop"), "enabled": true})
+		specs.append({"kind": "attack", "id": "", "text": _hotkey_label("A", "Attack-move"), "enabled": true})
 		var seen_ability = {}
 		var labels = {"shield_wall": "Shield Wall", "berserk": "Berserk", "flame_burst": "Flame Burst", "starfall": "Starfall"}
 		for u in units:
@@ -1074,7 +1074,7 @@ func _button_specs(session) -> Array:
 		if sim.players.size() > 0 and str(sim.players[int(session.local_slot)].faction) == "dwarf":
 			var mouths = sim.completed_ids_with_role(int(session.local_slot), "tunnel")
 			if not mouths.is_empty():
-				specs.append({"kind": "sandbox", "id": "tunnel_enter", "text": "Enter tunnel  (N)", "enabled": true})
+				specs.append({"kind": "sandbox", "id": "tunnel_enter", "text": _hotkey_label("N", "Enter tunnel"), "enabled": true})
 				specs.append({"kind": "sandbox", "id": "tunnel_travel", "text": "Send through", "enabled": true})
 	if not workers.is_empty():
 		var slot = int(session.local_slot)
@@ -1091,9 +1091,7 @@ func _button_specs(session) -> Array:
 					continue
 				var gate = sim.build_gate(slot, b.id)
 				var letter = _build_hotkey(b.role)
-				var label = b.display_name
-				if letter != "":
-					label = letter + " " + label
+				var label = _hotkey_label(letter, b.display_name)
 				specs.append({
 					"kind": "build",
 					"id": b.id,
@@ -1121,7 +1119,7 @@ func _button_specs(session) -> Array:
 	var only = _single_owned_building(session)
 	if only != null and only.complete and units.is_empty() and only.role == "tunnel":
 		var waiting = sim.tunnel_waiting_count(only.owner)
-		specs.append({"kind": "sandbox", "id": "tunnel_emerge", "text": "Emerge here  (N)", "enabled": waiting > 0})
+		specs.append({"kind": "sandbox", "id": "tunnel_emerge", "text": _hotkey_label("N", "Emerge here"), "enabled": waiting > 0})
 	if only != null and only.complete and units.is_empty():
 		var b = sim.lib.building(only.type_id)
 		if b != null:
@@ -1131,9 +1129,7 @@ func _button_specs(session) -> Array:
 					continue
 				var reason = sim.train_block_reason(only.id, u.id)
 				var hot = "T" if b.trains.find(unit_id) == 0 else ("R" if b.trains.find(unit_id) == 1 else "")
-				var label = "Train " + u.display_name
-				if hot != "":
-					label = hot + " " + label
+				var label = _hotkey_label(hot, "Train " + u.display_name)
 				specs.append({
 					"kind": "train",
 					"id": u.id,
@@ -1651,23 +1647,69 @@ func _fit_command_panel() -> void:
 		_pin_bottom(bottom_panel, BAND_H)
 	if button_row == null:
 		return
-	button_row.columns = 6
 	var card_w = 720.0
 	if command_card != null and command_card.size.x > 80.0:
 		card_w = command_card.size.x
-	var btn_w = maxf(118.0, (card_w - 24.0) / 6.0 - 4.0)
+	var longest = 0.0
+	for entry in _buttons:
+		var probe: Button = entry["button"]
+		if is_instance_valid(probe):
+			probe.add_theme_font_size_override("font_size", 12)
+			longest = maxf(longest, command_label_width(probe))
+	var cols = 6
+	var btn_w = _command_button_width(card_w, cols)
+	while cols > 3 and btn_w + 0.5 < longest:
+		cols -= 1
+		btn_w = _command_button_width(card_w, cols)
+	button_row.columns = cols
 	for entry in _buttons:
 		var btn: Button = entry["button"]
 		if is_instance_valid(btn):
 			btn.custom_minimum_size = Vector2(btn_w, 32)
+			_fit_button_font(btn, btn_w)
+
+
+func _command_button_width(card_w: float, cols: int) -> float:
+	return maxf(118.0, (card_w - 24.0) / float(maxi(1, cols)) - 4.0)
+
+
+func command_label_width(btn: Button) -> float:
+	if btn == null:
+		return 0.0
+	var font = btn.get_theme_font("font")
+	var fs = btn.get_theme_font_size("font_size")
+	var text_w = 0.0
+	if font != null:
+		text_w = font.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var style = btn.get_theme_stylebox("normal")
+	var pad = 12.0
+	if style != null:
+		pad = style.get_margin(SIDE_LEFT) + style.get_margin(SIDE_RIGHT)
+	var icon_w = 0.0
+	if btn.icon != null:
+		icon_w = float(btn.get_theme_constant("icon_max_width"))
+		if icon_w <= 0.0:
+			icon_w = ICON_PX
+		icon_w += float(btn.get_theme_constant("h_separation"))
+	return pad + icon_w + text_w
+
+
+func _fit_button_font(btn: Button, btn_w: float) -> void:
+	var size = 12
+	btn.add_theme_font_size_override("font_size", size)
+	while size > 8 and command_label_width(btn) > btn_w + 0.5:
+		size -= 1
+		btn.add_theme_font_size_override("font_size", size)
 
 
 func _place_hint_strip() -> void:
 	pass
 
 
-func _lock_tray_label(lab: Label, min_h: float) -> void:
-	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _lock_tray_label(lab: Label, min_h: float, wrap: bool = true) -> void:
+	# Name lines stay on one line. Font 16 plus wrap and clip_text reports
+	# zero visible lines inside the locked tray height, so the title vanished.
+	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
 	lab.clip_text = true
 	lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1675,7 +1717,7 @@ func _lock_tray_label(lab: Label, min_h: float) -> void:
 	# Width stays inside the tray. Height is fixed so wrapped lines stay
 	# visible and a long queue string cannot stretch the console.
 	lab.custom_minimum_size = Vector2(TRAY_TEXT_W, min_h)
-	lab.max_lines_visible = 2
+	lab.max_lines_visible = 2 if wrap else 1
 
 
 func command_button_rects() -> Array:
@@ -1744,6 +1786,12 @@ func _fit_debug_height() -> void:
 
 func command_band_height() -> float:
 	return BAND_H
+
+
+func _hotkey_label(letter: String, name: String) -> String:
+	if letter == "":
+		return name
+	return letter + " " + name
 
 
 func _build_hotkey(role: String) -> String:
