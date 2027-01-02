@@ -119,3 +119,8 @@ var tunnel_dest_id: int = 0
 var tunnel_enter_id: int = 0
 ## Tick when a traveler may emerge. 0 while waiting.
 var tunnel_arrive_tick: int = 0
+## After an automatic tunnel ride, resume this order. 0 means stay idle.
+var tunnel_resume_order: int = 0
+var tunnel_resume_tx: int = -1
+var tunnel_resume_ty: int = -1
+var tunnel_resume_target: int = 0

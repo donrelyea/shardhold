@@ -44,6 +44,7 @@ var rng: SimRng
 var pathfinder = Pathfinder.new()
 var seed: int = 1
 var map_id: String = ""
+var map_path: String = ""
 var map_w: int = 0
 var map_h: int = 0
 var terrain = PackedByteArray()
@@ -90,6 +91,9 @@ var sandbox: bool = false
 ## Skirmish, replays, and LAN leave this at 1. It is not part of the state hash.
 var work_pace: int = 1
 var ai_hold: bool = false
+## Version 2 replays were recorded before automatic tunnel routing.
+## Playback of those files keeps the old land-only move so their checksums still match.
+var auto_tunnel_route: bool = true
 var faction_override: Dictionary = {}
 var open_starts: int = 0
 var net_sink = null
@@ -105,11 +109,12 @@ func _init(library: DataLibrary, seed_value: int) -> void:
 	rng = SimRng.new(seed_value)
 
 
-func setup(map_path: String) -> void:
-	var text = FileAccess.get_file_as_string(map_path)
+func setup(map_file: String) -> void:
+	map_path = map_file
+	var text = FileAccess.get_file_as_string(map_file)
 	var def = JSON.parse_string(text)
 	if typeof(def) != TYPE_DICTIONARY:
-		push_error("Bad map: " + map_path)
+		push_error("Bad map: " + map_file)
 		return
 	var built: Dictionary = MapBuilder.build(def)
 	map_w = int(built["width"])
@@ -147,7 +152,13 @@ func setup(map_path: String) -> void:
 	if recorder != null:
 		recorder.map_id = map_id
 		recorder.seed = seed
+		recorder.capture_setup(self)
 		recorder.add_checksum(0, last_hash)
+
+
+func note_replay_setup() -> void:
+	if recorder != null:
+		recorder.capture_setup(self)
 
 
 func step() -> void:
@@ -220,6 +231,7 @@ func issue(player: int, type: int, entity_ids: Array, target_id: int, x: int, y:
 
 func install_replay(log: ReplayLog) -> void:
 	ai_enabled = false
+	auto_tunnel_route = log.version >= 3
 	for row in log.commands:
 		_enqueue(SimCommand.from_dict(row))
 	_expected.clear()
@@ -928,6 +940,7 @@ func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: 
 	var here = tile_of_pos(e.x, e.y)
 	e.order = SimEntity.Order.ATTACK_MOVE if attack_move else SimEntity.Order.MOVE
 	e.tunnel_enter_id = 0
+	_clear_tunnel_resume(e)
 	e.dest_tx = dest.x
 	e.dest_ty = dest.y
 	e.target_id = 0
@@ -935,7 +948,6 @@ func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: 
 	e.resume_move = false
 	e.form_index = -1
 	e.form_lanes = 0
-	e.path = _path(here, dest, e.owner)
 	e.path_i = 0
 	e.repath_cd = 0
 	e.arrive_r = 0
@@ -944,6 +956,10 @@ func _issue_group_step(e: SimEntity, dest: Vector2i, attack_move: bool, depart: 
 	e.stuck_for = 0
 	e.best_dist = 1 << 20
 	e.depart_tick = depart
+	if _begin_tunnel_route(e, dest, e.order, 0):
+		e.depart_tick = depart
+		return
+	e.path = _path(here, dest, e.owner)
 
 
 func _ids_of(units: Array) -> Array:
@@ -1112,6 +1128,7 @@ func _cmd_attack(cmd: SimCommand) -> void:
 	for e in _owned_units(cmd):
 		e.order = SimEntity.Order.ATTACK
 		e.tunnel_enter_id = 0
+		_clear_tunnel_resume(e)
 		e.target_id = tgt.id
 		e.resume_attack_move = false
 		e.resume_move = false
@@ -1137,6 +1154,8 @@ func _cmd_gather(cmd: SimCommand) -> void:
 		e.path = []
 		e.path_i = 0
 		e.gather_timer = 0
+		e.tunnel_enter_id = 0
+		_clear_tunnel_resume(e)
 		e.order = SimEntity.Order.RETURN if e.cargo > 0 else SimEntity.Order.GATHER
 
 
@@ -1150,6 +1169,7 @@ func _cmd_stop(cmd: SimCommand) -> void:
 		e.path_i = 0
 		e.depart_tick = 0
 		e.tunnel_enter_id = 0
+		_clear_tunnel_resume(e)
 
 
 func _cmd_train(cmd: SimCommand) -> void:
@@ -2143,6 +2163,8 @@ func _try_repath(e: SimEntity, goal: Vector2i) -> void:
 
 
 func _fallback_move(e: SimEntity) -> void:
+	if e.tunnel_resume_order != 0:
+		return
 	if e.order == SimEntity.Order.ATTACK:
 		var alt = _nearest_enemy(e, e.acquire_range)
 		if alt != null:
@@ -2258,6 +2280,7 @@ func _move_adjacent(e: SimEntity, target: SimEntity) -> void:
 		var goal = _best_adjacent_tile(e, target)
 		e.repath_cd = 24
 		if goal.x < 0:
+			_begin_tunnel_to_entity(e, target)
 			return
 		var here = tile_of_pos(e.x, e.y)
 		e.dest_tx = goal.x
@@ -2318,10 +2341,21 @@ func _pos_ok(px: int, py: int, owner: int = -1) -> bool:
 	return is_walkable_for(px / SimConst.FP, py / SimConst.FP, owner)
 
 
-func _path(start: Vector2i, goal: Vector2i, owner: int = -1) -> Array:
-	path_queries += 1
+func _ensure_regions(owner: int) -> void:
 	if _nav_dirty or _walk_owner != owner or _walk.size() != map_w * map_h:
 		_rebuild_walk(owner)
+
+
+func region_at(tx: int, ty: int, owner: int = -1) -> int:
+	if not _inside_tile(Vector2i(tx, ty)):
+		return 0
+	_ensure_regions(owner)
+	return int(_region[ty * map_w + tx])
+
+
+func _path(start: Vector2i, goal: Vector2i, owner: int = -1) -> Array:
+	path_queries += 1
+	_ensure_regions(owner)
 	# Same landmass check as a failed A*, without flooding the map. A unit
 	# standing on a blocked tile still searches, because A* can step off it.
 	if start != goal and _inside_tile(start) and _inside_tile(goal):
@@ -2760,10 +2794,22 @@ func _adjacent_walkable(tx: int, ty: int, fw: int, fh: int) -> Array:
 	return out
 
 
+func _unit_tile_keys() -> Dictionary:
+	var taken = {}
+	for e in entities:
+		if not e.alive or e.kind != SimEntity.Kind.UNIT or e.in_tunnel:
+			continue
+		taken[(e.y / SimConst.FP) * map_w + (e.x / SimConst.FP)] = true
+	for e in _incoming:
+		taken[(e.y / SimConst.FP) * map_w + (e.x / SimConst.FP)] = true
+	return taken
+
+
 func _sorted_slots(tx: int, ty: int, fw: int, fh: int) -> Array:
 	var slots: Array = []
 	var cx = tx + fw / 2
 	var cy = ty + fh / 2
+	var taken = _unit_tile_keys()
 	for ring in range(1, 9):
 		var ring_slots: Array = []
 		for y in range(ty - ring, ty + fh + ring):
@@ -2772,7 +2818,7 @@ func _sorted_slots(tx: int, ty: int, fw: int, fh: int) -> Array:
 					continue
 				if not _tile_inside(x, y) or not is_walkable(x, y):
 					continue
-				if _unit_on_tile(x, y) != 0:
+				if taken.has(y * map_w + x):
 					continue
 				ring_slots.append(Vector2i(x, y))
 		ring_slots.sort_custom(func(a, b):
@@ -2990,12 +3036,18 @@ func _hash_entity(h: int, e: SimEntity) -> int:
 		h = StateHash.mix(h, e.tunnel_dest_id)
 		h = StateHash.mix(h, e.tunnel_enter_id)
 		h = StateHash.mix(h, e.tunnel_arrive_tick)
+	if e.tunnel_resume_order != 0 or e.tunnel_resume_tx >= 0 or e.tunnel_resume_ty >= 0 or e.tunnel_resume_target != 0:
+		h = StateHash.mix(h, e.tunnel_resume_order)
+		h = StateHash.mix(h, e.tunnel_resume_tx)
+		h = StateHash.mix(h, e.tunnel_resume_ty)
+		h = StateHash.mix(h, e.tunnel_resume_target)
 	return h
 
 
 func set_ai_player(pid: int, enabled: bool) -> void:
 	if pid >= 0 and pid < players.size():
 		players[pid].is_ai = enabled
+		note_replay_setup()
 
 
 func set_ai_profile(profile: String) -> void:
@@ -4753,6 +4805,7 @@ func _cmd_tunnel_send(cmd: SimCommand, dest_id: int) -> void:
 			if e.role == "siege":
 				blocked_siege = true
 			continue
+		_clear_tunnel_resume(e)
 		_order_enter_tunnel(e, mouth, dest_id)
 		sent += 1
 	if sent == 0 and blocked_siege:
@@ -4802,6 +4855,25 @@ func _order_enter_tunnel(e: SimEntity, mouth: SimEntity, dest_id: int) -> void:
 		_try_enter_tunnel(e)
 
 
+func _nearest_mouth_tile(mouth: SimEntity, e: SimEntity) -> Vector2i:
+	var here = tile_of_pos(e.x, e.y)
+	var best = Vector2i(mouth.tile_x, mouth.tile_y + mouth.fh)
+	var best_d = 1 << 30
+	var found = false
+	for y in range(mouth.tile_y - 1, mouth.tile_y + mouth.fh + 1):
+		for x in range(mouth.tile_x - 1, mouth.tile_x + mouth.fw + 1):
+			if not _adjacent_to_rect(x, y, mouth.tile_x, mouth.tile_y, mouth.fw, mouth.fh):
+				continue
+			if not is_walkable_for(x, y, e.owner):
+				continue
+			var d = MathU.octile(here.x, here.y, x, y)
+			if not found or d < best_d or (d == best_d and (y < best.y or (y == best.y and x < best.x))):
+				best = Vector2i(x, y)
+				best_d = d
+				found = true
+	return best
+
+
 func _tunnel_approach(mouth: SimEntity, e: SimEntity) -> Vector2i:
 	var slots = _sorted_slots(mouth.tile_x, mouth.tile_y, mouth.fw, mouth.fh)
 	if slots.is_empty():
@@ -4833,16 +4905,21 @@ func _nearest_tunnel(player: int, x: int, y: int) -> SimEntity:
 func _tick_tunnel_walk(e: SimEntity) -> void:
 	if e.tunnel_enter_id == 0 or e.in_tunnel:
 		return
+	if tick < e.depart_tick:
+		return
 	var mouth = entity_by_id(e.tunnel_enter_id)
 	if not _is_tunnel(mouth) or mouth.owner != e.owner:
 		e.tunnel_enter_id = 0
 		e.tunnel_dest_id = 0
+		_clear_tunnel_resume(e)
 		return
 	if _adjacent_to_entity(e, mouth):
 		_try_enter_tunnel(e)
 		return
-	if e.order == SimEntity.Order.IDLE:
+	if e.order == SimEntity.Order.IDLE or e.path.is_empty():
 		var goal = _tunnel_approach(mouth, e)
+		if e.tunnel_resume_order != 0 and not _adjacent_to_rect(goal.x, goal.y, mouth.tile_x, mouth.tile_y, mouth.fw, mouth.fh):
+			goal = _nearest_mouth_tile(mouth, e)
 		e.order = SimEntity.Order.MOVE
 		e.dest_tx = goal.x
 		e.dest_ty = goal.y
@@ -4922,6 +4999,7 @@ func _place_from_tunnel(e: SimEntity, mouth: SimEntity) -> void:
 	e.prev_y = e.y
 	e.dest_tx = slot.x
 	e.dest_ty = slot.y
+	_resume_after_tunnel(e)
 
 
 func _eject_unit(e: SimEntity, near: SimEntity) -> void:
@@ -4954,6 +5032,7 @@ func _eject_unit(e: SimEntity, near: SimEntity) -> void:
 	e.prev_y = e.y
 	e.dest_tx = slot.x
 	e.dest_ty = slot.y
+	_clear_tunnel_resume(e)
 
 
 func _on_tunnel_destroyed(mouth: SimEntity) -> void:
@@ -4974,9 +5053,187 @@ func _on_tunnel_destroyed(mouth: SimEntity) -> void:
 		elif e.tunnel_enter_id == mouth.id:
 			e.tunnel_enter_id = 0
 			e.tunnel_dest_id = 0
+			_clear_tunnel_resume(e)
 	victims.sort_custom(func(a, b):
 		return a.id < b.id
 	)
 	for e in victims:
 		_eject_unit(e, mouth)
+
+
+func _clear_tunnel_resume(e: SimEntity) -> void:
+	e.tunnel_resume_order = 0
+	e.tunnel_resume_tx = -1
+	e.tunnel_resume_ty = -1
+	e.tunnel_resume_target = 0
+
+
+func _tile_region(tx: int, ty: int, owner: int) -> int:
+	if is_walkable_for(tx, ty, owner):
+		return region_at(tx, ty, owner)
+	var near = _nearest_walkable_wide(tx, ty, owner)
+	if is_walkable_for(near.x, near.y, owner):
+		return region_at(near.x, near.y, owner)
+	return 0
+
+
+func _mouth_region(mouth: SimEntity, owner: int) -> int:
+	# One adjacent walkable tile is enough. Do not build the full emerge-slot
+	# list here: that scan is what made a 24-unit order miss the tick budget.
+	for y in range(mouth.tile_y - 1, mouth.tile_y + mouth.fh + 1):
+		for x in range(mouth.tile_x - 1, mouth.tile_x + mouth.fw + 1):
+			var inside = x >= mouth.tile_x and x < mouth.tile_x + mouth.fw and y >= mouth.tile_y and y < mouth.tile_y + mouth.fh
+			if inside:
+				continue
+			if not is_walkable_for(x, y, owner):
+				continue
+			var region = region_at(x, y, owner)
+			if region != 0:
+				return region
+	return 0
+
+
+func _owned_mouths(player: int) -> Array:
+	var out: Array = []
+	for e in entities:
+		if _is_tunnel(e) and e.owner == player:
+			out.append(e)
+	out.sort_custom(func(a, b):
+		return a.id < b.id
+	)
+	return out
+
+
+## Pick an entrance on the unit's landmass and an exit on the goal's landmass.
+## Region ids make each mouth check O(1). No path flood is required.
+func tunnel_route_for(e: SimEntity, dest: Vector2i) -> Dictionary:
+	if not auto_tunnel_route:
+		return {}
+	if e == null or not can_use_tunnel(e):
+		return {}
+	var mouths = _owned_mouths(e.owner)
+	if mouths.size() < 2:
+		return {}
+	var here = tile_of_pos(e.x, e.y)
+	var start_region = _tile_region(here.x, here.y, e.owner)
+	var goal_region = _tile_region(dest.x, dest.y, e.owner)
+	if start_region == 0 or goal_region == 0 or start_region == goal_region:
+		return {}
+	var enter = null
+	var enter_d = 1 << 30
+	var exit_m = null
+	var exit_d = 1 << 30
+	for mouth in mouths:
+		var region = _mouth_region(mouth, e.owner)
+		if region == start_region:
+			var d = MathU.octile(here.x, here.y, mouth.tile_x, mouth.tile_y)
+			if enter == null or d < enter_d or (d == enter_d and mouth.id < enter.id):
+				enter = mouth
+				enter_d = d
+		if region == goal_region:
+			var d2 = MathU.octile(dest.x, dest.y, mouth.tile_x, mouth.tile_y)
+			if exit_m == null or d2 < exit_d or (d2 == exit_d and mouth.id < exit_m.id):
+				exit_m = mouth
+				exit_d = d2
+	if enter == null or exit_m == null or enter.id == exit_m.id:
+		return {}
+	return {"enter": enter, "exit": exit_m}
+
+
+func preview_tunnel_entries(unit_ids: Array, click: Vector2i, owner: int) -> Array:
+	var planned = plan_group_goals(unit_ids, click, owner)
+	var seen = {}
+	var out: Array = []
+	for row in planned:
+		var e = entity_by_id(int(row[0]))
+		if e == null:
+			continue
+		var route = tunnel_route_for(e, Vector2i(int(row[1]), int(row[2])))
+		if route.is_empty():
+			continue
+		var mouth: SimEntity = route["enter"]
+		if seen.has(mouth.id):
+			continue
+		seen[mouth.id] = true
+		out.append(mouth.id)
+	return out
+
+
+func _begin_tunnel_route(e: SimEntity, dest: Vector2i, resume_order: int, resume_target: int) -> bool:
+	var route = tunnel_route_for(e, dest)
+	if route.is_empty():
+		return false
+	var enter: SimEntity = route["enter"]
+	var exit_m: SimEntity = route["exit"]
+	e.tunnel_resume_order = resume_order
+	e.tunnel_resume_tx = dest.x
+	e.tunnel_resume_ty = dest.y
+	e.tunnel_resume_target = resume_target
+	_order_enter_tunnel(e, enter, exit_m.id)
+	var approach = Vector2i(e.dest_tx, e.dest_ty)
+	if not _adjacent_to_rect(approach.x, approach.y, enter.tile_x, enter.tile_y, enter.fw, enter.fh):
+		var near = _nearest_mouth_tile(enter, e)
+		e.dest_tx = near.x
+		e.dest_ty = near.y
+		e.path = _path(tile_of_pos(e.x, e.y), near, e.owner)
+		e.path_i = 0
+	return true
+
+
+func _entity_goal_tile(target: SimEntity) -> Vector2i:
+	if target == null:
+		return Vector2i(-1, -1)
+	if target.kind == SimEntity.Kind.UNIT:
+		return tile_of_pos(target.x, target.y)
+	var tiles = _adjacent_walkable(target.tile_x, target.tile_y, target.fw, target.fh)
+	if not tiles.is_empty():
+		return tiles[0]
+	return Vector2i(target.tile_x, target.tile_y)
+
+
+func _begin_tunnel_to_entity(e: SimEntity, target: SimEntity) -> bool:
+	if e == null or target == null or not can_use_tunnel(e):
+		return false
+	if e.tunnel_enter_id != 0 or e.in_tunnel:
+		return false
+	var dest = _entity_goal_tile(target)
+	if dest.x < 0:
+		return false
+	return _begin_tunnel_route(e, dest, e.order, target.id)
+
+
+func _resume_after_tunnel(e: SimEntity) -> void:
+	var order = e.tunnel_resume_order
+	var tx = e.tunnel_resume_tx
+	var ty = e.tunnel_resume_ty
+	var target_id = e.tunnel_resume_target
+	_clear_tunnel_resume(e)
+	if order == 0:
+		return
+	if order == SimEntity.Order.GATHER or order == SimEntity.Order.RETURN or order == SimEntity.Order.BUILD or order == SimEntity.Order.REPAIR:
+		e.order = order
+		e.target_id = target_id
+		e.path = []
+		e.path_i = 0
+		return
+	if tx < 0 or ty < 0:
+		return
+	e.order = order
+	e.dest_tx = tx
+	e.dest_ty = ty
+	e.target_id = 0
+	e.arrive_r = 0
+	e.repath_tries = 0
+	e.stuck_for = 0
+	e.best_dist = 1 << 20
+	var here = tile_of_pos(e.x, e.y)
+	var dest = Vector2i(tx, ty)
+	if here == dest:
+		e.path = []
+		e.path_i = 0
+		return
+	if _begin_tunnel_route(e, dest, order, 0):
+		return
+	e.path = _path(here, dest, e.owner)
+	e.path_i = 0
 

@@ -56,6 +56,14 @@ func _ready() -> void:
 		var code = PerfTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--replay-setup-test"):
+		var code = ReplaySetupTest.new().run()
+		get_tree().quit(code)
+		return
+	if args.has("--replay-check"):
+		var code = ReplaySetupTest.new().check_file(args)
+		get_tree().quit(code)
+		return
 	if args.has("--hud-test"):
 		var test = HudTest.new()
 		test.name = "HudTest"
@@ -127,5 +135,8 @@ func _ready() -> void:
 	var replay_at = args.find("--replay")
 	if replay_at >= 0 and replay_at + 1 < args.size():
 		session.replay_path = str(args[replay_at + 1])
+	var factions_at = args.find("--factions")
+	if factions_at >= 0 and factions_at + 1 < args.size():
+		session.replay_factions = str(args[factions_at + 1])
 	session.name = "Session"
 	add_child(session)

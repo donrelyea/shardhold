@@ -24,7 +24,7 @@ const MOVE_STAGGER := 5
 ## ticks so the front line is visibly ahead before anyone behind deploys.
 const INFANTRY_LEAD := 5
 const CHECKSUM_EVERY := 100
-const REPLAY_VERSION := 2
+const REPLAY_VERSION := 3
 ## One dwarf tunnel network holds this many units.
 const TUNNEL_CAPACITY := 12
 ## Shortest underground trip, in ticks. 16 ticks is 0.8 seconds.
