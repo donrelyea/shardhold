@@ -346,7 +346,13 @@ func _replay(bundle: Dictionary, path: String) -> Dictionary:
 	if not log.save(stored):
 		return {"hash": 0, "desync": true, "reason": "write"}
 	var loaded = ReplayLog.load_file(stored)
-	var sim := _make(path, false)
+	var sim := SimWorld.new(DataLibrary.load_default(), loaded.seed)
+	var map_file = loaded.apply_before_setup(sim)
+	if map_file == "" or not FileAccess.file_exists(map_file):
+		map_file = path
+	sim.setup(map_file)
+	loaded.apply_after_setup(sim)
+	sim.last_hash = sim.hash_state()
 	sim.ai_enabled = false
 	sim.install_replay(loaded)
 	while sim.tick < int(bundle.ticks) and not sim.desync:

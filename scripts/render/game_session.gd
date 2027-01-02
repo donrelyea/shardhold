@@ -29,6 +29,8 @@ const TEAM_COLORS := [
 
 var demo_mode: bool = false
 var replay_path: String = ""
+var replay_factions: String = ""
+var tunnel_preview: Array = []
 var sim: SimWorld
 var scenario: ScenarioDriver
 var playing_replay: bool = false
@@ -265,6 +267,7 @@ func _start_match(next_seed: int, with_ai: bool) -> void:
 		sim.set_ai_player(1, true)
 	if both_ai:
 		sim.set_ai_player(0, true)
+	sim.note_replay_setup()
 	world.sim = sim
 	world.seen_rev = -1
 	_center_on_hall(local_slot)
@@ -432,10 +435,15 @@ func _start_replay(path: String) -> void:
 	selected.clear()
 	var lib = DataLibrary.load_default()
 	sim = SimWorld.new(lib, log.seed)
-	sim.ai_enabled = false
 	sim.recorder = null
-	sim.setup(MAP)
+	var overrides = ReplayLog.parse_factions_arg(replay_factions)
+	var map_file = log.apply_before_setup(sim, overrides)
+	sim.setup(map_file)
+	log.apply_after_setup(sim)
+	sim.last_hash = sim.hash_state()
+	sim.ai_enabled = false
 	sim.install_replay(log)
+	match_map = map_file
 	world.sim = sim
 	world.seen_rev = -1
 	_center_on_hall(local_slot)
@@ -881,6 +889,7 @@ func _box_select(a: Vector2, b: Vector2, shift: bool) -> void:
 
 func _refresh_move_preview() -> void:
 	move_preview = []
+	tunnel_preview = []
 	_note_selection()
 	if sim == null or playing_replay or sim.players.is_empty():
 		return
@@ -894,6 +903,7 @@ func _refresh_move_preview() -> void:
 		return
 	if not units.is_empty():
 		move_preview = _preview_goals(units, hover_tile)
+		tunnel_preview = sim.preview_tunnel_entries(units, hover_tile, local_slot)
 	elif not walkers.is_empty():
 		move_preview = [[int(walkers[0]), hover_tile.x, hover_tile.y]]
 
@@ -2243,6 +2253,7 @@ func _start_lan_match() -> void:
 		sim.faction_override[int(key)] = str(factions[key])
 	sim.recorder = ReplayLog.new(seed_value, match_map.get_file().get_basename())
 	sim.setup(match_map)
+	sim.note_replay_setup()
 	var colors = lan.config_colors()
 	for key in colors.keys():
 		var idx = int(colors[key]) % TEAM_COLORS.size()

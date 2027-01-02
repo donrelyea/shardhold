@@ -34,7 +34,7 @@ Humans, Orcs, Elves, Dwarves, and Goblins are playable against an AI. The art is
 - A Lumber Mill accepts timber and, once finished, cuts timber costs by 10% and trains archers 20% faster. A Watchtower is vision only until that mill exists. It then upgrades into a Guard Tower, which fires on its own, never misses, and picks siege, then spellcasters, then anyone else on land, sea, or air. Cannon Towers stay separate: splash, and they cannot hit air.
 - Blacksmith buttons list each upgrade's cost and prerequisites. An unmet prerequisite is marked MISSING. The button fills a progress bar while the research runs. Melee Weapons also makes infantry and pike cost 10% less gold and train 20% faster.
 - Very Easy and Easy AI, plus a Sandbox mode that gathers and builds until you order an attack.
-- Replays (F8 / F9) and a headless determinism test that runs the same match twice and through a replay.
+- Replays (F8 / F9) store the match setup, including factions, AI, and map, and a headless determinism test that runs the same match twice and through a replay.
 - A map editor for custom skirmish and LAN maps: paint tiles, roads, bridges, mines, and starts, then check that every start can reach its resources.
 
 ## How to run
@@ -113,7 +113,7 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Resume construction | Right-click your unfinished building with a worker selected. |
 | Attack-move | `A`, then left click. Also the button on the command card. |
 | Stop | `S`, or the Stop button. |
-| Dwarf tunnels | Select units and right-click your Tunnel Mouth, or press `N`. Select a mouth and press Emerge here, or `N`. Send through on the command card, then click the destination mouth. |
+| Dwarf tunnels | Select units and right-click your Tunnel Mouth, or press `N`. Select a mouth and press Emerge here, or `N`. Send through on the command card, then click the destination mouth. A move, attack-move, or gather order across a blocked river uses the same mouths on its own when one mouth sits on the unit's bank and another sits on the goal's bank. The entry mouth lights up in the move preview. Siege stays on its own bank. The network still holds 12 units; the rest wait at the entrance. |
 | Build | With a worker selected, use the command buttons, then left click a legal footprint. Right click or Esc cancels. |
 | Repair | Right-click your damaged building with a worker selected. |
 | Rally | Select one rooted building and right-click the ground. New units walk there. The queue holds 5. |
@@ -125,8 +125,8 @@ Sprites are sheets described by JSON manifests. The current pixels are painted i
 | Camera | Arrow keys, edge scroll, middle-mouse drag. `W` `Q` `E` `D` pan as well. `A` and `S` pan only when nothing is selected, because those keys are orders. |
 | Zoom | Mouse wheel, toward the cursor. |
 | Pause | `P` |
-| Save replay | `F8` writes `user://replays/manual.json` |
-| Watch that replay | `F9`. The camera still works. Orders do not. |
+| Save replay | `F8` writes `user://replays/manual.json`, including factions, AI, sandbox, and the map. |
+| Watch that replay | `F9`. The camera still works. Orders do not. An older replay that never stored factions starts as Humans vs Orcs. Pass `--factions dwarf,elf` to play that file as another matchup. Version 2 files also keep the old land-only move, so a checksum recorded before automatic tunnel routing still matches. |
 | Dev grant | `F4` adds 5000 of each resource and reveals the map. Dev only. |
 | AI attack | Sandbox only. The **AI: Attack now** button, or `F6`, sends the AI army at your town hall. **AI: Attack point** or `F7`, then a click, aims that wave at a map tile. |
 | AI retreat | Sandbox only. **AI: Retreat/Hold**, or `F5`, walks the AI army home and holds it. Press again to release the hold. |
@@ -188,11 +188,11 @@ Saurians. A socket transport beside the loopback host. Painted art and audio aft
 - Fog of war is part of the simulation hash. The minimap uses it.
 - Very Easy, Easy, and Sandbox. All three use the same command queue. The numbers are `data/ai.json`. Armies attack-move into a spaced line instead of one tile.
 - `scripts/sim/lockstep_host.gd` runs a shadow world on those same command records and compares hashes. The determinism test runs it. It is not an online match.
-- F8 / F9 replays.
+- F8 / F9 replays. Version 3 stores factions, which players are AI, difficulty, sandbox, omniscient, player count, and the map. Version 2 files still load as Humans vs Orcs, or with `--factions`.
 
 ## What is stubbed
 
-- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button, then right-click the ground). They root on arrival, or when you press Root. A real network socket is not in yet. The AI does not use dwarf tunnels.
+- Saurians are named in `data/future_races.json` and are not playable. Elf groves can uproot and walk (Ctrl+right-click a building, or the Uproot button, then right-click the ground). They root on arrival, or when you press Root. A real network socket is not in yet. The AI does not issue tunnel orders. A player's own move or gather can still send units through mouths that player already owns.
 - No audio. The unit pictures are generated in the view from the class and the faction color.
 - The market trades 100 of one resource for 70 or 80 of another. No caravan walks the map.
 - The lockstep host is still two local worlds. It does not open a socket.

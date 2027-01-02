@@ -2881,6 +2881,7 @@ func _draw_paths() -> void:
 				shifted.append(_p(pt))
 			_pen.draw_polyline(shifted, Color(1, 1, 1, 0.45), 1.5 * float(SimConst.VISUAL_SCALE))
 	_draw_move_preview()
+	_draw_tunnel_preview()
 	_draw_flash_tiles()
 	_draw_tutorial_marker()
 
@@ -2907,6 +2908,25 @@ func _draw_move_preview() -> void:
 		var here = Vector2i(e.x / SimConst.FP, e.y / SimConst.FP)
 		if here != tile and sim._line_clear(here, tile, e.owner):
 			_pen.draw_line(_p(_unit_px(e)), _p(_tile_center(tile.x, tile.y)), Color(mark.r, mark.g, mark.b, 0.28), 1.0 * float(SimConst.VISUAL_SCALE))
+
+
+func _draw_tunnel_preview() -> void:
+	if session == null or session.tunnel_preview.is_empty() or sim == null:
+		return
+	var mark = Color("c9a227")
+	for id in session.tunnel_preview:
+		var mouth = sim.entity_by_id(int(id))
+		if mouth == null or not mouth.alive:
+			continue
+		var inset = 1.0 * float(SimConst.VISUAL_SCALE)
+		var rect = Rect2(
+			mouth.tile_x * SimConst.TILE_PX - inset,
+			mouth.tile_y * SimConst.TILE_PX - inset,
+			mouth.fw * SimConst.TILE_PX + inset * 2.0,
+			mouth.fh * SimConst.TILE_PX + inset * 2.0
+		)
+		_pen.draw_rect(Rect2(_p(rect.position), rect.size), Color(mark.r, mark.g, mark.b, 0.22))
+		_pen.draw_rect(Rect2(_p(rect.position), rect.size), mark, false, 3.0 * float(SimConst.VISUAL_SCALE))
 
 
 func _draw_tutorial_marker() -> void:

@@ -108,7 +108,11 @@ func _replay(bundle: Dictionary, map_path: String) -> Dictionary:
 		failures.append("could not write replay")
 		return {"hash": 0, "desync": true, "reason": "write"}
 	var loaded = ReplayLog.load_file(path)
-	var sim = _make(map_path, false)
+	var sim = SimWorld.new(DataLibrary.load_default(), loaded.seed)
+	var map_file = loaded.apply_before_setup(sim)
+	sim.setup(map_file)
+	loaded.apply_after_setup(sim)
+	sim.last_hash = sim.hash_state()
 	sim.ai_enabled = false
 	sim.install_replay(loaded)
 	while sim.tick < bundle.ticks and not sim.desync:

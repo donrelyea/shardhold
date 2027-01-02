@@ -74,9 +74,9 @@ A custom map sets `"format"` to `"painted"` and stores the exact grid. `tiles` i
 
 ## Replay
 
-`ReplayLog` stores the seed, the map id, the command list, the tick count, and a checksum every 100 ticks plus tick 0. F8 writes that JSON. The determinism test writes the same shape to `user://replays/determinism.json` and loads it back.
+`ReplayLog` stores the seed, the map id, the command list, the tick count, and a checksum every 100 ticks plus tick 0. Version 3 also stores the match setup: each player's faction, which players are AI, the AI profile, sandbox, omniscient, player count, open starts, work pace, and the map path. A painted or `user://` map is embedded so the file still loads if the original is gone. F8 writes that JSON. The determinism test writes the same shape and loads it back.
 
-Playback creates a new world with the recorded seed, turns the AI off, and enqueues the recorded commands. It does not re-decide anything. The scripted human and the Orc AI exist only while recording. That is what "the command stream is the match" means: a future netcode can ship the same records.
+Playback creates a new world from that setup, turns the AI off, and enqueues the recorded commands. It does not re-decide anything. The scripted human and the Orc AI exist only while recording. That is what "the command stream is the match" means: a future netcode can ship the same records. A version 2 file has no setup block. It loads as Humans vs Orcs, which is what those maps already spawn, unless `--factions` names another pair.
 
 The state hash is a 32-bit FNV-1a. Every step is masked with `0xFFFFFFFF`, so it does not depend on 64-bit overflow. It mixes the tick, the RNG state, the next entity id, each player's stockpile and supply, and every living entity's position, order, cargo, health, path ends, and queue. The view's interpolation alpha is not in it.
 
@@ -96,7 +96,7 @@ scenes/main.tscn    empty root; main.gd either runs a test or adds a GameSession
 - `data/units.json`, `buildings.json`, `combat.json`, `upgrades.json`, `techs.json`, `abilities.json`, and `ai.json` are the balance. `future_races.json` records the four unbuilt races and is not loaded into a match.
 - New commands: rally, research, upgrade, repair, ability, attack-ground, trade, gate. They use the same 4-tick delay and the same replay record as move and train.
 - `LockstepHost` owns two `SimWorld`s. The authority runs the AI. Each new command is copied onto the peer before the peer steps. A hash mismatch sets `desync`. Replacing `deliver` with a socket is the networking step. The game does not open a port.
-- Replay version is 2. The hash mixes fog bytes and the tech list, so a fog bug fails the test the same way a damage bug does.
+- Replay version is 3. Version 2 files still load. The hash mixes fog bytes and the tech list, so a fog bug fails the test the same way a damage bug does.
 
 ## Phase 3 movement
 
@@ -140,7 +140,9 @@ A dwarf Delver can build a Tunnel Mouth (`dwarf_tunnel`) after a Shield Hall. Ev
 
 `TUNNEL` uses the same 4-tick queue and replay record as every other order. `name` is `enter`, `travel`, or `emerge`. Enter walks the units to a mouth and hides them. Travel does the same, then holds them for `16 + octile/10` ticks, capped at 80. Emerge places waiting units on the nearest open tiles around the selected mouth. Units underground stay alive for supply, do not reveal fog, and cannot be targeted. If a mouth dies, units waiting in it or traveling to it eject on the nearest open tiles with no damage. If the last mouth dies, everyone still inside ejects. The AI does not issue tunnel orders.
 
-Tunnel fields are mixed into the state hash only when a unit is underground or walking into a mouth. Empty fields stay out, so the locked skirmish and crossroads hashes do not move. The schema constant stays 7.
+A version 2 replay keeps the old land-only move, so a file recorded before this routing still checksum-matches. Version 3 and live matches use the new route. A move, attack-move, or gather whose goal sits on another landmass uses those same mouths when the owner has one mouth on the unit's region and another on the goal's region. The connected-region labels decide that in one lookup per mouth. The unit walks to the nearest entrance, rides to the exit nearest the goal, then continues to the assigned tile. The decision is made inside the sim from the existing command. Capacity stays 12: units already at the mouth enter in id order, and the rest wait. Siege cannot enter, so an unreachable siege order keeps the old nearest-reachable stop. A worker with no connecting mouths still fails the gather without a full-map search.
+
+Tunnel fields are mixed into the state hash only when a unit is underground or walking into a mouth. Resume tiles for an automatic ride are mixed only while that ride is pending. Empty fields stay out, so the locked skirmish and crossroads hashes do not move. The schema constant stays 7.
 
 ## Phase 2 additions
 

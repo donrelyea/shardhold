@@ -93,6 +93,34 @@ static func write_inbox(body: String) -> String:
 	return path
 
 
+static func path_for_id(map_id: String) -> String:
+	var key = map_id.strip_edges().to_lower()
+	if key.begins_with("map_"):
+		key = key.substr(4)
+	if key == "skirmish" or key == "river" or key == "river_skirmish":
+		return RIVER
+	if key == "crossroads":
+		return CROSSROADS
+	if key == "what_lurks_beyond_the_dark_forest" or key == "dark_forest":
+		return DARK_FOREST
+	if map_id.begins_with("res://") and FileAccess.file_exists(map_id):
+		return map_id
+	var custom = "user://maps/%s.json" % slug(map_id)
+	if FileAccess.file_exists(custom):
+		return custom
+	for row in list_maps(true):
+		var path = str(row["path"])
+		var text = FileAccess.get_file_as_string(path)
+		var parsed = JSON.parse_string(text)
+		if typeof(parsed) != TYPE_DICTIONARY:
+			continue
+		if str(parsed.get("id", "")).to_lower() == map_id.to_lower():
+			return path
+		if path.get_file().get_basename().to_lower() == key:
+			return path
+	return ""
+
+
 static func player_ids(path: String) -> Array:
 	var text = FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(text)
