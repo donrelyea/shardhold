@@ -76,6 +76,13 @@ var _expected: Dictionary = {}
 var _walk = PackedByteArray()
 var _nav_dirty: bool = true
 var _walk_owner: int = -999
+## Connected-component ids for the current walk grid. 0 is blocked.
+## Rebuilt with the walk grid so an unreachable goal can fail before A*.
+var _region = PackedInt32Array()
+## Path query counters. Not hashed. Tests read these.
+var path_queries: int = 0
+var path_searches: int = 0
+var path_skips: int = 0
 var _claim = PackedInt32Array()
 var ai_profile: String = "easy"
 var sandbox: bool = false
@@ -2312,9 +2319,23 @@ func _pos_ok(px: int, py: int, owner: int = -1) -> bool:
 
 
 func _path(start: Vector2i, goal: Vector2i, owner: int = -1) -> Array:
+	path_queries += 1
 	if _nav_dirty or _walk_owner != owner or _walk.size() != map_w * map_h:
 		_rebuild_walk(owner)
+	# Same landmass check as a failed A*, without flooding the map. A unit
+	# standing on a blocked tile still searches, because A* can step off it.
+	if start != goal and _inside_tile(start) and _inside_tile(goal):
+		var si = start.y * map_w + start.x
+		var gi = goal.y * map_w + goal.x
+		if int(_walk[si]) == 0 and int(_walk[gi]) == 0 and int(_region[si]) != int(_region[gi]):
+			path_skips += 1
+			return []
+	path_searches += 1
 	return pathfinder.find(_walk, map_w, map_h, start, goal)
+
+
+func _inside_tile(p: Vector2i) -> bool:
+	return p.x >= 0 and p.y >= 0 and p.x < map_w and p.y < map_h
 
 
 func _smooth_path(path: Array, owner: int) -> Array:
@@ -2434,6 +2455,45 @@ func _rebuild_walk(owner: int = -1) -> void:
 		_walk[i] = 0 if is_walkable_for(x, y, owner) else 1
 	_nav_dirty = false
 	_walk_owner = owner
+	_rebuild_regions()
+
+
+## Label 8-connected walkable tiles. Diagonals match A*: both cardinals must be open.
+func _rebuild_regions() -> void:
+	var n = map_w * map_h
+	if _region.size() != n:
+		_region.resize(n)
+	_region.fill(0)
+	var next_id = 1
+	var queue: Array = []
+	var dirs = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	for start_i in n:
+		if int(_walk[start_i]) != 0 or int(_region[start_i]) != 0:
+			continue
+		_region[start_i] = next_id
+		queue.clear()
+		queue.append(start_i)
+		var head = 0
+		while head < queue.size():
+			var i: int = int(queue[head])
+			head += 1
+			var x = i % map_w
+			var y = i / map_w
+			for d in dirs:
+				var step: Vector2i = d
+				var nx = x + step.x
+				var ny = y + step.y
+				if nx < 0 or ny < 0 or nx >= map_w or ny >= map_h:
+					continue
+				var ni = ny * map_w + nx
+				if int(_walk[ni]) != 0 or int(_region[ni]) != 0:
+					continue
+				if step.x != 0 and step.y != 0:
+					if int(_walk[y * map_w + nx]) != 0 or int(_walk[ny * map_w + x]) != 0:
+						continue
+				_region[ni] = next_id
+				queue.append(ni)
+		next_id += 1
 
 
 func _travel_facing(units: Array, origin: Vector2i) -> Vector2i:

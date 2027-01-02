@@ -52,6 +52,10 @@ func _ready() -> void:
 		var code = TunnelTest.new().run()
 		get_tree().quit(code)
 		return
+	if args.has("--perf-test"):
+		var code = PerfTest.new().run()
+		get_tree().quit(code)
+		return
 	if args.has("--hud-test"):
 		var test = HudTest.new()
 		test.name = "HudTest"
